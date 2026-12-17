@@ -2,6 +2,8 @@ name: TWIN GitHub Release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
 
@@ -10,6 +12,7 @@ permissions:
 
 jobs:
   release:
+    if: startsWith(github.ref, 'refs/tags/') || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish-twin-release]'))
     name: Build IPA and publish GitHub Release
     runs-on: macos-latest
     steps:
@@ -68,11 +71,32 @@ jobs:
           test -s "$GITHUB_WORKSPACE/TWIN-unsigned.ipa"
           python3 "$GITHUB_WORKSPACE/scripts/verify-ipa.py" "$GITHUB_WORKSPACE/TWIN-unsigned.ipa"
 
-      - name: Publish GitHub Release with IPA
+      - name: Publish GitHub Release from verified main commit
+        if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish-twin-release]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: v0.1.1
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists; refusing to overwrite it." >&2
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" \
+            "$GITHUB_WORKSPACE/TWIN-unsigned.ipa" \
+            --target "$GITHUB_SHA" \
+            --title "TWIN $RELEASE_TAG" \
+            --notes "TWIN 0.1.1 for iPhone 6 / iOS 12.5.8. This IPA is unsigned; installation on a standard non-jailbroken iPhone requires valid Apple signing and provisioning."
+
+      - name: Publish GitHub Release from version tag
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            "$GITHUB_WORKSPACE/TWIN-unsigned.ipa" \
-            --title "TWIN $GITHUB_REF_NAME" \
-            --notes "TWIN iOS IPA build. This package is unsigned; installation on a standard non-jailbroken iPhone requires valid Apple signing and provisioning."
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists; leaving its published asset unchanged."
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              "$GITHUB_WORKSPACE/TWIN-unsigned.ipa" \
+              --title "TWIN $GITHUB_REF_NAME" \
+              --notes "TWIN iOS IPA build. This package is unsigned; installation on a standard non-jailbroken iPhone requires valid Apple signing and provisioning."
+          fi

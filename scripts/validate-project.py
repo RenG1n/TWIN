@@ -110,5 +110,13 @@ require("actions/checkout@v7.0.1" in (ROOT / ".github" / "workflows" / "ios-buil
 require("actions/upload-artifact@v7.0.2" in (ROOT / ".github" / "workflows" / "ios-build.yml").read_text(encoding="utf-8"), "build workflow must use the current Node 24-compatible artifact action")
 
 require("verify-ipa.py" in (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"), "release workflow must verify the packaged IPA")
+release_workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+version = info.get("CFBundleShortVersionString", "")
+require(version == "0.1.1", "release metadata must match the reviewed TWIN 0.1.1 build")
+require('branches:\\n      - main' in release_workflow, "release workflow must support the controlled main-branch publish trigger")
+require("[publish-twin-release]" in release_workflow and "gh release create" in release_workflow, "final release publishing gate is missing")
+require(f"RELEASE_TAG: v{version}" in release_workflow, "release tag must match the app marketing version")
+require('--target "$GITHUB_SHA"' in release_workflow, "main-branch release must be pinned to the exact verified commit")
+
 
 print(f"PASS: validated Info.plist, iOS 12 target, {len(objc_files)} Objective-C files, {len(selectors)} selector references, and core OAuth/chat invariants.")
