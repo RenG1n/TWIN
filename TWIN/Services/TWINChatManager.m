@@ -21,6 +21,8 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 @property (nonatomic) CFWriteStreamRef writeStream;
 @property (nonatomic, strong) dispatch_queue_t ioQueue;
 @property (nonatomic, strong) NSMutableData *inputBuffer;
+@property (nonatomic, strong) NSMutableArray<NSMutableDictionary *> *outgoingFrames;
+@property (nonatomic, assign) NSUInteger queuedWriteBytes;
 @property (nonatomic, copy) NSString *channel;
 @property (nonatomic, copy) NSString *username;
 @property (nonatomic, copy) NSString *accessToken;
@@ -39,6 +41,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     if (self) {
         _ioQueue = dispatch_queue_create("com.rengin.twin.chat-irc", DISPATCH_QUEUE_SERIAL);
         _inputBuffer = [NSMutableData data];
+        _outgoingFrames = [NSMutableArray array];
     }
     return self;
 }
@@ -60,6 +63,8 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         self.username = cleanUsername;
         self.accessToken = [accessToken copy];
         self.inputBuffer = [NSMutableData data];
+        self.outgoingFrames = [NSMutableArray array];
+        self.queuedWriteBytes = 0;
         self.readOpened = NO;
         self.writeOpened = NO;
         self.authenticated = NO;
@@ -89,7 +94,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         CFStreamEventType events = kCFStreamEventOpenCompleted | kCFStreamEventHasBytesAvailable | kCFStreamEventErrorOccurred | kCFStreamEventEndEncountered;
         CFStreamClientContext streamContext = {0, (__bridge void *)self, NULL, NULL, NULL};
         CFReadStreamSetClient(self.readStream, events, TWINChatReadCallback, &streamContext);
-        CFWriteStreamSetClient(self.writeStream, kCFStreamEventOpenCompleted | kCFStreamEventErrorOccurred | kCFStreamEventEndEncountered, TWINChatWriteCallback, &streamContext);
+        CFWriteStreamSetClient(self.writeStream, kCFStreamEventOpenCompleted | kCFStreamEventCanAcceptBytes | kCFStreamEventErrorOccurred | kCFStreamEventEndEncountered, TWINChatWriteCallback, &streamContext);
         CFReadStreamSetDispatchQueue(self.readStream, self.ioQueue);
         CFWriteStreamSetDispatchQueue(self.writeStream, self.ioQueue);
         CFReadStreamOpen(self.readStream);
@@ -132,6 +137,9 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     if (event == kCFStreamEventOpenCompleted) {
         self.writeOpened = YES;
         [self authenticateIfReady];
+        [self flushOutgoingFrames];
+    } else if (event == kCFStreamEventCanAcceptBytes) {
+        [self flushOutgoingFrames];
     } else if (event == kCFStreamEventErrorOccurred || event == kCFStreamEventEndEncountered) {
         [self failWithMessage:@"Не удалось отправить данные в чат Twitch."];
     }
@@ -281,19 +289,57 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 }
 
 - (BOOL)sendLine:(NSString *)line {
-    if (!self.writeStream || !CFWriteStreamCanAcceptBytes(self.writeStream)) return NO;
+    return [self enqueueLine:line completion:nil];
+}
+
+- (BOOL)enqueueLine:(NSString *)line completion:(void (^)(BOOL success))completion {
+    if (!self.writeStream || line.length == 0 || [line containsString:@"\r"] || [line containsString:@"\n"]) return NO;
     NSData *data = [[line stringByAppendingString:@"\r\n"] dataUsingEncoding:NSUTF8StringEncoding];
-    if (data.length == 0) return NO;
-    const uint8_t *bytes = data.bytes;
-    CFIndex remaining = (CFIndex)data.length;
-    CFIndex offset = 0;
-    while (remaining > 0) {
-        CFIndex written = CFWriteStreamWrite(self.writeStream, bytes + offset, remaining);
-        if (written <= 0) return NO;
-        offset += written;
-        remaining -= written;
-    }
+    if (data.length == 0 || self.queuedWriteBytes + data.length > 65536) return NO;
+
+    NSMutableDictionary *frame = [@{@"data":data, @"offset":@0} mutableCopy];
+    if (completion) frame[@"completion"] = [completion copy];
+    [self.outgoingFrames addObject:frame];
+    self.queuedWriteBytes += data.length;
+    [self flushOutgoingFrames];
     return YES;
+}
+
+- (void)flushOutgoingFrames {
+    while (self.writeStream && self.outgoingFrames.count > 0 && CFWriteStreamCanAcceptBytes(self.writeStream)) {
+        NSMutableDictionary *frame = self.outgoingFrames.firstObject;
+        NSData *data = frame[@"data"];
+        NSUInteger offset = [frame[@"offset"] unsignedIntegerValue];
+        if (offset >= data.length) {
+            [self.outgoingFrames removeObjectAtIndex:0];
+            continue;
+        }
+        CFIndex written = CFWriteStreamWrite(self.writeStream, (const uint8_t *)data.bytes + offset, (CFIndex)(data.length - offset));
+        if (written < 0) {
+            [self failWithMessage:@"Ошибка записи в защищённое соединение чата."];
+            return;
+        }
+        if (written == 0) return;
+
+        offset += (NSUInteger)written;
+        self.queuedWriteBytes = self.queuedWriteBytes >= (NSUInteger)written ? self.queuedWriteBytes - (NSUInteger)written : 0;
+        frame[@"offset"] = @(offset);
+        if (offset >= data.length) {
+            void (^completion)(BOOL) = frame[@"completion"];
+            [self.outgoingFrames removeObjectAtIndex:0];
+            if (completion) completion(YES);
+        }
+    }
+}
+
+- (void)failPendingOutgoingFrames {
+    NSArray<NSDictionary *> *frames = [self.outgoingFrames copy];
+    [self.outgoingFrames removeAllObjects];
+    self.queuedWriteBytes = 0;
+    for (NSDictionary *frame in frames) {
+        void (^completion)(BOOL) = frame[@"completion"];
+        if (completion) completion(NO);
+    }
 }
 
 - (void)notifyStatus:(NSString *)status {
@@ -323,14 +369,19 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
             if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(stateError); });
             return;
         }
-        BOOL written = [self sendLine:[NSString stringWithFormat:@"PRIVMSG #%@ :%@", self.channel, cleanMessage]];
-        if (!written) {
-            NSError *writeError = [NSError errorWithDomain:@"TWIN.Chat" code:3 userInfo:@{NSLocalizedDescriptionKey:@"Не удалось передать сообщение в Twitch. Текст сохранён — попробуй отправить ещё раз."}];
-            if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(writeError); });
-            return;
+        BOOL queued = [self enqueueLine:[NSString stringWithFormat:@"PRIVMSG #%@ :%@", self.channel, cleanMessage] completion:^(BOOL success) {
+            if (!success) {
+                NSError *writeError = [NSError errorWithDomain:@"TWIN.Chat" code:3 userInfo:@{NSLocalizedDescriptionKey:@"Не удалось передать сообщение в Twitch. Текст сохранён — попробуй отправить ещё раз."}];
+                if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(writeError); });
+                return;
+            }
+            self.pendingMessageAcknowledgements++;
+            if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil); });
+        }];
+        if (!queued) {
+            NSError *queueError = [NSError errorWithDomain:@"TWIN.Chat" code:4 userInfo:@{NSLocalizedDescriptionKey:@"Очередь отправки чата переполнена или соединение недоступно. Попробуй позже."}];
+            if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(queueError); });
         }
-        self.pendingMessageAcknowledgements++;
-        if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil); });
     });
 }
 
@@ -365,6 +416,8 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     self.writeOpened = NO;
     self.authenticated = NO;
     self.joinedChannel = NO;
+    self.pendingMessageAcknowledgements = 0;
+    [self failPendingOutgoingFrames];
 }
 
 @end
