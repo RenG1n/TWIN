@@ -1,5 +1,8 @@
 #import "TWINChatManager.h"
 #import <CoreFoundation/CoreFoundation.h>
+#import <math.h>
+
+static NSString * const TWINChatSendHistoryKey = @"TWINChatSendHistory";
 
 @interface TWINChatManager (StreamCallbacks)
 - (void)handleReadStream:(CFReadStreamRef)stream event:(CFStreamEventType)event;
@@ -31,7 +34,14 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 @property (nonatomic, assign) BOOL authenticated;
 @property (nonatomic, assign) BOOL joinedChannel;
 @property (nonatomic, assign) NSUInteger pendingMessageAcknowledgements;
+@property (nonatomic, assign) BOOL receivedInitialUserState;
 @property (nonatomic, assign) BOOL stopping;
+- (BOOL)sendLine:(NSString *)line;
+- (BOOL)enqueueLine:(NSString *)line completion:(nullable void (^)(BOOL success))completion;
+- (void)flushOutgoingFrames;
+- (void)failPendingOutgoingFrames;
+- (NSError *)reserveChatSendForChannel:(NSString *)channel timestamp:(NSTimeInterval)timestamp;
+- (void)removeChatSendReservationForChannel:(NSString *)channel timestamp:(NSTimeInterval)timestamp;
 @end
 
 @implementation TWINChatManager
@@ -70,6 +80,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         self.authenticated = NO;
         self.joinedChannel = NO;
         self.pendingMessageAcknowledgements = 0;
+        self.receivedInitialUserState = NO;
         self.stopping = NO;
 
         CFReadStreamRef readStream = NULL;
@@ -185,14 +196,23 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         [self notifyStatus:[NSString stringWithFormat:@"Подключение к каналу %@…", self.channel]];
         return;
     }
-    if ([line containsString:@" ROOMSTATE #"] || [line containsString:@" 366 "]) {
+    if ([line containsString:@" ROOMSTATE #"]) {
         self.joinedChannel = YES;
         [self notifyStatus:[NSString stringWithFormat:@"Чат подключён: %@", self.channel]];
         return;
     }
-    if ([line containsString:@" USERSTATE #"] && self.pendingMessageAcknowledgements > 0) {
-        self.pendingMessageAcknowledgements--;
-        [self notifyStatus:@"Twitch подтвердил отправку сообщения."];
+    if ([line containsString:@" 366 "]) {
+        return;
+    }
+    if ([line containsString:@" USERSTATE #"]) {
+        if (!self.receivedInitialUserState) {
+            self.receivedInitialUserState = YES;
+            return;
+        }
+        if (self.pendingMessageAcknowledgements > 0) {
+            self.pendingMessageAcknowledgements--;
+            [self notifyStatus:@"Twitch подтвердил отправку сообщения."];
+        }
         return;
     }
     if ([line containsString:@" NOTICE "]) {
@@ -209,16 +229,22 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         NSDictionary<NSString *, NSString *> *noticeMessages = @{
             @"login_authentication_failed": @"Twitch отклонил вход. Переподключи аккаунт.",
             @"msg_banned": @"Отправка недоступна: канал заблокировал этот аккаунт.",
+            @"msg_bad_characters": @"Twitch не принял сообщение из-за неподдерживаемых символов.",
+            @"msg_channel_blocked": @"Сообщение отклонено: аккаунт ограничен правилами этого канала.",
             @"msg_channel_suspended": @"Чат этого канала временно недоступен.",
             @"msg_duplicate": @"Это сообщение уже отправлялось. Измени текст и попробуй снова.",
             @"msg_emoteonly": @"В этом канале разрешены только смайлики Twitch.",
-            @"msg_followersonly": @"Писать могут только подписчики канала.",
-            @"msg_followersonly_zero": @"Писать могут только подписчики канала.",
+            @"msg_followersonly": @"Писать могут только те, кто подписан на канал.",
+            @"msg_followersonly_followed": @"В этом канале нужно быть подписанным дольше установленного срока.",
+            @"msg_followersonly_zero": @"Писать могут только те, кто подписан на канал.",
+            @"msg_r9k": @"В канале включён режим уникальных сообщений. Измени текст.",
             @"msg_ratelimit": @"Слишком часто. Подожди немного перед следующей отправкой.",
             @"msg_rejected": @"Twitch отклонил сообщение. Проверь правила и ограничения чата.",
+            @"msg_rejected_mandatory": @"Сообщение не прошло обязательные правила модерации канала.",
             @"msg_requires_verified_phone_number": @"Twitch требует подтверждённый номер телефона для отправки сообщений.",
             @"msg_slowmode": @"Включён медленный режим. Подожди перед следующей отправкой.",
             @"msg_subsonly": @"Писать могут только платные подписчики канала.",
+            @"msg_suspended": @"Twitch запретил это действие для аккаунта.",
             @"msg_timedout": @"Отправка недоступна: для аккаунта действует тайм-аут.",
             @"msg_verified_email": @"Twitch требует подтверждённую почту для отправки сообщений."
         };
@@ -355,6 +381,60 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 }
 
 
+- (NSError *)reserveChatSendForChannel:(NSString *)channel timestamp:(NSTimeInterval)timestamp {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    NSArray *stored = [defaults arrayForKey:TWINChatSendHistoryKey] ?: @[];
+    NSMutableArray<NSDictionary *> *recent = [NSMutableArray array];
+    NSTimeInterval lastForChannel = 0.0;
+
+    for (id item in stored) {
+        if (![item isKindOfClass:[NSDictionary class]]) continue;
+        NSDictionary *record = (NSDictionary *)item;
+        NSNumber *recordTime = [record[@"timestamp"] isKindOfClass:[NSNumber class]] ? record[@"timestamp"] : nil;
+        NSString *recordChannel = [record[@"channel"] isKindOfClass:[NSString class]] ? record[@"channel"] : nil;
+        if (!recordTime || recordChannel.length == 0) continue;
+        NSTimeInterval sentAt = recordTime.doubleValue;
+        if (timestamp - sentAt < 0 || timestamp - sentAt >= 30.0) continue;
+        [recent addObject:record];
+        if ([recordChannel isEqualToString:channel] && sentAt > lastForChannel) lastForChannel = sentAt;
+    }
+
+    if (recent.count >= 20) {
+        [defaults setObject:recent forKey:TWINChatSendHistoryKey];
+        return [NSError errorWithDomain:@"TWIN.Chat" code:5 userInfo:@{NSLocalizedDescriptionKey:@"Локальный лимит TWIN: уже отправлено 20 сообщений за последние 30 секунд. Подожди немного."}];
+    }
+    NSTimeInterval elapsed = timestamp - lastForChannel;
+    if (lastForChannel > 0.0 && elapsed < 1.0) {
+        NSTimeInterval remaining = MAX(0.0, 1.0 - elapsed);
+        [defaults setObject:recent forKey:TWINChatSendHistoryKey];
+        return [NSError errorWithDomain:@"TWIN.Chat" code:6 userInfo:@{NSLocalizedDescriptionKey:[NSString stringWithFormat:@"Подожди %.1f с перед следующим сообщением в этом канале.", remaining]}];
+    }
+
+    [recent addObject:@{@"timestamp":@(timestamp), @"channel":channel}];
+    [defaults setObject:recent forKey:TWINChatSendHistoryKey];
+    return nil;
+}
+
+- (void)removeChatSendReservationForChannel:(NSString *)channel timestamp:(NSTimeInterval)timestamp {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    NSArray *stored = [defaults arrayForKey:TWINChatSendHistoryKey] ?: @[];
+    NSMutableArray *updated = [NSMutableArray array];
+    BOOL removed = NO;
+    for (id item in stored) {
+        if (!removed && [item isKindOfClass:[NSDictionary class]]) {
+            NSDictionary *record = (NSDictionary *)item;
+            NSString *recordChannel = [record[@"channel"] isKindOfClass:[NSString class]] ? record[@"channel"] : nil;
+            NSNumber *recordTime = [record[@"timestamp"] isKindOfClass:[NSNumber class]] ? record[@"timestamp"] : nil;
+            if ([recordChannel isEqualToString:channel] && recordTime && fabs(recordTime.doubleValue - timestamp) < 0.0001) {
+                removed = YES;
+                continue;
+            }
+        }
+        [updated addObject:item];
+    }
+    [defaults setObject:updated forKey:TWINChatSendHistoryKey];
+}
+
 - (void)sendMessage:(NSString *)message completion:(void (^)(NSError * _Nullable error))completion {
     NSString *cleanMessage = [message stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     NSCharacterSet *lineBreaks = [NSCharacterSet characterSetWithCharactersInString:@"\r\n"];
@@ -369,8 +449,17 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
             if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(stateError); });
             return;
         }
-        BOOL queued = [self enqueueLine:[NSString stringWithFormat:@"PRIVMSG #%@ :%@", self.channel, cleanMessage] completion:^(BOOL success) {
+        NSString *sendingChannel = [self.channel copy];
+        NSTimeInterval reservationTime = [[NSDate date] timeIntervalSince1970];
+        NSError *rateLimitError = [self reserveChatSendForChannel:sendingChannel timestamp:reservationTime];
+        if (rateLimitError) {
+            if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(rateLimitError); });
+            return;
+        }
+
+        BOOL queued = [self enqueueLine:[NSString stringWithFormat:@"PRIVMSG #%@ :%@", sendingChannel, cleanMessage] completion:^(BOOL success) {
             if (!success) {
+                [self removeChatSendReservationForChannel:sendingChannel timestamp:reservationTime];
                 NSError *writeError = [NSError errorWithDomain:@"TWIN.Chat" code:3 userInfo:@{NSLocalizedDescriptionKey:@"Не удалось передать сообщение в Twitch. Текст сохранён — попробуй отправить ещё раз."}];
                 if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(writeError); });
                 return;
@@ -379,6 +468,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
             if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil); });
         }];
         if (!queued) {
+            [self removeChatSendReservationForChannel:sendingChannel timestamp:reservationTime];
             NSError *queueError = [NSError errorWithDomain:@"TWIN.Chat" code:4 userInfo:@{NSLocalizedDescriptionKey:@"Очередь отправки чата переполнена или соединение недоступно. Попробуй позже."}];
             if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(queueError); });
         }
@@ -417,6 +507,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     self.authenticated = NO;
     self.joinedChannel = NO;
     self.pendingMessageAcknowledgements = 0;
+    self.receivedInitialUserState = NO;
     [self failPendingOutgoingFrames];
 }
 
