@@ -6,6 +6,7 @@
 
 @interface TWINScreenViewController ()
 @property (nonatomic, strong) UIStackView *contentStack;
+@property (nonatomic, strong) NSMutableArray<UIView *> *followedStreamCards;
 @end
 
 @implementation TWINScreenViewController
@@ -124,12 +125,15 @@
 }
 
 - (void)buildFollowingScreen {
-    [self addHeader:@"Подписки" subtitle:@"Каналы, на которые ты подписан в Twitch."];
+    [self addHeader:@"Подписки" subtitle:@"Эфиры каналов, на которые ты подписан в Twitch."];
     [self.contentStack addArrangedSubview:[self cardWithTitle:@"Подключи аккаунт Twitch"
-                                                       detail:@"После официальной авторизации здесь появятся отслеживаемые каналы и активные эфиры."]];
+                                                       detail:@"Личные подписки доступны после официальной авторизации."]];
     [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Войти через Twitch" action:@selector(showOAuthNotice)]];
-    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Гостевой режим"
-                                                       detail:@"В режиме гостя можно будет искать открытые каналы и категории. Для личных подписок потребуется разрешение аккаунта."]];
+    [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Обновить эфиры" action:@selector(loadFollowedStreams)]];
+    self.followedStreamCards = [NSMutableArray array];
+    if ([[TWINOAuthManager sharedManager] storedAccessToken].length > 0) {
+        [self loadFollowedStreams];
+    }
 }
 
 - (void)buildSearchScreen {
@@ -149,10 +153,13 @@
 }
 
 - (void)buildProfileScreen {
-    [self addHeader:@"Профиль" subtitle:@"Твой аккаунт и настройки просмотра."];
-    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Гостевой режим"
-                                                       detail:@"Ты пока не вошёл в Twitch. Авторизация будет проходить на официальной странице Twitch."]];
-    [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Подключить Twitch" action:@selector(showOAuthNotice)]];
+    [self addHeader:@"Профиль" subtitle:@"Твой аккаунт Twitch и настройки просмотра."];
+    NSString *login = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINUserLogin"];
+    BOOL signedIn = [[TWINOAuthManager sharedManager] storedAccessToken].length > 0;
+    NSString *profileTitle = signedIn ? (login.length > 0 ? [NSString stringWithFormat:@"@%@", login] : @"Аккаунт Twitch подключён") : @"Гостевой режим";
+    NSString *profileDetail = signedIn ? @"Авторизация выполнена через официальный Twitch OAuth." : @"Подключи аккаунт, чтобы открыть личные подписки и профиль.";
+    [self.contentStack addArrangedSubview:[self cardWithTitle:profileTitle detail:profileDetail]];
+    [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:(signedIn ? @"Выйти из Twitch" : @"Подключить Twitch") action:(signedIn ? @selector(signOutFromTwitch) : @selector(showOAuthNotice))]];
 }
 
 - (void)buildSettingsScreen {
@@ -212,6 +219,61 @@
     TWINPlayerViewController *player = [[TWINPlayerViewController alloc] init];
     player.channelName = @"Предпросмотр TWIN";
     [self.navigationController pushViewController:player animated:YES];
+}
+
+
+- (void)loadFollowedStreams {
+    if ([[TWINOAuthManager sharedManager] storedAccessToken].length == 0) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Нужен вход в Twitch"
+                                                                       message:@"Подключи аккаунт Twitch, чтобы получить список своих подписок."
+                                                                preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Понятно" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:alert animated:YES completion:nil];
+        return;
+    }
+
+    [[TWINTwitchAPIClient sharedClient] getFollowedStreamsWithCompletion:^(NSArray<NSDictionary *> * _Nullable items, NSError * _Nullable error) {
+        for (UIView *view in self.followedStreamCards) {
+            [self.contentStack removeArrangedSubview:view];
+            [view removeFromSuperview];
+        }
+        [self.followedStreamCards removeAllObjects];
+
+        if (error) {
+            [self.contentStack addArrangedSubview:[self cardWithTitle:@"Не удалось загрузить эфиры" detail:error.localizedDescription]];
+            return;
+        }
+        if (items.count == 0) {
+            [self.contentStack addArrangedSubview:[self cardWithTitle:@"Сейчас никто не в эфире" detail:@"Среди каналов, на которые ты подписан, нет активных трансляций."]];
+            return;
+        }
+
+        for (NSDictionary *item in items) {
+            NSString *name = item[@"user_name"] ?: item[@"user_login"] ?: @"Twitch канал";
+            NSString *streamTitle = item[@"title"] ?: @"Прямой эфир";
+            NSString *game = item[@"game_name"] ?: @"Категория не указана";
+            NSNumber *viewers = [item[@"viewer_count"] isKindOfClass:[NSNumber class]] ? item[@"viewer_count"] : @0;
+            NSString *details = [NSString stringWithFormat:@"%@ · %@ зрителей\n%@", game, viewers, streamTitle];
+            UIView *card = [self cardWithTitle:name detail:details];
+            [self.contentStack addArrangedSubview:card];
+            [self.followedStreamCards addObject:card];
+        }
+    }];
+}
+
+- (void)signOutFromTwitch {
+    [[TWINOAuthManager sharedManager] signOut];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Выход выполнен"
+                                                                   message:@"Токены Twitch удалены из защищённого хранилища этого устройства."
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        [self.navigationController popToRootViewControllerAnimated:NO];
+        self.tabBarController.selectedIndex = TWINScreenTypeProfile;
+        UIViewController *profile = ((UINavigationController *)self.tabBarController.viewControllers[TWINScreenTypeProfile]).topViewController;
+        [profile viewWillAppear:NO];
+        [profile.view setNeedsLayout];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)showOAuthNotice {
