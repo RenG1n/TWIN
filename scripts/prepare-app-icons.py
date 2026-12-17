@@ -2,8 +2,9 @@
 """Prepare TWIN's app icon asset catalog from its compact source archive.
 
 The icon source archive contains 120x120 RGBA PNGs: the native 2x app-icon size
-for the project's iPhone 6 target. This script uses only the Python standard
-library so it also works on a clean macOS Xcode runner.
+for the project's iPhone 6 target. The script uses Python's standard library,
+and uses macOS sips when available to generate 1024x1024 App Store marketing
+variants without changing the on-device 120x120 icons.
 """
 from __future__ import annotations
 
@@ -11,6 +12,8 @@ import base64
 import io
 import json
 import struct
+import shutil
+import subprocess
 import zipfile
 from pathlib import Path
 
@@ -59,14 +62,39 @@ def main() -> None:
     ):
         icon_dir = ASSET_CATALOG / f"{variant}.appiconset"
         icon_dir.mkdir(parents=True, exist_ok=True)
-        (icon_dir / source_name).write_bytes(decoded[source_name])
+        source_path = icon_dir / source_name
+        source_path.write_bytes(decoded[source_name])
+        icon_images = [{
+            "filename": source_name,
+            "idiom": "iphone",
+            "scale": "2x",
+            "size": "60x60"
+        }]
+
+        # A marketing icon is not used by the iPhone 6 home screen, but it
+        # removes Xcode's missing-1024px warning and prepares the asset set
+        # for a future App Store build. Keep the original device icon intact.
+        sips = shutil.which("sips")
+        if sips:
+            marketing_name = source_name.replace("-2x.png", "-AppStore.png")
+            marketing_path = icon_dir / marketing_name
+            subprocess.run(
+                [sips, "-z", "1024", "1024", str(source_path), "--out", str(marketing_path)],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                text=True
+            )
+            validate_png(marketing_path.read_bytes(), (1024, 1024))
+            icon_images.append({
+                "filename": marketing_name,
+                "idiom": "ios-marketing",
+                "scale": "1x",
+                "size": "1024x1024"
+            })
+
         write_json(icon_dir / "Contents.json", {
-            "images": [{
-                "filename": source_name,
-                "idiom": "iphone",
-                "scale": "2x",
-                "size": "60x60"
-            }],
+            "images": icon_images,
             "info": {"author": "xcode", "version": 1}
         })
 
@@ -83,7 +111,7 @@ def main() -> None:
             "info": {"author": "xcode", "version": 1}
         })
 
-    print("Prepared two TWIN app icons and their settings previews.")
+    print("Prepared two TWIN app icons, App Store marketing variants when supported, and settings previews.")
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ jobs:
     runs-on: macos-latest
     steps:
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
 
       - name: Show Xcode version
         run: xcodebuild -version
@@ -66,7 +66,7 @@ jobs:
           cd "$RUNNER_TEMP/TWINPackage"
           /usr/bin/zip -qry "$GITHUB_WORKSPACE/TWIN-unsigned.ipa" Payload
           test -s "$GITHUB_WORKSPACE/TWIN-unsigned.ipa"
-          python3 scripts/verify-ipa.py "$GITHUB_WORKSPACE/TWIN-unsigned.ipa"
+          python3 "$GITHUB_WORKSPACE/scripts/verify-ipa.py" "$GITHUB_WORKSPACE/TWIN-unsigned.ipa"
 
       - name: Publish GitHub Release with IPA
         env:

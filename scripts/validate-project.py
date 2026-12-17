@@ -101,7 +101,14 @@ require("followedChannelTransientViews" in screen, "pagination retry UI must cle
 require("hasAnotherPage" in screen and "seenFollowedChannelCursors" in screen, "pagination must guard against repeated cursors")
 
 require((ROOT / "scripts" / "verify-ipa.py").is_file(), "IPA verification script is missing")
+icon_generator = (ROOT / "scripts" / "prepare-app-icons.py").read_text(encoding="utf-8")
+require('"ios-marketing"' in icon_generator and '"1024x1024"' in icon_generator, "icon generator must support 1024px marketing icons")
+require("sips" in icon_generator and "validate_png(marketing_path.read_bytes(), (1024, 1024))" in icon_generator, "marketing icon generation must verify image dimensions")
+
 require("verify-ipa.py" in (ROOT / ".github" / "workflows" / "ios-build.yml").read_text(encoding="utf-8"), "normal build must verify the packaged IPA")
+require("actions/checkout@v7.0.1" in (ROOT / ".github" / "workflows" / "ios-build.yml").read_text(encoding="utf-8"), "build workflow must use the current Node 24-compatible checkout action")
+require("actions/upload-artifact@v7.0.2" in (ROOT / ".github" / "workflows" / "ios-build.yml").read_text(encoding="utf-8"), "build workflow must use the current Node 24-compatible artifact action")
+
 require("verify-ipa.py" in (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"), "release workflow must verify the packaged IPA")
 
 print(f"PASS: validated Info.plist, iOS 12 target, {len(objc_files)} Objective-C files, {len(selectors)} selector references, and core OAuth/chat invariants.")

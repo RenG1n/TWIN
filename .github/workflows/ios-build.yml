@@ -20,7 +20,7 @@ jobs:
     runs-on: macos-latest
     steps:
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
 
       - name: Show Xcode version
         run: xcodebuild -version
@@ -73,11 +73,11 @@ jobs:
           cp -R "$APP_PATH" "$RUNNER_TEMP/TWINPackage/Payload/TWIN.app"
           cd "$RUNNER_TEMP/TWINPackage"
           /usr/bin/zip -qry "$GITHUB_WORKSPACE/TWIN-unsigned.ipa" Payload
-          python3 scripts/verify-ipa.py "$GITHUB_WORKSPACE/TWIN-unsigned.ipa"
+          python3 "$GITHUB_WORKSPACE/scripts/verify-ipa.py" "$GITHUB_WORKSPACE/TWIN-unsigned.ipa"
           cp -R "$APP_PATH" "$GITHUB_WORKSPACE/TWIN.app"
 
       - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: TWIN-iOS-unsigned
           path: |
