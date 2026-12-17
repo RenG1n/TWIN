@@ -184,7 +184,7 @@
         [self.vodButton.bottomAnchor constraintLessThanOrEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8.0],
         [self.loadingIndicator.centerYAnchor constraintEqualToAnchor:self.videoSurface.centerYAnchor],
         [self.loadingIndicator.centerXAnchor constraintEqualToAnchor:self.videoSurface.centerXAnchor],
-        [self.retryButton.topAnchor constraintEqualToAnchor:self.externalButton.bottomAnchor constant:4.0],
+        [self.retryButton.topAnchor constraintEqualToAnchor:self.vodButton.bottomAnchor constant:4.0],
         [self.retryButton.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
         [self.retryButton.bottomAnchor constraintLessThanOrEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8.0]
     ]];
@@ -250,6 +250,7 @@
         self.miniPlayerButton.hidden = YES;
         self.chatButton.hidden = YES;
         self.externalButton.hidden = YES;
+        self.vodButton.hidden = YES;
         self.retryButton.hidden = YES;
         self.loadingIndicator.hidden = YES;
     } else {
@@ -272,6 +273,7 @@
         self.miniPlayerButton.hidden = NO;
         self.chatButton.hidden = NO;
         self.externalButton.hidden = self.externalButtonWasHidden;
+        self.vodButton.hidden = NO;
         self.retryButton.hidden = self.retryButtonWasHidden;
         self.loadingIndicator.hidden = self.loadingIndicatorWasHidden;
     }
