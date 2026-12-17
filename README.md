@@ -33,7 +33,7 @@ Pushes to `main` run the iOS build workflow. The workflow uploads:
 - `TWIN-unsigned.ipa` — an unsigned package for testing on a suitably provisioned/jailbroken device. The CI verifies the ZIP structure, embedded app Info.plist, executable, Assets.car, version, and both app-icon registrations before upload.
 - `TWIN.app` — the built application bundle.
 
-A tagged version release is built through the separate GitHub Release workflow, which repeats source validation, compiles the iOS app, and verifies the finished IPA before attaching it to the release. The v0.1.1 release is pinned to the reviewed commit and includes the unsigned IPA.
+A tagged version release is published through the separate GitHub Release workflow. It verifies the current source, downloads the previously successful macOS build artifact only when the app sources and Xcode project are byte-for-byte unchanged since that build, then re-validates the exact IPA before attaching it to the release. The v0.1.1 release is pinned to the reviewed commit and includes the unsigned IPA.
 
 An unsigned IPA is **not** installable on an ordinary non-jailbroken iPhone. A signed installation requires a valid Apple signing certificate and provisioning profile.
 

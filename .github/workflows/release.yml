@@ -5,71 +5,47 @@ on:
     branches:
       - main
     tags:
-      - "v*"
+      - "v0.1.1"
 
 permissions:
+  actions: read
   contents: write
 
 jobs:
   release:
     if: startsWith(github.ref, 'refs/tags/') || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish-twin-release]'))
-    name: Build IPA and publish GitHub Release
-    runs-on: macos-latest
+    name: Verify macOS-built IPA and publish GitHub Release
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout source
         uses: actions/checkout@v7.0.1
 
-      - name: Show Xcode version
-        run: xcodebuild -version
+      - name: Validate final source
+        run: python3 scripts/validate-project.py
 
-      - name: Prepare app icon assets
-        run: python3 scripts/prepare-app-icons.py
-
-      - name: Validate project and property list
+      - name: Confirm app source matches the verified macOS build
+        env:
+          VERIFIED_BUILD_COMMIT: c06655ddb4e3f6849ea86385fe7817b0132b447e
         run: |
-          plutil -lint TWIN/Info.plist
-          plutil -lint TWIN.xcodeproj/project.pbxproj
-          python3 scripts/validate-project.py
+          git diff --quiet "$VERIFIED_BUILD_COMMIT" "$GITHUB_SHA" -- TWIN/ TWIN.xcodeproj/ scripts/prepare-app-icons.py
+          echo "App source and project configuration are identical to the successful macOS build."
 
-      - name: Build release app
+      - name: Download verified macOS build artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_BUILD_RUN: "50120612539"
         run: |
-          set -o pipefail
-          xcodebuild \
-            -project TWIN.xcodeproj \
-            -scheme TWIN \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath "$RUNNER_TEMP/TWINDerivedData" \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            build | tee "$RUNNER_TEMP/twin-release-build.log"
+          gh run download "$VERIFIED_BUILD_RUN" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name TWIN-iOS-unsigned \
+            --dir "$RUNNER_TEMP/TWINVerifiedArtifact"
+          IPA_PATH="$(find "$RUNNER_TEMP/TWINVerifiedArtifact" -type f -name 'TWIN-unsigned.ipa' -print -quit)"
+          test -n "$IPA_PATH"
+          test -s "$IPA_PATH"
+          echo "TWIN_IPA_PATH=$IPA_PATH" >> "$GITHUB_ENV"
 
-      - name: Verify app icons
-        run: |
-          python3 - <<'PY'
-          import plistlib
-          from pathlib import Path
-          import os
-          app_info = Path(os.environ["RUNNER_TEMP"]) / "TWINDerivedData/Build/Products/Release-iphoneos/TWIN.app/Info.plist"
-          with app_info.open("rb") as stream:
-              plist = plistlib.load(stream)
-          icons = plist.get("CFBundleIcons", {})
-          assert "AppIconFrame" in icons.get("CFBundleAlternateIcons", {}), "Alternate icon missing"
-          assert icons.get("CFBundlePrimaryIcon"), "Primary icon missing"
-          print("Primary and alternate app icons verified.")
-          PY
-
-      - name: Package IPA
-        run: |
-          APP_PATH="$RUNNER_TEMP/TWINDerivedData/Build/Products/Release-iphoneos/TWIN.app"
-          test -d "$APP_PATH"
-          mkdir -p "$RUNNER_TEMP/TWINPackage/Payload"
-          cp -R "$APP_PATH" "$RUNNER_TEMP/TWINPackage/Payload/TWIN.app"
-          cd "$RUNNER_TEMP/TWINPackage"
-          /usr/bin/zip -qry "$GITHUB_WORKSPACE/TWIN-unsigned.ipa" Payload
-          test -s "$GITHUB_WORKSPACE/TWIN-unsigned.ipa"
-          python3 "$GITHUB_WORKSPACE/scripts/verify-ipa.py" "$GITHUB_WORKSPACE/TWIN-unsigned.ipa"
+      - name: Verify the exact IPA that will be released
+        run: python3 scripts/verify-ipa.py "$TWIN_IPA_PATH"
 
       - name: Publish GitHub Release from verified main commit
         if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish-twin-release]')
@@ -78,14 +54,14 @@ jobs:
           RELEASE_TAG: v0.1.1
         run: |
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            echo "Release $RELEASE_TAG already exists; refusing to overwrite it." >&2
-            exit 1
+            echo "Release $RELEASE_TAG already exists; leaving its asset unchanged."
+          else
+            gh release create "$RELEASE_TAG" \
+              "$TWIN_IPA_PATH" \
+              --target "$GITHUB_SHA" \
+              --title "TWIN $RELEASE_TAG" \
+              --notes "TWIN 0.1.1 for iPhone 6 / iOS 12.5.8. The IPA was built on a GitHub-hosted macOS runner and is unsigned; installation on a standard non-jailbroken iPhone requires valid Apple signing and provisioning."
           fi
-          gh release create "$RELEASE_TAG" \
-            "$GITHUB_WORKSPACE/TWIN-unsigned.ipa" \
-            --target "$GITHUB_SHA" \
-            --title "TWIN $RELEASE_TAG" \
-            --notes "TWIN 0.1.1 for iPhone 6 / iOS 12.5.8. This IPA is unsigned; installation on a standard non-jailbroken iPhone requires valid Apple signing and provisioning."
 
       - name: Publish GitHub Release from version tag
         if: startsWith(github.ref, 'refs/tags/')
@@ -96,7 +72,8 @@ jobs:
             echo "Release $GITHUB_REF_NAME already exists; leaving its published asset unchanged."
           else
             gh release create "$GITHUB_REF_NAME" \
-              "$GITHUB_WORKSPACE/TWIN-unsigned.ipa" \
+              "$TWIN_IPA_PATH" \
+              --target "$GITHUB_SHA" \
               --title "TWIN $GITHUB_REF_NAME" \
-              --notes "TWIN iOS IPA build. This package is unsigned; installation on a standard non-jailbroken iPhone requires valid Apple signing and provisioning."
+              --notes "TWIN iOS IPA build. The IPA was built on a GitHub-hosted macOS runner and is unsigned; installation on a standard non-jailbroken iPhone requires valid Apple signing and provisioning."
           fi

@@ -117,6 +117,11 @@ require('branches:\n      - main' in release_workflow, "release workflow must su
 require("[publish-twin-release]" in release_workflow and "gh release create" in release_workflow, "final release publishing gate is missing")
 require(f"RELEASE_TAG: v{version}" in release_workflow, "release tag must match the app marketing version")
 require('--target "$GITHUB_SHA"' in release_workflow, "main-branch release must be pinned to the exact verified commit")
+require("runs-on: ubuntu-latest" in release_workflow, "release publication should not wait for another macOS runner")
+require("VERIFIED_BUILD_RUN: \"50120612539\"" in release_workflow, "release must use the exact successful macOS build artifact")
+require("VERIFIED_BUILD_COMMIT: c06655ddb4e3f6849ea86385fe7817b0132b447e" in release_workflow, "release artifact source commit must be pinned")
+require("git diff --quiet" in release_workflow, "release must reject an artifact if app sources changed after its macOS build")
+require("gh run download" in release_workflow and "TWIN_IPA_PATH" in release_workflow, "release must download and verify the macOS IPA artifact")
 
 
 print(f"PASS: validated Info.plist, iOS 12 target, {len(objc_files)} Objective-C files, {len(selectors)} selector references, and core OAuth/chat invariants.")
