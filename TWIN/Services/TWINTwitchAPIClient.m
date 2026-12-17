@@ -237,6 +237,97 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
     [task resume];
 }
 
+
+- (void)getVideosForChannelLogin:(NSString *)login completion:(TWINAPICompletion)completion {
+    NSString *cleanLogin = [[login lowercaseString] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyz0123456789_"];
+    if (cleanLogin.length == 0 || cleanLogin.length > 25 || [cleanLogin rangeOfCharacterFromSet:[allowed invertedSet]].location != NSNotFound) {
+        if (completion) completion(nil, [NSError errorWithDomain:@"TWIN.API" code:11 userInfo:@{NSLocalizedDescriptionKey:@"Invalid Twitch channel login."}]);
+        return;
+    }
+    if (self.clientID.length == 0 || self.accessToken.length == 0) {
+        if (completion) completion(nil, [NSError errorWithDomain:@"TWIN.API" code:12 userInfo:@{NSLocalizedDescriptionKey:@"Twitch Client ID and sign-in are required to load channel videos."}]);
+        return;
+    }
+    NSURLComponents *userComponents = [NSURLComponents componentsWithString:[TWINHelixBaseURL stringByAppendingString:@"/users"]];
+    userComponents.queryItems = @[[NSURLQueryItem queryItemWithName:@"login" value:cleanLogin]];
+    if (!userComponents.URL) {
+        if (completion) completion(nil, [NSError errorWithDomain:@"TWIN.API" code:13 userInfo:@{NSLocalizedDescriptionKey:@"Could not create Twitch channel lookup URL."}]);
+        return;
+    }
+    NSMutableURLRequest *userRequest = [NSMutableURLRequest requestWithURL:userComponents.URL cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:20.0];
+    [userRequest setValue:self.clientID forHTTPHeaderField:@"Client-Id"];
+    [userRequest setValue:[NSString stringWithFormat:@"Bearer %@", self.accessToken] forHTTPHeaderField:@"Authorization"];
+    [userRequest setValue:@"application/json" forHTTPHeaderField:@"Accept"];
+    NSURLSessionDataTask *userTask = [[NSURLSession sharedSession] dataTaskWithRequest:userRequest completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
+        if (error) {
+            if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, error); });
+            return;
+        }
+        if (![response isKindOfClass:[NSHTTPURLResponse class]]) {
+            NSError *e = [NSError errorWithDomain:@"TWIN.API" code:14 userInfo:@{NSLocalizedDescriptionKey:@"Twitch returned an invalid channel response."}];
+            if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, e); });
+            return;
+        }
+        NSHTTPURLResponse *http = (NSHTTPURLResponse *)response;
+        NSError *parseError = nil;
+        id payload = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&parseError] : nil;
+        NSArray *users = [payload isKindOfClass:[NSDictionary class]] && [payload[@"data"] isKindOfClass:[NSArray class]] ? payload[@"data"] : nil;
+        if (http.statusCode < 200 || http.statusCode >= 300 || users.count == 0) {
+            NSString *message = [payload isKindOfClass:[NSDictionary class]] ? payload[@"message"] : nil;
+            NSError *e = [NSError errorWithDomain:@"TWIN.API" code:(http.statusCode >= 400 ? http.statusCode : 15) userInfo:@{NSLocalizedDescriptionKey:message ?: (users.count == 0 ? @"Twitch channel was not found." : @"Could not look up Twitch channel.")}];
+            if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, e); });
+            return;
+        }
+        NSString *userID = [users.firstObject isKindOfClass:[NSDictionary class]] ? users.firstObject[@"id"] : nil;
+        if (userID.length == 0) {
+            NSError *e = [NSError errorWithDomain:@"TWIN.API" code:16 userInfo:@{NSLocalizedDescriptionKey:@"Twitch did not return a channel ID."}];
+            if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, e); });
+            return;
+        }
+        NSURLComponents *videosComponents = [NSURLComponents componentsWithString:[TWINHelixBaseURL stringByAppendingString:@"/videos"]];
+        videosComponents.queryItems = @[
+            [NSURLQueryItem queryItemWithName:@"user_id" value:userID],
+            [NSURLQueryItem queryItemWithName:@"type" value:@"archive"],
+            [NSURLQueryItem queryItemWithName:@"first" value:@"20"]
+        ];
+        if (!videosComponents.URL) {
+            NSError *e = [NSError errorWithDomain:@"TWIN.API" code:17 userInfo:@{NSLocalizedDescriptionKey:@"Could not create Twitch videos URL."}];
+            if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, e); });
+            return;
+        }
+        NSMutableURLRequest *videosRequest = [NSMutableURLRequest requestWithURL:videosComponents.URL cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:20.0];
+        [videosRequest setValue:self.clientID forHTTPHeaderField:@"Client-Id"];
+        [videosRequest setValue:[NSString stringWithFormat:@"Bearer %@", self.accessToken] forHTTPHeaderField:@"Authorization"];
+        [videosRequest setValue:@"application/json" forHTTPHeaderField:@"Accept"];
+        NSURLSessionDataTask *videosTask = [[NSURLSession sharedSession] dataTaskWithRequest:videosRequest completionHandler:^(NSData * _Nullable videosData, NSURLResponse * _Nullable videosResponse, NSError * _Nullable videosError) {
+            if (videosError) {
+                if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, videosError); });
+                return;
+            }
+            if (![videosResponse isKindOfClass:[NSHTTPURLResponse class]]) {
+                NSError *e = [NSError errorWithDomain:@"TWIN.API" code:14 userInfo:@{NSLocalizedDescriptionKey:@"Twitch returned an invalid videos response."}];
+                if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, e); });
+                return;
+            }
+            NSHTTPURLResponse *videosHTTP = (NSHTTPURLResponse *)videosResponse;
+            NSError *videosParseError = nil;
+            id videosPayload = videosData.length ? [NSJSONSerialization JSONObjectWithData:videosData options:0 error:&videosParseError] : nil;
+            NSArray *videos = [videosPayload isKindOfClass:[NSDictionary class]] && [videosPayload[@"data"] isKindOfClass:[NSArray class]] ? videosPayload[@"data"] : nil;
+            NSError *resultError = nil;
+            if (videosHTTP.statusCode < 200 || videosHTTP.statusCode >= 300) {
+                NSString *message = [videosPayload isKindOfClass:[NSDictionary class]] ? videosPayload[@"message"] : nil;
+                resultError = [NSError errorWithDomain:@"TWIN.API" code:videosHTTP.statusCode userInfo:@{NSLocalizedDescriptionKey:message ?: [NSString stringWithFormat:@"Twitch videos request failed (HTTP %ld).", (long)videosHTTP.statusCode]}];
+            } else if (!videos) {
+                resultError = videosParseError ?: [NSError errorWithDomain:@"TWIN.API" code:18 userInfo:@{NSLocalizedDescriptionKey:@"Twitch returned an unexpected videos response."}];
+            }
+            if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(videos, resultError); });
+        }];
+        [videosTask resume];
+    }];
+    [userTask resume];
+}
+
 - (void)performSearchAtPath:(NSString *)path query:(NSString *)query completion:(TWINAPICompletion)completion {
     NSString *cleanQuery = [query stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (cleanQuery.length == 0) {
