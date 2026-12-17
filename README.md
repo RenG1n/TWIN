@@ -36,7 +36,7 @@ Pushes to `main` run the iOS build workflow. The workflow uploads:
 An unsigned IPA is **not** installable on an ordinary non-jailbroken iPhone. A signed installation requires a valid Apple signing certificate and provisioning profile.
 
 ## Twitch integration
-The app uses Twitch's documented Helix endpoints and PKCE-enhanced Authorization Code Grant flow for a public native client. Guest mode does not require a Client ID. To enable Helix search, followed streams, and OAuth, enter the Twitch public Client ID in the in-app Settings screen or set it in TWIN/Info.plist, then register com.rengin.twin://oauth as the redirect URI in the Twitch Developer Console. The app reads the saved setting consistently across search, profile, and account setup. A client secret must never be embedded in the app.
+The app uses Twitch's documented Helix endpoints and PKCE-enhanced Authorization Code Grant flow for a public native client. Guest mode does not require a Client ID. To enable Helix search, followed streams, and OAuth, enter the Twitch public Client ID in the in-app Settings screen or set it in TWIN/Info.plist, then register the displayed Redirect URI in the Twitch Developer Console (the Settings card includes a copy button). The app reads the saved setting consistently across search, profile, and account setup. A client secret must never be embedded in the app.
 
 ## Privacy and security
 - No password collection.

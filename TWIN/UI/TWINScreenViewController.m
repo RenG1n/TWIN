@@ -653,7 +653,8 @@
         detail:@"Сейчас TWIN использует официальную мобильную страницу Twitch. Качество регулируется внутри плеера Twitch; отдельные переключатели автоуправления качеством и экономии памяти появятся после перехода на нативный видеоплеер."]];
     [self.contentStack addArrangedSubview:[self buildAppIconPicker]];
     [self.contentStack addArrangedSubview:[self buildTwitchClientIDCard]];
-    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Версия 0.1.1"
+    NSString *appVersion = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"—";
+    [self.contentStack addArrangedSubview:[self cardWithTitle:[NSString stringWithFormat:@"Версия %@", appVersion]
         detail:@"Гостевой режим активен. Twitch API и OAuth подключаются после настройки Client ID."]];
 }
 
@@ -682,7 +683,19 @@
     UILabel *statusLabel = [self labelWithText:status size:11.0 weight:UIFontWeightRegular color:TWINColorTextSecondary()];
     statusLabel.numberOfLines = 0;
 
-    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[title, detail, statusLabel, configure]];
+    NSString *redirectURI = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"TWINOAuthRedirectURI"] ?: @"com.rengin.twin://oauth";
+    UILabel *redirectHeading = [self labelWithText:@"Redirect URI для Twitch Developer Console" size:11.0 weight:UIFontWeightSemibold color:TWINColorTextSecondary()];
+    UILabel *redirectValue = [self labelWithText:redirectURI size:12.0 weight:UIFontWeightMedium color:TWINColorTextPrimary()];
+    redirectValue.numberOfLines = 0;
+
+    UIButton *copyRedirect = [UIButton buttonWithType:UIButtonTypeSystem];
+    copyRedirect.translatesAutoresizingMaskIntoConstraints = NO;
+    [copyRedirect setTitle:@"Скопировать Redirect URI" forState:UIControlStateNormal];
+    [copyRedirect setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
+    copyRedirect.titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold];
+    [copyRedirect addTarget:self action:@selector(copyTwitchRedirectURI) forControlEvents:UIControlEventTouchUpInside];
+
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[title, detail, statusLabel, redirectHeading, redirectValue, copyRedirect, configure]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.axis = UILayoutConstraintAxisVertical;
     stack.spacing = 10.0;
@@ -692,9 +705,21 @@
         [stack.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16.0],
         [stack.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16.0],
         [stack.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-16.0],
+        [copyRedirect.heightAnchor constraintEqualToConstant:34.0],
         [configure.heightAnchor constraintEqualToConstant:42.0]
     ]];
     return card;
+}
+
+- (void)copyTwitchRedirectURI {
+    NSString *redirectURI = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"TWINOAuthRedirectURI"] ?: @"com.rengin.twin://oauth";
+    [UIPasteboard generalPasteboard].string = redirectURI;
+
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Redirect URI скопирован"
+        message:@"Вставь это значение в поле OAuth Redirect URL в Twitch Developer Console."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Готово" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)editTwitchClientID {
@@ -1021,6 +1046,7 @@
     if (!self.liveStreamViews) self.liveStreamViews = [NSMutableArray array];
     if (!self.streamItems) self.streamItems = [NSMutableArray array];
     [self removeLiveStreamViews];
+    self.streamRequestInProgress = YES;
     NSUInteger requestGeneration = self.streamRequestGeneration;
     __weak typeof(self) weakSelf = self;
     [[TWINTwitchAPIClient sharedClient] getFollowedStreamsWithCompletion:^(NSArray<NSDictionary *> * _Nullable items, NSError * _Nullable error) {
