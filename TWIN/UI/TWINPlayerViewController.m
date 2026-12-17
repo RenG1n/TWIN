@@ -14,6 +14,9 @@
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *webViewConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenConstraints;
 @property (nonatomic, assign, getter=isFullscreen) BOOL fullscreen;
+@property (nonatomic, assign) BOOL retryButtonWasHidden;
+@property (nonatomic, assign) BOOL externalButtonWasHidden;
+@property (nonatomic, assign) BOOL loadingIndicatorWasHidden;
 @end
 
 @implementation TWINPlayerViewController
@@ -152,6 +155,9 @@
 
 - (void)toggleFullscreen {
     if (!self.isFullscreen) {
+        self.retryButtonWasHidden = self.retryButton.hidden;
+        self.externalButtonWasHidden = self.externalButton.hidden;
+        self.loadingIndicatorWasHidden = self.loadingIndicator.hidden;
         self.fullscreen = YES;
         [NSLayoutConstraint deactivateConstraints:self.webViewConstraints];
         [self.webView removeFromSuperview];
@@ -209,9 +215,9 @@
         self.fullscreenButton.accessibilityLabel = @"Полноэкранный режим";
         self.view.backgroundColor = TWINColorBackground();
         self.statusLabel.hidden = NO;
-        self.externalButton.hidden = NO;
-        self.retryButton.hidden = NO;
-        self.loadingIndicator.hidden = NO;
+        self.externalButton.hidden = self.externalButtonWasHidden;
+        self.retryButton.hidden = self.retryButtonWasHidden;
+        self.loadingIndicator.hidden = self.loadingIndicatorWasHidden;
     }
     [self setNeedsStatusBarAppearanceUpdate];
     [self.view setNeedsLayout];
