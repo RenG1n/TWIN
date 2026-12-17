@@ -558,6 +558,7 @@
 
         self.profileNameLabel = [self labelWithText:(login.length ? [NSString stringWithFormat:@"@%@", login] : @"Аккаунт Twitch") size:17.0 weight:UIFontWeightSemibold color:TWINColorTextPrimary()];
         self.profileDetailLabel = [self labelWithText:@"Загружаем данные профиля…" size:12.0 weight:UIFontWeightRegular color:TWINColorTextSecondary()];
+        self.profileDetailLabel.numberOfLines = 2;
         UIStackView *profileLabels = [[UIStackView alloc] initWithArrangedSubviews:@[self.profileNameLabel, self.profileDetailLabel]];
         profileLabels.translatesAutoresizingMaskIntoConstraints = NO;
         profileLabels.axis = UILayoutConstraintAxisVertical;
@@ -633,6 +634,7 @@
                 if (!avatar) return;
                 dispatch_async(dispatch_get_main_queue(), ^{
                     if (strongSelf.profileRequestGeneration == generation && strongSelf.profileAvatarView) {
+                        [strongSelf.profileAvatarView.subviews makeObjectsPerformSelector:@selector(removeFromSuperview)];
                         strongSelf.profileAvatarView.image = avatar;
                     }
                 });
