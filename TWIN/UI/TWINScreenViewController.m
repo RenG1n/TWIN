@@ -15,6 +15,7 @@
 @property (nonatomic, strong) UISearchBar *channelSearchBar;
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *searchItems;
 @property (nonatomic, strong) NSMutableArray<UIView *> *searchResultViews;
+@property (nonatomic, strong) NSMutableArray<UIButton *> *appIconChoiceButtons;
 @end
 
 @implementation TWINScreenViewController
@@ -539,6 +540,132 @@
     [self addSettingRow:@"Экономия памяти" detail:@"Минимизирует фоновые задачи и лишние обновления." key:@"TWINMemorySaver" defaultValue:YES];
     [self.contentStack addArrangedSubview:[self cardWithTitle:@"Версия 0.1.1"
         detail:@"Гостевой режим активен. Twitch API и OAuth подключаются после настройки Client ID."]];
+}
+
+- (UIView *)buildAppIconPicker {
+    UIView *card = [[UIView alloc] initWithFrame:CGRectZero];
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    card.backgroundColor = TWINColorSurface();
+    card.layer.cornerRadius = 16.0;
+    card.layer.masksToBounds = YES;
+
+    UILabel *title = [self labelWithText:@"Иконка приложения" size:16.0 weight:UIFontWeightSemibold color:TWINColorTextPrimary()];
+    UILabel *detail = [self labelWithText:@"Выбери один из двух вариантов TWIN. iOS покажет системное подтверждение смены." size:12.0 weight:UIFontWeightRegular color:TWINColorTextSecondary()];
+    UIStackView *labels = [[UIStackView alloc] initWithArrangedSubviews:@[title, detail]];
+    labels.translatesAutoresizingMaskIntoConstraints = NO;
+    labels.axis = UILayoutConstraintAxisVertical;
+    labels.spacing = 5.0;
+
+    UIButton *starButton = [self appIconChoiceButtonWithTitle:@"Вариант 1" imageName:@"TWINIconStarPreview" tag:0];
+    UIButton *frameButton = [self appIconChoiceButtonWithTitle:@"Вариант 2" imageName:@"TWINIconFramePreview" tag:1];
+    self.appIconChoiceButtons = [NSMutableArray arrayWithObjects:starButton, frameButton, nil];
+
+    UIStackView *choices = [[UIStackView alloc] initWithArrangedSubviews:@[starButton, frameButton]];
+    choices.translatesAutoresizingMaskIntoConstraints = NO;
+    choices.axis = UILayoutConstraintAxisHorizontal;
+    choices.spacing = 12.0;
+    choices.distribution = UIStackViewDistributionFillEqually;
+
+    [card addSubview:labels];
+    [card addSubview:choices];
+    [NSLayoutConstraint activateConstraints:@[
+        [labels.topAnchor constraintEqualToAnchor:card.topAnchor constant:16.0],
+        [labels.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16.0],
+        [labels.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16.0],
+        [choices.topAnchor constraintEqualToAnchor:labels.bottomAnchor constant:14.0],
+        [choices.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:14.0],
+        [choices.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-14.0],
+        [choices.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-14.0],
+        [starButton.heightAnchor constraintEqualToConstant:112.0],
+        [frameButton.heightAnchor constraintEqualToConstant:112.0]
+    ]];
+    [self updateAppIconChoiceButtons];
+    return card;
+}
+
+- (UIButton *)appIconChoiceButtonWithTitle:(NSString *)title imageName:(NSString *)imageName tag:(NSInteger)tag {
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
+    button.translatesAutoresizingMaskIntoConstraints = NO;
+    button.backgroundColor = TWINColorBackground();
+    button.layer.cornerRadius = 13.0;
+    button.layer.borderWidth = 1.0;
+    button.tag = tag;
+    button.accessibilityLabel = title;
+    [button addTarget:self action:@selector(selectAppIcon:) forControlEvents:UIControlEventTouchUpInside];
+
+    UIImageView *preview = [[UIImageView alloc] initWithImage:[UIImage imageNamed:imageName]];
+    preview.translatesAutoresizingMaskIntoConstraints = NO;
+    preview.contentMode = UIViewContentModeScaleAspectFit;
+    preview.accessibilityIgnoresInvertColors = YES;
+    [button addSubview:preview];
+
+    UILabel *caption = [self labelWithText:title size:13.0 weight:UIFontWeightSemibold color:TWINColorTextPrimary()];
+    caption.translatesAutoresizingMaskIntoConstraints = NO;
+    caption.textAlignment = NSTextAlignmentCenter;
+    [button addSubview:caption];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [preview.topAnchor constraintEqualToAnchor:button.topAnchor constant:9.0],
+        [preview.centerXAnchor constraintEqualToAnchor:button.centerXAnchor],
+        [preview.widthAnchor constraintEqualToConstant:68.0],
+        [preview.heightAnchor constraintEqualToConstant:68.0],
+        [caption.topAnchor constraintEqualToAnchor:preview.bottomAnchor constant:4.0],
+        [caption.leadingAnchor constraintEqualToAnchor:button.leadingAnchor constant:4.0],
+        [caption.trailingAnchor constraintEqualToAnchor:button.trailingAnchor constant:-4.0],
+        [caption.bottomAnchor constraintLessThanOrEqualToAnchor:button.bottomAnchor constant:-7.0]
+    ]];
+    return button;
+}
+
+- (void)updateAppIconChoiceButtons {
+    if (self.appIconChoiceButtons.count == 0) {
+        return;
+    }
+    NSString *activeAlternate = [UIApplication sharedApplication].alternateIconName;
+    NSInteger selectedTag = [activeAlternate isEqualToString:@"AppIconFrame"] ? 1 : 0;
+    for (UIButton *button in self.appIconChoiceButtons) {
+        BOOL selected = button.tag == selectedTag;
+        button.layer.borderWidth = selected ? 2.0 : 1.0;
+        button.layer.borderColor = (selected ? TWINColorPurple() : [UIColor colorWithWhite:1.0 alpha:0.14]).CGColor;
+        button.accessibilityValue = selected ? @"Выбрано" : @"Не выбрано";
+    }
+}
+
+- (void)selectAppIcon:(UIButton *)sender {
+    UIApplication *application = [UIApplication sharedApplication];
+    if (!application.supportsAlternateIcons) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Смена иконки недоступна"
+            message:@"Эта сборка iOS не разрешает приложению менять иконку."
+            preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Понятно" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:alert animated:YES completion:nil];
+        return;
+    }
+
+    NSString *iconName = sender.tag == 1 ? @"AppIconFrame" : nil;
+    NSString *currentIconName = application.alternateIconName;
+    if ((iconName == nil && currentIconName == nil) || [iconName isEqualToString:currentIconName]) {
+        [self updateAppIconChoiceButtons];
+        return;
+    }
+
+    __weak typeof(self) weakSelf = self;
+    [application setAlternateIconName:iconName completionHandler:^(NSError * _Nullable error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf) {
+                return;
+            }
+            [strongSelf updateAppIconChoiceButtons];
+            if (error) {
+                UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Не удалось сменить иконку"
+                    message:error.localizedDescription
+                    preferredStyle:UIAlertControllerStyleAlert];
+                [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+                [strongSelf presentViewController:alert animated:YES completion:nil];
+            }
+        });
+    }];
 }
 
 - (void)addSettingRow:(NSString *)title detail:(NSString *)detail key:(NSString *)key defaultValue:(BOOL)defaultValue {

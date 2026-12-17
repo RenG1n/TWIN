@@ -25,6 +25,9 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
+      - name: Prepare app icon assets
+        run: python3 scripts/prepare-app-icons.py
+
       - name: Validate project and property list
         run: |
           plutil -lint TWIN/Info.plist
@@ -43,6 +46,22 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             build | tee "$RUNNER_TEMP/twin-build.log"
+
+
+      - name: Verify alternate app icons
+        run: |
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+          app_info = Path("$RUNNER_TEMP/TWINDerivedData/Build/Products/Release-iphoneos/TWIN.app/Info.plist")
+          with app_info.open("rb") as stream:
+              plist = plistlib.load(stream)
+          icons = plist.get("CFBundleIcons", {})
+          alternate = icons.get("CFBundleAlternateIcons", {})
+          assert "AppIconFrame" in alternate, "AppIconFrame missing from built Info.plist"
+          assert icons.get("CFBundlePrimaryIcon"), "Primary app icon missing"
+          print("Primary and alternate app icons are registered.")
+          PY
 
       - name: Package unsigned IPA
         run: |
