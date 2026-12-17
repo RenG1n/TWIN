@@ -237,20 +237,40 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
             return;
         }
 
+        if (![response isKindOfClass:[NSHTTPURLResponse class]]) {
+            NSError *responseError = [NSError errorWithDomain:@"TWIN.API"
+                                                          code:9
+                                                      userInfo:@{NSLocalizedDescriptionKey: @"Twitch returned an invalid network response."}];
+            if (completion) {
+                dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, responseError); });
+            }
+            return;
+        }
+
         NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)response;
+        NSError *jsonError = nil;
+        id payload = data.length > 0 ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError] : nil;
+
         if (httpResponse.statusCode < 200 || httpResponse.statusCode >= 300) {
+            NSString *message = [payload isKindOfClass:[NSDictionary class]] ? payload[@"message"] : nil;
+            if (message.length == 0) {
+                message = [NSString stringWithFormat:@"Twitch API returned HTTP %ld.", (long)httpResponse.statusCode];
+            }
             NSError *apiError = [NSError errorWithDomain:@"TWIN.API"
                                                     code:httpResponse.statusCode
-                                                userInfo:@{NSLocalizedDescriptionKey: [NSString stringWithFormat:@"Twitch API returned HTTP %ld.", (long)httpResponse.statusCode]}];
+                                                userInfo:@{NSLocalizedDescriptionKey: message}];
             if (completion) {
                 dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, apiError); });
             }
             return;
         }
 
-        NSError *jsonError = nil;
-        NSDictionary *payload = [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingMutableContainers error:&jsonError];
         NSArray *items = [payload isKindOfClass:[NSDictionary class]] && [payload[@"data"] isKindOfClass:[NSArray class]] ? payload[@"data"] : nil;
+        if (!items && !jsonError) {
+            jsonError = [NSError errorWithDomain:@"TWIN.API"
+                                             code:10
+                                         userInfo:@{NSLocalizedDescriptionKey: @"Twitch returned an unexpected search response."}];
+        }
         if (completion) {
             dispatch_async(dispatch_get_main_queue(), ^{ completion(items, jsonError); });
         }
