@@ -164,8 +164,16 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         [self sendLine:[line stringByReplacingOccurrencesOfString:@"PING" withString:@"PONG" options:0 range:NSMakeRange(0, 4)]];
         return;
     }
+    if ([line hasPrefix:@"RECONNECT"] || [line hasPrefix:@"ERROR "]) {
+        [self failWithMessage:@"Twitch завершил соединение с чатом. Закрой и открой чат, чтобы подключиться снова."];
+        return;
+    }
     if ([line containsString:@" 001 "]) {
         [self sendLine:[NSString stringWithFormat:@"JOIN #%@", self.channel]];
+        [self notifyStatus:[NSString stringWithFormat:@"Подключение к каналу %@…", self.channel]];
+        return;
+    }
+    if ([line containsString:@" ROOMSTATE #"] || [line containsString:@" 366 "]) {
         [self notifyStatus:[NSString stringWithFormat:@"Чат подключён: %@", self.channel]];
         return;
     }
