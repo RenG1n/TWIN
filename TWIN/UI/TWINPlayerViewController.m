@@ -160,12 +160,13 @@
     }
 }
 
-- (void)webView:(WKWebView *)webView createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration
+- (WKWebView *)webView:(WKWebView *)webView createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration
  forNavigationAction:(WKNavigationAction *)navigationAction windowFeatures:(WKWindowFeatures *)windowFeatures {
     // Reuse the existing view for Twitch popups to avoid extra web processes.
     if (navigationAction.targetFrame == nil && navigationAction.request.URL != nil) {
         [webView loadRequest:navigationAction.request];
     }
+    return nil;
 }
 
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)navigationAction
