@@ -43,6 +43,9 @@
 
     WKWebViewConfiguration *configuration = [[WKWebViewConfiguration alloc] init];
     configuration.allowsInlineMediaPlayback = YES;
+    configuration.allowsAirPlayForMediaPlayback = YES;
+    configuration.allowsPictureInPictureMediaPlayback = YES;
+    // Keep playback user-initiated on iOS 12 and avoid surprise audio on launch.
     configuration.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeAll;
 
     self.webView = [[WKWebView alloc] initWithFrame:CGRectZero configuration:configuration];
