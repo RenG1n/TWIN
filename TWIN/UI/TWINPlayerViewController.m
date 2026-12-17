@@ -27,8 +27,11 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = TWINColorBackground();
+    BOOL restoringExistingWebView = (self.webView != nil);
     [self buildPlayerInterface];
-    [self loadChannelWhenAvailable];
+    if (!restoringExistingWebView) {
+        [self loadChannelWhenAvailable];
+    }
 }
 
 - (void)buildPlayerInterface {
@@ -342,9 +345,9 @@
     if (self.isFullscreen) {
         [self toggleFullscreen];
     }
-    [NSLayoutConstraint deactivateConstraints:self.webViewConstraints];
     TWINRootTabBarController *root = (TWINRootTabBarController *)self.tabBarController;
     if (![root isKindOfClass:[TWINRootTabBarController class]]) return;
+    [NSLayoutConstraint deactivateConstraints:self.webViewConstraints];
     [root showMiniPlayerWithWebView:self.webView channelName:self.channelName ?: @"Twitch" channelLogin:self.channelLogin ?: @""];
     self.webView.navigationDelegate = nil;
     self.webView.UIDelegate = nil;
