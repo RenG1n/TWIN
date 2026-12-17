@@ -819,12 +819,7 @@
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (strongSelf) {
             [[TWINTwitchAPIClient sharedClient] configureWithClientID:[strongSelf configuredTwitchClientID] accessToken:token];
-            NSArray<UIView *> *oldSettingsViews = [strongSelf.contentStack.arrangedSubviews copy];
-            for (UIView *view in oldSettingsViews) {
-                [strongSelf.contentStack removeArrangedSubview:view];
-                [view removeFromSuperview];
-            }
-            [strongSelf buildScreenContent];
+            [strongSelf rebuildCurrentScreen];
         }
     }]];
     [self presentViewController:alert animated:YES completion:nil];
@@ -1300,11 +1295,7 @@
                                                                    message:@"Токены Twitch удалены из защищённого хранилища этого устройства."
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-        for (UIView *view in self.contentStack.arrangedSubviews.copy) {
-            [self.contentStack removeArrangedSubview:view];
-            [view removeFromSuperview];
-        }
-        [self buildProfileScreen];
+        [self rebuildCurrentScreen];
     }]];
     [self presentViewController:alert animated:YES completion:nil];
 }

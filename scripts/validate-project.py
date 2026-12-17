@@ -53,6 +53,7 @@ api_header = (APP / "Services" / "TWINTwitchAPIClient.h").read_text(encoding="ut
 
 require("refreshVisibleStreams" in screen, "stream refresh action is missing")
 require("viewWillAppear:(BOOL)animated" in screen and "currentScreenStateSignature" in screen, "tabs must refresh when account state changes")
+require("[self rebuildCurrentScreen];" in screen and "signOutFromTwitch" in screen, "sign-out must rebuild the active screen and invalidate requests")
 require("self.streamRequestGeneration += 1;" in screen and "self.searchRequestGeneration += 1;" in screen, "screen rebuild must invalidate stale network callbacks")
 require(screen.count("self.streamRequestInProgress = YES;") == 2 and screen.count("strongSelf.streamRequestInProgress = NO;") == 2, "Home and Following refreshes must both guard overlapping requests")
 require("copyTwitchRedirectURI" in screen and "UIPasteboard generalPasteboard" in screen, "OAuth redirect URI copy action is missing")
