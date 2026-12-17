@@ -538,6 +538,7 @@
     [self addSettingRow:@"Чат трансляций" detail:@"Выключен по умолчанию, чтобы экономить память." key:@"TWINChatEnabled" defaultValue:NO];
     [self addSettingRow:@"Автоматическое качество" detail:@"Выбор доступного качества будет учитывать соединение." key:@"TWINAutoQuality" defaultValue:YES];
     [self addSettingRow:@"Экономия памяти" detail:@"Минимизирует фоновые задачи и лишние обновления." key:@"TWINMemorySaver" defaultValue:YES];
+    [self.contentStack addArrangedSubview:[self buildAppIconPicker]];
     [self.contentStack addArrangedSubview:[self cardWithTitle:@"Версия 0.1.1"
         detail:@"Гостевой режим активен. Twitch API и OAuth подключаются после настройки Client ID."]];
 }

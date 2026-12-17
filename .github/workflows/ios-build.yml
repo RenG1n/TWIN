@@ -53,7 +53,8 @@ jobs:
           python3 - <<'PY'
           import plistlib
           from pathlib import Path
-          app_info = Path("$RUNNER_TEMP/TWINDerivedData/Build/Products/Release-iphoneos/TWIN.app/Info.plist")
+          import os
+          app_info = Path(os.environ["RUNNER_TEMP"]) / "TWINDerivedData/Build/Products/Release-iphoneos/TWIN.app/Info.plist"
           with app_info.open("rb") as stream:
               plist = plistlib.load(stream)
           icons = plist.get("CFBundleIcons", {})
