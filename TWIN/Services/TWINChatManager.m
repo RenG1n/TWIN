@@ -1,0 +1,256 @@
+#import "TWINChatManager.h"
+#import <CoreFoundation/CoreFoundation.h>
+
+static void TWINChatReadCallback(CFReadStreamRef stream, CFStreamEventType event, void *info) {
+    TWINChatManager *manager = (__bridge TWINChatManager *)info;
+    [manager performSelector:@selector(handleReadStream:event:) withObject:(__bridge id)stream withObject:@(event)];
+}
+
+static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType event, void *info) {
+    TWINChatManager *manager = (__bridge TWINChatManager *)info;
+    [manager performSelector:@selector(handleWriteStream:event:) withObject:(__bridge id)stream withObject:@(event)];
+}
+
+@interface TWINChatManager ()
+@property (nonatomic) CFReadStreamRef readStream;
+@property (nonatomic) CFWriteStreamRef writeStream;
+@property (nonatomic, strong) dispatch_queue_t ioQueue;
+@property (nonatomic, strong) NSMutableData *inputBuffer;
+@property (nonatomic, copy) NSString *channel;
+@property (nonatomic, copy) NSString *username;
+@property (nonatomic, copy) NSString *accessToken;
+@property (nonatomic, assign) BOOL readOpened;
+@property (nonatomic, assign) BOOL writeOpened;
+@property (nonatomic, assign) BOOL authenticated;
+@property (nonatomic, assign) BOOL stopping;
+@end
+
+@implementation TWINChatManager
+
+- (instancetype)init {
+    self = [super init];
+    if (self) {
+        _ioQueue = dispatch_queue_create("com.rengin.twin.chat-irc", DISPATCH_QUEUE_SERIAL);
+        _inputBuffer = [NSMutableData data];
+    }
+    return self;
+}
+
+- (void)startWithChannel:(NSString *)channel username:(NSString *)username accessToken:(NSString *)accessToken {
+    NSString *cleanChannel = [[channel ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+    NSString *cleanUsername = [[username ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+    NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"];
+    if (cleanChannel.length == 0 || cleanUsername.length == 0 || accessToken.length == 0 ||
+        [cleanChannel rangeOfCharacterFromSet:[allowed invertedSet]].location != NSNotFound ||
+        [cleanUsername rangeOfCharacterFromSet:[allowed invertedSet]].location != NSNotFound) {
+        [self notifyStatus:@"Для чата нужен вход Twitch с разрешением chat:read."];
+        return;
+    }
+
+    dispatch_async(self.ioQueue, ^{
+        [self closeStreams];
+        self.channel = cleanChannel;
+        self.username = cleanUsername;
+        self.accessToken = [accessToken copy];
+        self.inputBuffer = [NSMutableData data];
+        self.readOpened = NO;
+        self.writeOpened = NO;
+        self.authenticated = NO;
+        self.stopping = NO;
+
+        CFReadStreamRef readStream = NULL;
+        CFWriteStreamRef writeStream = NULL;
+        CFStreamCreatePairWithSocketToHost(kCFAllocatorDefault, CFSTR("irc.chat.twitch.tv"), 6697, &readStream, &writeStream);
+        if (!readStream || !writeStream) {
+            if (readStream) CFRelease(readStream);
+            if (writeStream) CFRelease(writeStream);
+            [self notifyStatus:@"Не удалось создать защищённое соединение с чатом."];
+            return;
+        }
+
+        self.readStream = readStream;
+        self.writeStream = writeStream;
+        NSDictionary *sslSettings = @{
+            (__bridge NSString *)kCFStreamSSLPeerName: @"irc.chat.twitch.tv",
+            (__bridge NSString *)kCFStreamSSLValidatesCertificateChain: @YES
+        };
+        CFReadStreamSetProperty(self.readStream, kCFStreamPropertySSLSettings, (__bridge CFTypeRef)sslSettings);
+        CFWriteStreamSetProperty(self.writeStream, kCFStreamPropertySSLSettings, (__bridge CFTypeRef)sslSettings);
+
+        CFStreamEventType events = kCFStreamEventOpenCompleted | kCFStreamEventHasBytesAvailable | kCFStreamEventErrorOccurred | kCFStreamEventEndEncountered;
+        CFReadStreamSetClient(self.readStream, events, TWINChatReadCallback, (__bridge void *)self);
+        CFWriteStreamSetClient(self.writeStream, kCFStreamEventOpenCompleted | kCFStreamEventErrorOccurred | kCFStreamEventEndEncountered, TWINChatWriteCallback, (__bridge void *)self);
+        CFReadStreamSetDispatchQueue(self.readStream, self.ioQueue);
+        CFWriteStreamSetDispatchQueue(self.writeStream, self.ioQueue);
+        CFReadStreamOpen(self.readStream);
+        CFWriteStreamOpen(self.writeStream);
+        [self notifyStatus:@"Подключение к чату Twitch…"];
+    });
+}
+
+- (void)handleReadStream:(id)stream event:(NSNumber *)eventNumber {
+    if (stream != (__bridge id)self.readStream) return;
+    CFStreamEventType event = eventNumber.unsignedIntegerValue;
+    if (event == kCFStreamEventOpenCompleted) {
+        self.readOpened = YES;
+        [self authenticateIfReady];
+    } else if (event == kCFStreamEventHasBytesAvailable) {
+        uint8_t bytes[2048];
+        while (CFReadStreamHasBytesAvailable(self.readStream)) {
+            CFIndex count = CFReadStreamRead(self.readStream, bytes, sizeof(bytes));
+            if (count > 0) {
+                [self.inputBuffer appendBytes:bytes length:(NSUInteger)count];
+                if (self.inputBuffer.length > 65536) {
+                    [self closeStreams];
+                    [self notifyStatus:@"Чат прислал слишком большой пакет. Соединение остановлено."];
+                    return;
+                }
+                [self processBufferedLines];
+            } else if (count < 0) {
+                [self failWithMessage:@"Ошибка чтения защищённого соединения чата."];
+                return;
+            } else {
+                break;
+            }
+        }
+    } else if (event == kCFStreamEventErrorOccurred || event == kCFStreamEventEndEncountered) {
+        [self failWithMessage:@"Соединение с чатом Twitch закрыто."];
+    }
+}
+
+- (void)handleWriteStream:(id)stream event:(NSNumber *)eventNumber {
+    if (stream != (__bridge id)self.writeStream) return;
+    CFStreamEventType event = eventNumber.unsignedIntegerValue;
+    if (event == kCFStreamEventOpenCompleted) {
+        self.writeOpened = YES;
+        [self authenticateIfReady];
+    } else if (event == kCFStreamEventErrorOccurred || event == kCFStreamEventEndEncountered) {
+        [self failWithMessage:@"Не удалось отправить данные в чат Twitch."];
+    }
+}
+
+- (void)authenticateIfReady {
+    if (!self.readOpened || !self.writeOpened || self.authenticated) return;
+    self.authenticated = YES;
+    [self sendLine:[NSString stringWithFormat:@"PASS oauth:%@", self.accessToken]];
+    [self sendLine:[NSString stringWithFormat:@"NICK %@", self.username]];
+    [self sendLine:@"CAP REQ :twitch.tv/tags twitch.tv/commands"];
+}
+
+- (void)processBufferedLines {
+    const uint8_t *bytes = self.inputBuffer.bytes;
+    NSUInteger length = self.inputBuffer.length;
+    NSUInteger consumed = 0;
+    for (NSUInteger index = 0; index + 1 < length; index++) {
+        if (bytes[index] == '\r' && bytes[index + 1] == '\n') {
+            NSData *lineData = [self.inputBuffer subdataWithRange:NSMakeRange(consumed, index - consumed)];
+            NSString *line = [[NSString alloc] initWithData:lineData encoding:NSUTF8StringEncoding];
+            if (line.length > 0) [self processLine:line];
+            consumed = index + 2;
+            index += 1;
+        }
+    }
+    if (consumed > 0) {
+        [self.inputBuffer replaceBytesInRange:NSMakeRange(0, consumed) withBytes:NULL length:0];
+    }
+}
+
+- (void)processLine:(NSString *)line {
+    if ([line hasPrefix:@"PING "]) {
+        [self sendLine:[line stringByReplacingOccurrencesOfString:@"PING" withString:@"PONG" options:0 range:NSMakeRange(0, 4)]];
+        return;
+    }
+    if ([line containsString:@" 001 "]) {
+        [self sendLine:[NSString stringWithFormat:@"JOIN #%@", self.channel]];
+        [self notifyStatus:[NSString stringWithFormat:@"Чат подключён: %@", self.channel]];
+        return;
+    }
+    if ([line containsString:@" NOTICE "]) {
+        NSRange messageRange = [line rangeOfString:@" :" options:NSBackwardsSearch];
+        if (messageRange.location != NSNotFound && NSMaxRange(messageRange) < line.length) {
+            NSString *notice = [line substringFromIndex:NSMaxRange(messageRange)];
+            if ([notice.lowercaseString containsString:@"authentication"] || [notice.lowercaseString containsString:@"login"]) {
+                [self notifyStatus:@"Twitch отклонил вход. Переподключи аккаунт с разрешением chat:read."];
+            } else {
+                [self notifyStatus:notice];
+            }
+        }
+        return;
+    }
+
+    NSRange commandRange = [line rangeOfString:@" PRIVMSG #"];
+    if (commandRange.location == NSNotFound) return;
+    NSString *prefix = [line substringToIndex:commandRange.location];
+    if ([prefix hasPrefix:@":"]) prefix = [prefix substringFromIndex:1];
+    NSRange bang = [prefix rangeOfString:@"!"];
+    NSString *sender = bang.location == NSNotFound ? prefix : [prefix substringToIndex:bang.location];
+    NSUInteger textStart = NSMaxRange(commandRange);
+    NSRange separator = [line rangeOfString:@" :" options:0 range:NSMakeRange(textStart, line.length - textStart)];
+    if (separator.location == NSNotFound || NSMaxRange(separator) > line.length) return;
+    NSString *message = [line substringFromIndex:NSMaxRange(separator)];
+    if (sender.length == 0 || message.length == 0) return;
+    id<TWINChatManagerDelegate> delegate = self.delegate;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [delegate chatManager:self didReceiveMessageFromUser:sender text:message];
+    });
+}
+
+- (void)sendLine:(NSString *)line {
+    if (!self.writeStream || !CFWriteStreamCanAcceptBytes(self.writeStream)) return;
+    NSData *data = [[line stringByAppendingString:@"\r\n"] dataUsingEncoding:NSUTF8StringEncoding];
+    const uint8_t *bytes = data.bytes;
+    CFIndex remaining = (CFIndex)data.length;
+    CFIndex offset = 0;
+    while (remaining > 0) {
+        CFIndex written = CFWriteStreamWrite(self.writeStream, bytes + offset, remaining);
+        if (written <= 0) break;
+        offset += written;
+        remaining -= written;
+    }
+}
+
+- (void)notifyStatus:(NSString *)status {
+    id<TWINChatManagerDelegate> delegate = self.delegate;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [delegate chatManager:self didUpdateStatus:status];
+    });
+}
+
+- (void)failWithMessage:(NSString *)message {
+    [self closeStreams];
+    [self notifyStatus:message];
+}
+
+- (void)stop {
+    dispatch_async(self.ioQueue, ^{
+        self.stopping = YES;
+        [self closeStreams];
+        self.accessToken = nil;
+        self.channel = nil;
+        self.username = nil;
+        self.inputBuffer = [NSMutableData data];
+        [self notifyStatus:@"Чат остановлен."];
+    });
+}
+
+- (void)closeStreams {
+    if (self.readStream) {
+        CFReadStreamSetClient(self.readStream, 0, NULL, NULL);
+        CFReadStreamSetDispatchQueue(self.readStream, NULL);
+        CFReadStreamClose(self.readStream);
+        CFRelease(self.readStream);
+        self.readStream = NULL;
+    }
+    if (self.writeStream) {
+        CFWriteStreamSetClient(self.writeStream, 0, NULL, NULL);
+        CFWriteStreamSetDispatchQueue(self.writeStream, NULL);
+        CFWriteStreamClose(self.writeStream);
+        CFRelease(self.writeStream);
+        self.writeStream = NULL;
+    }
+    self.readOpened = NO;
+    self.writeOpened = NO;
+    self.authenticated = NO;
+}
+
+@end
