@@ -1,5 +1,7 @@
 #import <Foundation/Foundation.h>
 
+NS_ASSUME_NONNULL_BEGIN
+
 typedef void (^TWINAPICompletion)(NSArray<NSDictionary *> * _Nullable items, NSError * _Nullable error);
 
 @interface TWINTwitchAPIClient : NSObject
@@ -11,3 +13,5 @@ typedef void (^TWINAPICompletion)(NSArray<NSDictionary *> * _Nullable items, NSE
 - (void)getTopStreamsWithCompletion:(TWINAPICompletion)completion;
 - (void)getStreamsForGameID:(NSString *)gameID completion:(TWINAPICompletion)completion;
 @end
+
+NS_ASSUME_NONNULL_END
