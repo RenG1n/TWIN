@@ -73,5 +73,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" \
             "$GITHUB_WORKSPACE/TWIN-unsigned.ipa" \
             --title "TWIN $GITHUB_REF_NAME" \
-            --generate-notes \
             --notes "TWIN iOS IPA build. This package is unsigned; installation on a standard non-jailbroken iPhone requires valid Apple signing and provisioning."
