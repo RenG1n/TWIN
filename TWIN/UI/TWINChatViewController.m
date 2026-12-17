@@ -89,6 +89,12 @@
         return;
     }
 
+    NSArray *grantedScopes = [[NSUserDefaults standardUserDefaults] arrayForKey:@"TWINGrantedOAuthScopes"];
+    if (grantedScopes && ![grantedScopes containsObject:@"chat:read"]) {
+        self.statusLabel.text = @"У аккаунта нет разрешения chat:read. Выйди из Twitch и войди снова, чтобы выдать разрешение чату.";
+        self.reconnectButton.hidden = YES;
+        return;
+    }
     [self startChatConnection];
 }
 
