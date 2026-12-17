@@ -484,7 +484,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
             if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil); });
         }];
         if (!queued) {
-            [self removeChatSendReservationForChannel:sendingChannel timestamp:reservationTime];
+            [self removeChatSendReservationForChannel:sendingChannel username:sendingUsername timestamp:reservationTime];
             NSError *queueError = [NSError errorWithDomain:@"TWIN.Chat" code:4 userInfo:@{NSLocalizedDescriptionKey:@"Очередь отправки чата переполнена или соединение недоступно. Попробуй позже."}];
             if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(queueError); });
         }
