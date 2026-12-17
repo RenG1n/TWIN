@@ -7,18 +7,18 @@ Native Twitch companion client prototype for **iPhone 6 / iOS 12.5.8**.
 - Deployment target: iOS 12.0.
 - Device architecture: ARM64.
 - Lightweight layout: native controls, no heavy blur or always-running animation.
-- Guest browsing and official Twitch OAuth are planned; no Twitch password is collected or stored.
+- Guest mode supports opening a channel by Twitch login and keeping a local favorites list; no Twitch password is collected or stored.
 
 ## Current development stage
 **Current development stage — native client foundation**
 - Native tab navigation: Home, Following, Search, Profile, Settings.
 - Dark graphite / Twitch-purple visual theme.
 - Twitch PKCE sign-in, Keychain token storage, validation and refresh flow.
-- Helix search for channels/categories, top live streams, and followed live streams.
-- On-demand player screen that opens the official Twitch mobile web experience inside WKWebView.
+- Helix search for channels/categories, top live streams, and followed live streams (requires a configured Twitch Client ID and authorization).
+- Guest channel opening by login, local favorites stored in NSUserDefaults, and an on-demand player screen that opens the official Twitch mobile web experience inside WKWebView.
 - GitHub Actions build for an unsigned iOS app package.
 
-This is an early development build. Device playback compatibility on iOS 12 still needs hands-on validation. Mini-player, native HLS playback, chat, VODs, notifications and full guest browsing are not implemented yet.
+This is an early development build. Device playback compatibility on iOS 12 still needs hands-on validation. Mini-player, native HLS playback, chat, VODs, notifications, and in-app live search without API credentials are not implemented yet. Guest playback depends on Twitch's mobile web page and must be tested on iOS 12 hardware.
 
 ## Build with Xcode
 Open `TWIN.xcodeproj`, select the `TWIN` scheme, choose an iOS device destination and build.
@@ -36,7 +36,7 @@ Pushes to `main` run the iOS build workflow. The workflow uploads:
 An unsigned IPA is **not** installable on an ordinary non-jailbroken iPhone. A signed installation requires a valid Apple signing certificate and provisioning profile.
 
 ## Twitch integration
-The app uses Twitch's documented Helix endpoints and PKCE-enhanced Authorization Code Grant flow for a public native client. Set the Twitch public Client ID in TWIN/Info.plist and register com.rengin.twin://oauth as the redirect URI in the Twitch Developer Console. A client secret must never be embedded in the app.
+The app uses Twitch's documented Helix endpoints and PKCE-enhanced Authorization Code Grant flow for a public native client. Guest mode does not require a Client ID. To enable Helix search, followed streams, and OAuth later, set the Twitch public Client ID in TWIN/Info.plist and register com.rengin.twin://oauth as the redirect URI in the Twitch Developer Console. A client secret must never be embedded in the app.
 
 ## Privacy and security
 - No password collection.
