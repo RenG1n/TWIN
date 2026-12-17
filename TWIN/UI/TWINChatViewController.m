@@ -11,7 +11,7 @@
 @property (nonatomic, strong) UITextField *messageInput;
 @property (nonatomic, strong) UIButton *sendButton;
 @property (nonatomic, strong) NSLayoutConstraint *inputBottomConstraint;
-@property (nonatomic, strong) NSMutableArray<NSString *> *messages;
+@property (nonatomic, strong) NSMutableArray<NSAttributedString *> *messages;
 @end
 
 @implementation TWINChatViewController
@@ -202,13 +202,49 @@
     [self startChatConnection];
 }
 
-- (void)chatManager:(TWINChatManager *)manager didReceiveMessageFromUser:(NSString *)username text:(NSString *)text {
-    NSString *line = [NSString stringWithFormat:@"%@: %@", username, text];
+- (UIColor *)chatColorFromHexString:(NSString *)hexString {
+    if (hexString.length != 7 || ![hexString hasPrefix:@"#"]) return TWINColorPurple();
+    unsigned int value = 0;
+    NSScanner *scanner = [NSScanner scannerWithString:[hexString substringFromIndex:1]];
+    if (![scanner scanHexInt:&value]) return TWINColorPurple();
+    return [UIColor colorWithRed:((value >> 16) & 0xFF) / 255.0
+                           green:((value >> 8) & 0xFF) / 255.0
+                            blue:(value & 0xFF) / 255.0
+                           alpha:1.0];
+}
+
+- (void)chatManager:(TWINChatManager *)manager didReceiveMessageFromUser:(NSString *)username displayName:(NSString *)displayName color:(NSString *)color badges:(NSArray<NSString *> *)badges text:(NSString *)text {
+    NSMutableAttributedString *line = [[NSMutableAttributedString alloc] init];
+    NSDictionary *nameAttributes = @{
+        NSForegroundColorAttributeName: [self chatColorFromHexString:color ?: @""],
+        NSFontAttributeName: [UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold]
+    };
+    if (badges.count > 0) {
+        NSMutableArray<NSString *> *badgeLabels = [NSMutableArray array];
+        NSDictionary *labels = @{@"broadcaster":@"ВЕД", @"moderator":@"МОД", @"vip":@"VIP", @"subscriber":@"SUB", @"founder":@"ОСН"};
+        for (NSString *badge in badges) {
+            NSString *label = labels[badge];
+            if (label) [badgeLabels addObject:label];
+        }
+        if (badgeLabels.count > 0) {
+            NSAttributedString *badgeText = [[NSAttributedString alloc] initWithString:[NSString stringWithFormat:@"[%@] ", [badgeLabels componentsJoinedByString:@" · "]]
+                attributes:@{NSForegroundColorAttributeName:TWINColorPurple(), NSFontAttributeName:[UIFont systemFontOfSize:10.0 weight:UIFontWeightBold]}];
+            [line appendAttributedString:badgeText];
+        }
+    }
+    [line appendAttributedString:[[NSAttributedString alloc] initWithString:[NSString stringWithFormat:@"%@: ", displayName.length ? displayName : username] attributes:nameAttributes]];
+    [line appendAttributedString:[[NSAttributedString alloc] initWithString:text attributes:@{NSForegroundColorAttributeName:TWINColorTextPrimary(), NSFontAttributeName:[UIFont systemFontOfSize:13.0]}]];
     [self.messages addObject:line];
     if (self.messages.count > 25) {
         [self.messages removeObjectsInRange:NSMakeRange(0, self.messages.count - 25)];
     }
-    self.messagesView.text = [self.messages componentsJoinedByString:@"\n"];
+
+    NSMutableAttributedString *history = [[NSMutableAttributedString alloc] init];
+    for (NSAttributedString *message in self.messages) {
+        if (history.length > 0) [history appendAttributedString:[[NSAttributedString alloc] initWithString:@"\n"]];
+        [history appendAttributedString:message];
+    }
+    self.messagesView.attributedText = history;
     [self.messagesView scrollRangeToVisible:NSMakeRange(self.messagesView.text.length, 0)];
 }
 
