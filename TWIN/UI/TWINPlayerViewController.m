@@ -2,6 +2,7 @@
 #import "TWINTheme.h"
 #import "TWINRootTabBarController.h"
 #import "TWINChatViewController.h"
+#import "../Services/TWINTwitchAPIClient.h"
 #import <WebKit/WebKit.h>
 
 @interface TWINPlayerViewController () <WKNavigationDelegate, WKUIDelegate>
@@ -15,6 +16,7 @@
 @property (nonatomic, strong) UIButton *fullscreenButton;
 @property (nonatomic, strong) UIButton *miniPlayerButton;
 @property (nonatomic, strong) UIButton *chatButton;
+@property (nonatomic, strong) UIButton *vodButton;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *webViewConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenButtonConstraints;
@@ -101,6 +103,13 @@
     [self.chatButton addTarget:self action:@selector(openChat) forControlEvents:UIControlEventTouchUpInside];
     [self.videoSurface addSubview:self.chatButton];
 
+    self.vodButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.vodButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.vodButton setTitle:@"Записи канала" forState:UIControlStateNormal];
+    [self.vodButton setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
+    self.vodButton.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+    [self.vodButton addTarget:self action:@selector(openChannelVideos) forControlEvents:UIControlEventTouchUpInside];
+
     self.miniPlayerButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.miniPlayerButton.translatesAutoresizingMaskIntoConstraints = NO;
     [self.miniPlayerButton setTitle:@"⌄" forState:UIControlStateNormal];
@@ -144,6 +153,7 @@
     [self.view addSubview:self.videoSurface];
     [self.view addSubview:self.statusLabel];
     [self.view addSubview:self.externalButton];
+    [self.view addSubview:self.vodButton];
     [self.view addSubview:self.loadingIndicator];
     [self.view addSubview:self.retryButton];
 
@@ -169,6 +179,9 @@
         [self.externalButton.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:8.0],
         [self.externalButton.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
         [self.externalButton.bottomAnchor constraintLessThanOrEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8.0],
+        [self.vodButton.topAnchor constraintEqualToAnchor:self.externalButton.bottomAnchor constant:8.0],
+        [self.vodButton.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
+        [self.vodButton.bottomAnchor constraintLessThanOrEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8.0],
         [self.loadingIndicator.centerYAnchor constraintEqualToAnchor:self.videoSurface.centerYAnchor],
         [self.loadingIndicator.centerXAnchor constraintEqualToAnchor:self.videoSurface.centerXAnchor],
         [self.retryButton.topAnchor constraintEqualToAnchor:self.externalButton.bottomAnchor constant:4.0],
@@ -286,6 +299,55 @@
     self.statusLabel.text = @"Загрузка официальной мобильной страницы Twitch. Нажми Play на видео, чтобы начать эфир.";
     [self.loadingIndicator startAnimating];
     [self.webView loadRequest:[NSURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:30.0]];
+}
+
+
+- (void)openChannelVideos {
+    if (self.channelLogin.length == 0) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Записи недоступны" message:@"Для этого экрана не определён логин Twitch-канала." preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:alert animated:YES completion:nil];
+        return;
+    }
+    self.vodButton.enabled = NO;
+    [self.vodButton setTitle:@"Загрузка записей…" forState:UIControlStateNormal];
+    [[TWINTwitchAPIClient sharedClient] getVideosForChannelLogin:self.channelLogin completion:^(NSArray<NSDictionary *> * _Nullable items, NSError * _Nullable error) {
+        self.vodButton.enabled = YES;
+        [self.vodButton setTitle:@"Записи канала" forState:UIControlStateNormal];
+        if (error) {
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Не удалось загрузить записи" message:error.localizedDescription preferredStyle:UIAlertControllerStyleAlert];
+            [alert addAction:[UIAlertAction actionWithTitle:@"Понятно" style:UIAlertActionStyleDefault handler:nil]];
+            [self presentViewController:alert animated:YES completion:nil];
+            return;
+        }
+        if (items.count == 0) {
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Записей пока нет" message:@"У этого канала нет доступных архивных трансляций." preferredStyle:UIAlertControllerStyleAlert];
+            [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+            [self presentViewController:alert animated:YES completion:nil];
+            return;
+        }
+        UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Записи канала" message:@"Выбери архивную трансляцию. Воспроизведение запускается вручную." preferredStyle:UIAlertControllerStyleActionSheet];
+        NSUInteger count = MIN(items.count, 8);
+        for (NSUInteger index = 0; index < count; index++) {
+            NSDictionary *video = items[index];
+            NSString *videoID = [video[@"id"] isKindOfClass:[NSString class]] ? video[@"id"] : @"";
+            NSString *title = [video[@"title"] isKindOfClass:[NSString class]] ? video[@"title"] : @"Запись Twitch";
+            if (videoID.length == 0) continue;
+            NSNumber *views = [video[@"view_count"] isKindOfClass:[NSNumber class]] ? video[@"view_count"] : @0;
+            NSString *actionTitle = [NSString stringWithFormat:@"%@ · %@ просмотров", title, views];
+            [sheet addAction:[UIAlertAction actionWithTitle:actionTitle style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+                NSString *urlString = [NSString stringWithFormat:@"https://m.twitch.tv/videos/%@", videoID];
+                NSURL *url = [NSURL URLWithString:urlString];
+                if (url) {
+                    self.statusLabel.text = @"Открыта запись Twitch. Нажми Play внутри страницы для начала просмотра.";
+                    self.retryButton.hidden = YES;
+                    [self.webView loadRequest:[NSURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:30.0]];
+                }
+            }]];
+        }
+        [sheet addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
+        [self presentViewController:sheet animated:YES completion:nil];
+    }];
 }
 
 - (void)openChat {
