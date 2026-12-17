@@ -37,7 +37,9 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 @property (nonatomic, assign) BOOL receivedInitialUserState;
 @property (nonatomic, assign) BOOL receivedInitialRoomState;
 @property (nonatomic, assign) NSTimeInterval channelSlowModeSeconds;
+@property (nonatomic, assign) BOOL serverReconnectScheduled;
 @property (nonatomic, assign) BOOL stopping;
+- (void)reconnectAfterServerRequest;
 - (BOOL)sendLine:(NSString *)line;
 - (BOOL)enqueueLine:(NSString *)line completion:(nullable void (^)(BOOL success))completion;
 - (void)flushOutgoingFrames;
@@ -85,6 +87,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         self.receivedInitialUserState = NO;
         self.receivedInitialRoomState = NO;
         self.channelSlowModeSeconds = 0.0;
+        self.serverReconnectScheduled = NO;
         self.stopping = NO;
 
         CFReadStreamRef readStream = NULL;
@@ -191,8 +194,12 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         [self sendLine:[line stringByReplacingOccurrencesOfString:@"PING" withString:@"PONG" options:0 range:NSMakeRange(0, 4)]];
         return;
     }
-    if ([line hasPrefix:@"RECONNECT"] || [line hasPrefix:@"ERROR "]) {
-        [self failWithMessage:@"Twitch завершил соединение с чатом. Закрой и открой чат, чтобы подключиться снова."];
+    if ([line hasPrefix:@"RECONNECT"]) {
+        [self reconnectAfterServerRequest];
+        return;
+    }
+    if ([line hasPrefix:@"ERROR "]) {
+        [self failWithMessage:@"Twitch завершил соединение с чатом. Нажми «Переподключить», чтобы попробовать снова."];
         return;
     }
     if ([line containsString:@" 001 "]) {
@@ -410,6 +417,28 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     [self notifyStatus:message];
 }
 
+- (void)reconnectAfterServerRequest {
+    if (self.stopping || self.serverReconnectScheduled) return;
+
+    NSString *channel = [self.channel copy];
+    NSString *username = [self.username copy];
+    NSString *accessToken = [self.accessToken copy];
+    if (channel.length == 0 || username.length == 0 || accessToken.length == 0) {
+        [self failWithMessage:@"Twitch попросил переподключиться, но данные сессии недоступны. Открой чат заново."];
+        return;
+    }
+
+    self.serverReconnectScheduled = YES;
+    [self closeStreams];
+    [self notifyStatus:@"Twitch обновляет соединение. TWIN автоматически подключится снова…"];
+
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), self.ioQueue, ^{
+        if (self.stopping || !self.serverReconnectScheduled) return;
+        [self startWithChannel:channel username:username accessToken:accessToken];
+    });
+}
+
+
 
 - (NSError *)reserveChatSendForChannel:(NSString *)channel username:(NSString *)username timestamp:(NSTimeInterval)timestamp {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
@@ -516,6 +545,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 - (void)stop {
     dispatch_async(self.ioQueue, ^{
         self.stopping = YES;
+        self.serverReconnectScheduled = NO;
         [self closeStreams];
         self.accessToken = nil;
         self.channel = nil;
