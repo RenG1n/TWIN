@@ -253,7 +253,8 @@
     }];
     [alert addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:@"Сохранить" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-        NSString *login = [[alert.textFields.firstObject.text ?: @"" lowercaseString]
+        NSString *rawLogin = alert.textFields.firstObject.text ?: @"";
+        NSString *login = [[rawLogin lowercaseString]
             stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         if (![self isValidChannelLogin:login]) {
             UIAlertController *errorAlert = [UIAlertController alertControllerWithTitle:@"Некорректный логин"
@@ -428,24 +429,29 @@
     }
     [self removeLiveStreamViews];
 
+    __weak typeof(self) weakSelf = self;
     [[TWINTwitchAPIClient sharedClient] getTopStreamsWithCompletion:^(NSArray<NSDictionary *> * _Nullable items, NSError * _Nullable error) {
-        if (error) {
-            UIView *card = [self cardWithTitle:@"Не удалось загрузить эфиры" detail:error.localizedDescription];
-            [self.contentStack addArrangedSubview:card];
-            [self.liveStreamViews addObject:card];
-            return;
-        }
-        if (items.count == 0) {
-            UIView *card = [self cardWithTitle:@"Сейчас нет активных эфиров" detail:@"Попробуй обновить список позже."];
-            [self.contentStack addArrangedSubview:card];
-            [self.liveStreamViews addObject:card];
-            return;
-        }
-        for (NSDictionary *item in items) {
-            UIView *button = [self streamButtonForItem:item];
-            [self.contentStack addArrangedSubview:button];
-            [self.liveStreamViews addObject:button];
-        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf || strongSelf.screenType != TWINScreenTypeHome || !strongSelf.isViewLoaded) return;
+            if (error) {
+                UIView *card = [strongSelf cardWithTitle:@"Не удалось загрузить эфиры" detail:error.localizedDescription];
+                [strongSelf.contentStack addArrangedSubview:card];
+                [strongSelf.liveStreamViews addObject:card];
+                return;
+            }
+            if (items.count == 0) {
+                UIView *card = [strongSelf cardWithTitle:@"Сейчас нет активных эфиров" detail:@"Попробуй обновить список позже."];
+                [strongSelf.contentStack addArrangedSubview:card];
+                [strongSelf.liveStreamViews addObject:card];
+                return;
+            }
+            for (NSDictionary *item in items) {
+                UIView *button = [strongSelf streamButtonForItem:item];
+                [strongSelf.contentStack addArrangedSubview:button];
+                [strongSelf.liveStreamViews addObject:button];
+            }
+        });
     }];
 }
 
