@@ -1,0 +1,247 @@
+#import "TWINOAuthManager.h"
+#import <AuthenticationServices/AuthenticationServices.h>
+#import <CommonCrypto/CommonDigest.h>
+#import <Security/Security.h>
+#import "TWINKeychainStore.h"
+#import "TWINTwitchAPIClient.h"
+
+static NSString * const TWINOAuthAuthorizeURL = @"https://id.twitch.tv/oauth2/authorize";
+static NSString * const TWINOAuthTokenURL = @"https://id.twitch.tv/oauth2/token";
+static NSString * const TWINAccessTokenKey = @"access_token";
+static NSString * const TWINRefreshTokenKey = @"refresh_token";
+
+@interface TWINOAuthManager () <ASWebAuthenticationPresentationContextProviding>
+@property (nonatomic, strong) ASWebAuthenticationSession *session;
+@property (nonatomic, weak) UIViewController *presentingViewController;
+@property (nonatomic, copy) NSString *clientID;
+@property (nonatomic, copy) NSString *redirectURI;
+@property (nonatomic, copy) NSString *codeVerifier;
+@property (nonatomic, copy) NSString *state;
+@property (nonatomic, copy) TWINOAuthCompletion pendingCompletion;
+@end
+
+@implementation TWINOAuthManager
+
++ (instancetype)sharedManager {
+    static TWINOAuthManager *manager;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        manager = [[TWINOAuthManager alloc] init];
+    });
+    return manager;
+}
+
+- (void)authorizeFromViewController:(UIViewController *)viewController completion:(TWINOAuthCompletion)completion {
+    self.presentingViewController = viewController;
+    self.pendingCompletion = completion;
+    self.clientID = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"TwitchClientID"] ?: @"";
+    self.redirectURI = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"TWINOAuthRedirectURI"] ?: @"com.rengin.twin://oauth";
+
+    if (self.clientID.length == 0) {
+        [self finishWithSuccess:NO error:[NSError errorWithDomain:@"TWIN.OAuth" code:1 userInfo:@{NSLocalizedDescriptionKey: @"Twitch Client ID is not configured in the app yet."}]];
+        return;
+    }
+
+    NSURLComponents *redirectComponents = [NSURLComponents componentsWithString:self.redirectURI];
+    NSString *callbackScheme = redirectComponents.scheme;
+    if (callbackScheme.length == 0 || redirectComponents.host.length == 0) {
+        [self finishWithSuccess:NO error:[NSError errorWithDomain:@"TWIN.OAuth" code:2 userInfo:@{NSLocalizedDescriptionKey: @"The OAuth redirect URI is invalid. Configure a registered callback URI first."}]];
+        return;
+    }
+
+    self.codeVerifier = [self randomBase64URLStringWithByteCount:32];
+    self.state = [self randomBase64URLStringWithByteCount:24];
+    if (self.codeVerifier.length == 0 || self.state.length == 0) {
+        [self finishWithSuccess:NO error:[NSError errorWithDomain:@"TWIN.OAuth" code:3 userInfo:@{NSLocalizedDescriptionKey: @"Could not generate secure OAuth parameters."}]];
+        return;
+    }
+
+    NSString *challenge = [self codeChallengeForVerifier:self.codeVerifier];
+    NSURLComponents *authorization = [NSURLComponents componentsWithString:TWINOAuthAuthorizeURL];
+    authorization.queryItems = @[
+        [NSURLQueryItem queryItemWithName:@"client_id" value:self.clientID],
+        [NSURLQueryItem queryItemWithName:@"redirect_uri" value:self.redirectURI],
+        [NSURLQueryItem queryItemWithName:@"response_type" value:@"code"],
+        [NSURLQueryItem queryItemWithName:@"scope" value:@"user:read:follows"],
+        [NSURLQueryItem queryItemWithName:@"state" value:self.state],
+        [NSURLQueryItem queryItemWithName:@"code_challenge" value:challenge],
+        [NSURLQueryItem queryItemWithName:@"code_challenge_method" value:@"S256"]
+    ];
+
+    if (!authorization.URL) {
+        [self finishWithSuccess:NO error:[NSError errorWithDomain:@"TWIN.OAuth" code:4 userInfo:@{NSLocalizedDescriptionKey: @"Could not create Twitch authorization URL."}]];
+        return;
+    }
+
+    __weak typeof(self) weakSelf = self;
+    self.session = [[ASWebAuthenticationSession alloc] initWithURL:authorization.URL
+                                                 callbackURLScheme:callbackScheme
+                                                 completionHandler:^(NSURL * _Nullable callbackURL, NSError * _Nullable error) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) {
+            return;
+        }
+        strongSelf.session = nil;
+        if (error) {
+            [strongSelf finishWithSuccess:NO error:error];
+            return;
+        }
+        [strongSelf handleAuthorizationCallback:callbackURL];
+    }];
+
+    if (@available(iOS 13.0, *)) {
+        self.session.presentationContextProvider = self;
+    }
+
+    if (![self.session start]) {
+        self.session = nil;
+        [self finishWithSuccess:NO error:[NSError errorWithDomain:@"TWIN.OAuth" code:5 userInfo:@{NSLocalizedDescriptionKey: @"iOS could not start the secure Twitch sign-in session."}]];
+    }
+}
+
+- (void)handleAuthorizationCallback:(NSURL *)callbackURL {
+    if (!callbackURL) {
+        [self finishWithSuccess:NO error:[NSError errorWithDomain:@"TWIN.OAuth" code:6 userInfo:@{NSLocalizedDescriptionKey: @"Twitch returned an empty authorization callback."}]];
+        return;
+    }
+
+    NSURLComponents *components = [NSURLComponents componentsWithURL:callbackURL resolvingAgainstBaseURL:NO];
+    NSMutableDictionary<NSString *, NSString *> *parameters = [NSMutableDictionary dictionary];
+    for (NSURLQueryItem *item in components.queryItems) {
+        if (item.name.length > 0 && item.value.length > 0) {
+            parameters[item.name] = item.value;
+        }
+    }
+
+    if (![parameters[@"state"] isEqualToString:self.state]) {
+        [self finishWithSuccess:NO error:[NSError errorWithDomain:@"TWIN.OAuth" code:7 userInfo:@{NSLocalizedDescriptionKey: @"OAuth state validation failed. Sign-in was cancelled for safety."}]];
+        return;
+    }
+
+    NSString *code = parameters[@"code"];
+    if (code.length == 0) {
+        NSString *description = parameters[@"error_description"] ?: @"Twitch did not return an authorization code.";
+        [self finishWithSuccess:NO error:[NSError errorWithDomain:@"TWIN.OAuth" code:8 userInfo:@{NSLocalizedDescriptionKey: description}]];
+        return;
+    }
+
+    [self exchangeAuthorizationCode:code];
+}
+
+- (void)exchangeAuthorizationCode:(NSString *)code {
+    NSURL *url = [NSURL URLWithString:TWINOAuthTokenURL];
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url
+                                                           cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
+                                                       timeoutInterval:25.0];
+    request.HTTPMethod = @"POST";
+    [request setValue:@"application/x-www-form-urlencoded" forHTTPHeaderField:@"Content-Type"];
+    [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
+
+    NSURLComponents *form = [[NSURLComponents alloc] init];
+    form.queryItems = @[
+        [NSURLQueryItem queryItemWithName:@"client_id" value:self.clientID],
+        [NSURLQueryItem queryItemWithName:@"code" value:code],
+        [NSURLQueryItem queryItemWithName:@"code_verifier" value:self.codeVerifier],
+        [NSURLQueryItem queryItemWithName:@"grant_type" value:@"authorization_code"],
+        [NSURLQueryItem queryItemWithName:@"redirect_uri" value:self.redirectURI]
+    ];
+    request.HTTPBody = [form.percentEncodedQuery dataUsingEncoding:NSUTF8StringEncoding];
+
+    __weak typeof(self) weakSelf = self;
+    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable networkError) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) {
+            return;
+        }
+        if (networkError) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [strongSelf finishWithSuccess:NO error:networkError];
+            });
+            return;
+        }
+
+        NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)response;
+        NSError *jsonError = nil;
+        NSDictionary *payload = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError] : nil;
+        NSString *accessToken = [payload isKindOfClass:[NSDictionary class]] ? payload[@"access_token"] : nil;
+        NSString *refreshToken = [payload isKindOfClass:[NSDictionary class]] ? payload[@"refresh_token"] : nil;
+
+        if (httpResponse.statusCode < 200 || httpResponse.statusCode >= 300 || accessToken.length == 0 || refreshToken.length == 0) {
+            NSString *message = [payload isKindOfClass:[NSDictionary class]] ? (payload[@"message"] ?: payload[@"error_description"]) : nil;
+            if (message.length == 0) {
+                message = jsonError.localizedDescription ?: [NSString stringWithFormat:@"Twitch token request failed (HTTP %ld).", (long)httpResponse.statusCode];
+            }
+            NSError *tokenError = [NSError errorWithDomain:@"TWIN.OAuth" code:httpResponse.statusCode userInfo:@{NSLocalizedDescriptionKey: message}];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [strongSelf finishWithSuccess:NO error:tokenError];
+            });
+            return;
+        }
+
+        NSError *keychainError = nil;
+        BOOL savedAccess = [TWINKeychainStore saveString:accessToken forKey:TWINAccessTokenKey error:&keychainError];
+        BOOL savedRefresh = savedAccess && [TWINKeychainStore saveString:refreshToken forKey:TWINRefreshTokenKey error:&keychainError];
+        if (!savedAccess || !savedRefresh) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [strongSelf finishWithSuccess:NO error:(keychainError ?: [NSError errorWithDomain:@"TWIN.OAuth" code:9 userInfo:@{NSLocalizedDescriptionKey: @"Could not save Twitch tokens securely."}])];
+            });
+            return;
+        }
+
+        [[TWINTwitchAPIClient sharedClient] configureWithClientID:strongSelf.clientID accessToken:accessToken];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [strongSelf finishWithSuccess:YES error:nil];
+        });
+    }];
+    [task resume];
+}
+
+- (NSString *)randomBase64URLStringWithByteCount:(NSUInteger)count {
+    if (count == 0) {
+        return nil;
+    }
+    uint8_t bytes[64] = {0};
+    if (count > sizeof(bytes) || SecRandomCopyBytes(kSecRandomDefault, count, bytes) != errSecSuccess) {
+        return nil;
+    }
+    NSData *data = [NSData dataWithBytes:bytes length:count];
+    NSString *base64 = [data base64EncodedStringWithOptions:0];
+    NSString *urlSafe = [[base64 stringByReplacingOccurrencesOfString:@"+" withString:@"-"] stringByReplacingOccurrencesOfString:@"/" withString:@"_"];
+    return [urlSafe stringByReplacingOccurrencesOfString:@"=" withString:@""];
+}
+
+- (NSString *)codeChallengeForVerifier:(NSString *)verifier {
+    NSData *input = [verifier dataUsingEncoding:NSUTF8StringEncoding];
+    unsigned char hash[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(input.bytes, (CC_LONG)input.length, hash);
+    NSData *digest = [NSData dataWithBytes:hash length:sizeof(hash)];
+    NSString *base64 = [digest base64EncodedStringWithOptions:0];
+    NSString *urlSafe = [[base64 stringByReplacingOccurrencesOfString:@"+" withString:@"-"] stringByReplacingOccurrencesOfString:@"/" withString:@"_"];
+    return [urlSafe stringByReplacingOccurrencesOfString:@"=" withString:@""];
+}
+
+- (NSString *)storedAccessToken {
+    return [TWINKeychainStore stringForKey:TWINAccessTokenKey];
+}
+
+- (void)signOut {
+    [TWINKeychainStore deleteValueForKey:TWINAccessTokenKey];
+    [TWINKeychainStore deleteValueForKey:TWINRefreshTokenKey];
+    [[TWINTwitchAPIClient sharedClient] configureWithClientID:self.clientID accessToken:@""];
+}
+
+- (void)finishWithSuccess:(BOOL)success error:(NSError *)error {
+    TWINOAuthCompletion completion = self.pendingCompletion;
+    self.pendingCompletion = nil;
+    if (completion) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            completion(success, error);
+        });
+    }
+}
+
+- (ASPresentationAnchor)presentationAnchorForWebAuthenticationSession:(ASWebAuthenticationSession *)session API_AVAILABLE(ios(13.0)) {
+    return self.presentingViewController.view.window ?: [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
+}
+
+@end
