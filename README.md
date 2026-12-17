@@ -2,6 +2,16 @@
 
 Native Twitch companion client prototype for **iPhone 6 / iOS 12.5.8**.
 
+
+## Project links
+
+- [GitHub repository](https://github.com/RenG1n/TWIN)
+- [Latest source changes / QR login pull request](https://github.com/RenG1n/TWIN/pull/1)
+- [iOS build workflow](https://github.com/RenG1n/TWIN/actions/workflows/ios-build.yml)
+- [Latest unsigned IPA artifact](https://github.com/RenG1n/TWIN/actions) — open the newest successful **TWIN iOS Build** run and download `TWIN-iOS-unsigned`.
+- [Published releases](https://github.com/RenG1n/TWIN/releases)
+- [Current v0.1.1 release](https://github.com/RenG1n/TWIN/releases/tag/v0.1.1)
+
 ## Target
 - Objective-C + UIKit (no Swift runtime requirement).
 - Deployment target: iOS 12.0.
@@ -10,7 +20,7 @@ Native Twitch companion client prototype for **iPhone 6 / iOS 12.5.8**.
 - Guest mode supports opening a channel by Twitch login and keeping a local favorites list; no Twitch password is collected or stored.
 
 ## Current development stage
-**Current development stage — native client foundation**
+**Current development stage — native client, QR sign-in and Twitch video embed**
 - Native tab navigation: Home, Following, Search, Profile, Settings.
 - Dark graphite / Twitch-purple visual theme.
 - Twitch sign-in using both PKCE and Device Code Flow (QR code + short code for devices where Twitch login pages are difficult to use), Keychain token storage, validation and rotating refresh-token flow.
@@ -38,7 +48,7 @@ A tagged version release is published through the separate GitHub Release workfl
 An unsigned IPA is **not** installable on an ordinary non-jailbroken iPhone. A signed installation requires a valid Apple signing certificate and provisioning profile.
 
 ## Twitch integration
-The app uses Twitch's documented Helix endpoints and PKCE-enhanced Authorization Code Grant flow for a public native client. Guest mode does not require a Client ID. To enable Helix search, followed streams, and OAuth, enter the Twitch public Client ID in the in-app Settings screen or set it in TWIN/Info.plist, then register the displayed Redirect URI in the Twitch Developer Console (the Settings card includes a copy button). The app reads the saved setting consistently across search, profile, and account setup. A client secret must never be embedded in the app.
+The app uses Twitch's documented Helix endpoints, PKCE-enhanced Authorization Code Grant fallback, and Device Code Grant Flow for a public native client. The Profile tab offers QR sign-in: scan the activation QR code with another device, approve access on Twitch, and TWIN polls until authorization completes. Guest mode does not require a Client ID. To enable Helix search, followed streams, QR sign-in, and PKCE fallback, enter the Twitch public Client ID in Settings or set it in `TWIN/Info.plist`; register `com.rengin.twin://oauth` as the Redirect URL for PKCE fallback. The Settings card displays and copies the exact Redirect URI. A client secret must never be embedded in the app.
 
 
 ## Useful Twitch links
@@ -63,7 +73,7 @@ These are the official pages needed to configure and troubleshoot TWIN:
 4. Register the redirect URL `com.rengin.twin://oauth` for the PKCE browser-login fallback.
 5. Set the application type to **Public** for Device Code Flow. TWIN must not contain a Client Secret; never add one to source code, Info.plist, GitHub Actions logs, or the IPA.
 
-The QR login displays Twitch's verification URL and user code on the iPhone. Scan the QR code with another device, open the official Twitch page, and approve access. The app polls Twitch until authorization succeeds or the code expires. The QR flow requires a Public Twitch application and a Client ID.
+The QR login displays Twitch's verification URL and user code on the iPhone. Scan the QR code with another device, open the official Twitch page, and approve access. The app polls Twitch until authorization succeeds or the code expires. The QR flow requires a Twitch application configured as **Public** and a Client ID. Twitch embed playback uses the official `player.twitch.tv` URL with the required `parent` host. Twitch documents a minimum embedded player size of 400 × 300 pixels; rotate the iPhone 6 to landscape for a viewport that meets this size. The iOS native fullscreen video presentation still requires confirmation on physical iOS 12 hardware.
 
 ## Privacy and security
 - No password collection.
