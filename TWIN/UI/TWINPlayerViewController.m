@@ -1,5 +1,6 @@
 #import "TWINPlayerViewController.h"
 #import "TWINTheme.h"
+#import "TWINRootTabBarController.h"
 #import <WebKit/WebKit.h>
 
 @interface TWINPlayerViewController () <WKNavigationDelegate, WKUIDelegate>
@@ -11,6 +12,7 @@
 @property (nonatomic, strong) UIView *videoSurface;
 @property (nonatomic, strong) UIView *fullscreenSurface;
 @property (nonatomic, strong) UIButton *fullscreenButton;
+@property (nonatomic, strong) UIButton *miniPlayerButton;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *webViewConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenButtonConstraints;
@@ -58,8 +60,12 @@
     // Keep playback user-initiated on iOS 12 and avoid surprise audio on launch.
     configuration.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeAll;
 
-    self.webView = [[WKWebView alloc] initWithFrame:CGRectZero configuration:configuration];
+    if (!self.webView) {
+        self.webView = [[WKWebView alloc] initWithFrame:CGRectZero configuration:configuration];
+    }
     self.webView.translatesAutoresizingMaskIntoConstraints = NO;
+    self.webView.scrollView.scrollEnabled = YES;
+    self.webView.userInteractionEnabled = YES;
     self.webView.navigationDelegate = self;
     self.webView.UIDelegate = self;
     self.webView.opaque = NO;
@@ -78,6 +84,17 @@
     self.fullscreenButton.accessibilityLabel = @"Полноэкранный режим";
     [self.fullscreenButton addTarget:self action:@selector(toggleFullscreen) forControlEvents:UIControlEventTouchUpInside];
     [self.videoSurface addSubview:self.fullscreenButton];
+
+    self.miniPlayerButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.miniPlayerButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.miniPlayerButton setTitle:@"⌄" forState:UIControlStateNormal];
+    [self.miniPlayerButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    self.miniPlayerButton.titleLabel.font = [UIFont systemFontOfSize:24.0 weight:UIFontWeightMedium];
+    self.miniPlayerButton.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.58];
+    self.miniPlayerButton.layer.cornerRadius = 17.0;
+    self.miniPlayerButton.accessibilityLabel = @"Свернуть в мини-плеер";
+    [self.miniPlayerButton addTarget:self action:@selector(minimizePlayer) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:self.miniPlayerButton];
 
     self.statusLabel = [[UILabel alloc] initWithFrame:CGRectZero];
     self.statusLabel.translatesAutoresizingMaskIntoConstraints = NO;
@@ -121,7 +138,11 @@
         [backButton.heightAnchor constraintEqualToConstant:44.0],
         [heading.centerYAnchor constraintEqualToAnchor:backButton.centerYAnchor],
         [heading.leadingAnchor constraintEqualToAnchor:backButton.trailingAnchor constant:8.0],
-        [heading.trailingAnchor constraintLessThanOrEqualToAnchor:self.view.trailingAnchor constant:-16.0],
+        [heading.trailingAnchor constraintLessThanOrEqualToAnchor:self.miniPlayerButton.leadingAnchor constant:-8.0],
+        [self.miniPlayerButton.centerYAnchor constraintEqualToAnchor:backButton.centerYAnchor],
+        [self.miniPlayerButton.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-14.0],
+        [self.miniPlayerButton.widthAnchor constraintEqualToConstant:38.0],
+        [self.miniPlayerButton.heightAnchor constraintEqualToConstant:38.0],
         [self.videoSurface.topAnchor constraintEqualToAnchor:backButton.bottomAnchor constant:12.0],
         [self.videoSurface.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:10.0],
         [self.videoSurface.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-10.0],
@@ -193,6 +214,7 @@
         self.fullscreenSurface.layer.zPosition = 1000.0;
         self.view.backgroundColor = [UIColor blackColor];
         self.statusLabel.hidden = YES;
+        self.miniPlayerButton.hidden = YES;
         self.externalButton.hidden = YES;
         self.retryButton.hidden = YES;
         self.loadingIndicator.hidden = YES;
@@ -213,6 +235,7 @@
         self.fullscreenButton.accessibilityLabel = @"Полноэкранный режим";
         self.view.backgroundColor = TWINColorBackground();
         self.statusLabel.hidden = NO;
+        self.miniPlayerButton.hidden = NO;
         self.externalButton.hidden = self.externalButtonWasHidden;
         self.retryButton.hidden = self.retryButtonWasHidden;
         self.loadingIndicator.hidden = self.loadingIndicatorWasHidden;
@@ -308,6 +331,25 @@
     [self.loadingIndicator stopAnimating];
     self.statusLabel.text = @"Twitch перезапустил веб-плеер из-за нехватки памяти. Попробуй загрузить страницу ещё раз.";
     self.retryButton.hidden = NO;
+}
+
+- (void)adoptWebView:(WKWebView *)webView {
+    self.webView = webView;
+}
+
+- (void)minimizePlayer {
+    if (!self.webView || self.isMovingFromParentViewController) return;
+    if (self.isFullscreen) {
+        [self toggleFullscreen];
+    }
+    [NSLayoutConstraint deactivateConstraints:self.webViewConstraints];
+    TWINRootTabBarController *root = (TWINRootTabBarController *)self.tabBarController;
+    if (![root isKindOfClass:[TWINRootTabBarController class]]) return;
+    [root showMiniPlayerWithWebView:self.webView channelName:self.channelName ?: @"Twitch" channelLogin:self.channelLogin ?: @""];
+    self.webView.navigationDelegate = nil;
+    self.webView.UIDelegate = nil;
+    self.webView = nil;
+    [self.navigationController popViewControllerAnimated:YES];
 }
 
 - (void)goBack {
