@@ -12,6 +12,7 @@
 @property (nonatomic, strong) UIButton *sendButton;
 @property (nonatomic, strong) NSLayoutConstraint *inputBottomConstraint;
 @property (nonatomic, strong) NSMutableArray<NSAttributedString *> *messages;
+@property (nonatomic, assign) BOOL sendInProgress;
 @end
 
 @implementation TWINChatViewController
@@ -159,21 +160,32 @@
 
 
 - (void)sendChatMessage {
-    NSString *message = self.messageInput.text ?: @"";
+    if (self.sendInProgress) return;
+
+    NSString *enteredText = self.messageInput.text ?: @"";
+    NSString *message = [enteredText stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (message.length == 0) return;
+
+    self.sendInProgress = YES;
     self.sendButton.enabled = NO;
     __weak typeof(self) weakSelf = self;
     [self.chatManager sendMessage:message completion:^(NSError * _Nullable error) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf) return;
-        strongSelf.sendButton.enabled = YES;
+
+        strongSelf.sendInProgress = NO;
+        strongSelf.sendButton.enabled = strongSelf.messageInput.enabled;
         if (error) {
             strongSelf.statusLabel.text = error.localizedDescription;
             return;
         }
+
         [strongSelf appendLocalMessage:message];
-        strongSelf.messageInput.text = @"";
-        [strongSelf.messageInput resignFirstResponder];
+        // Do not erase a new draft typed while the previous message was being sent.
+        if ([strongSelf.messageInput.text isEqualToString:enteredText]) {
+            strongSelf.messageInput.text = @"";
+            [strongSelf.messageInput resignFirstResponder];
+        }
     }];
 }
 
