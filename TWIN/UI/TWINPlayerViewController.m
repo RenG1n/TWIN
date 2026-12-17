@@ -72,6 +72,10 @@
     }
     self.webView.translatesAutoresizingMaskIntoConstraints = NO;
     self.webView.scrollView.scrollEnabled = YES;
+    self.webView.scrollView.showsHorizontalScrollIndicator = NO;
+    self.webView.scrollView.showsVerticalScrollIndicator = YES;
+    self.webView.scrollView.bounces = NO;
+    self.webView.allowsBackForwardNavigationGestures = NO;
     self.webView.userInteractionEnabled = YES;
     self.webView.navigationDelegate = self;
     self.webView.UIDelegate = self;
@@ -333,10 +337,32 @@
         for (NSUInteger index = 0; index < count; index++) {
             NSDictionary *video = items[index];
             NSString *videoID = [video[@"id"] isKindOfClass:[NSString class]] ? video[@"id"] : @"";
+            NSCharacterSet *digits = [NSCharacterSet characterSetWithCharactersInString:@"0123456789"];
+            if (videoID.length == 0 || [videoID rangeOfCharacterFromSet:[digits invertedSet]].location != NSNotFound) continue;
             NSString *title = [video[@"title"] isKindOfClass:[NSString class]] ? video[@"title"] : @"Запись Twitch";
-            if (videoID.length == 0) continue;
+            if (title.length > 58) title = [[title substringToIndex:55] stringByAppendingString:@"…"];
             NSNumber *views = [video[@"view_count"] isKindOfClass:[NSNumber class]] ? video[@"view_count"] : @0;
-            NSString *actionTitle = [NSString stringWithFormat:@"%@ · %@ просмотров", title, views];
+            NSString *duration = [video[@"duration"] isKindOfClass:[NSString class]] ? video[@"duration"] : @"";
+            NSString *publishedAt = [video[@"published_at"] isKindOfClass:[NSString class]] ? video[@"published_at"] : @"";
+            NSString *publishedLabel = @"";
+            if (publishedAt.length >= 19) {
+                NSDateFormatter *isoFormatter = [[NSDateFormatter alloc] init];
+                isoFormatter.locale = [[NSLocale alloc] initWithLocaleIdentifier:@"en_US_POSIX"];
+                isoFormatter.timeZone = [NSTimeZone timeZoneForSecondsFromGMT:0];
+                isoFormatter.dateFormat = @"yyyy-MM-dd'T'HH:mm:ss'Z'";
+                NSDate *publishedDate = [isoFormatter dateFromString:[publishedAt substringToIndex:20]];
+                if (publishedDate) {
+                    NSDateFormatter *displayFormatter = [[NSDateFormatter alloc] init];
+                    displayFormatter.locale = [NSLocale currentLocale];
+                    displayFormatter.dateStyle = NSDateFormatterMediumStyle;
+                    displayFormatter.timeStyle = NSDateFormatterNoStyle;
+                    publishedLabel = [displayFormatter stringFromDate:publishedDate];
+                }
+            }
+            NSMutableArray<NSString *> *metadata = [NSMutableArray arrayWithObject:[NSString stringWithFormat:@"%@ просмотров", views]];
+            if (duration.length > 0) [metadata addObject:duration];
+            if (publishedLabel.length > 0) [metadata addObject:publishedLabel];
+            NSString *actionTitle = [NSString stringWithFormat:@"%@ · %@", title, [metadata componentsJoinedByString:@" · "]];
             [sheet addAction:[UIAlertAction actionWithTitle:actionTitle style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
                 NSString *urlString = [NSString stringWithFormat:@"https://m.twitch.tv/videos/%@", videoID];
                 NSURL *url = [NSURL URLWithString:urlString];
@@ -348,6 +374,10 @@
             }]];
         }
         [sheet addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
+        if (sheet.popoverPresentationController) {
+            sheet.popoverPresentationController.sourceView = self.vodButton;
+            sheet.popoverPresentationController.sourceRect = self.vodButton.bounds;
+        }
         [self presentViewController:sheet animated:YES completion:nil];
     }];
 }
@@ -401,7 +431,7 @@
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)navigationAction
  decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
     NSString *scheme = navigationAction.request.URL.scheme.lowercaseString;
-    BOOL allowed = [scheme isEqualToString:@"https"] || [scheme isEqualToString:@"http"];
+    BOOL allowed = [scheme isEqualToString:@"https"];
     decisionHandler(allowed ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
 }
 
