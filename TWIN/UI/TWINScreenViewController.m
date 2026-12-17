@@ -8,6 +8,8 @@
 @property (nonatomic, strong) UIStackView *contentStack;
 @property (nonatomic, strong) NSMutableArray<UIView *> *followedStreamCards;
 @property (nonatomic, strong) UISegmentedControl *searchTypeControl;
+@property (nonatomic, strong) NSMutableArray<NSDictionary *> *streamItems;
+@property (nonatomic, strong) NSMutableArray<UIView *> *liveStreamViews;
 @end
 
 @implementation TWINScreenViewController
@@ -120,9 +122,15 @@
     [self.contentStack addArrangedSubview:[self labelWithText:@"БЫСТРЫЙ ДОСТУП" size:11.0 weight:UIFontWeightBold color:TWINColorTextSecondary()]];
     [self.contentStack addArrangedSubview:[self cardWithTitle:@"Предпросмотр плеера"
                                                        detail:@"Открой экран будущего видеоплеера и посмотри его компоновку."]];
-    [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Открыть плеер" action:@selector(openPlayerPreview)]];
-    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Пока без реальных эфиров"
-                                                       detail:@"Список каналов появится после подключения официального Twitch API. Мы не показываем выдуманные трансляции как настоящие."]];
+    [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Обновить прямые эфиры" action:@selector(loadTopStreams)]];
+    self.streamItems = [NSMutableArray array];
+    self.liveStreamViews = [NSMutableArray array];
+    if ([[TWINOAuthManager sharedManager] storedAccessToken].length > 0) {
+        [self loadTopStreams];
+    } else {
+        [self.contentStack addArrangedSubview:[self cardWithTitle:@"Гостевой режим"
+                                                           detail:@"Для поиска и списка прямых эфиров Twitch API требует токен доступа. Подключи Twitch в профиле, чтобы загрузить реальные каналы."]];
+    }
 }
 
 - (void)buildFollowingScreen {
@@ -132,6 +140,8 @@
     [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Войти через Twitch" action:@selector(showOAuthNotice)]];
     [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Обновить эфиры" action:@selector(loadFollowedStreams)]];
     self.followedStreamCards = [NSMutableArray array];
+    self.streamItems = [NSMutableArray array];
+    self.liveStreamViews = self.followedStreamCards;
     if ([[TWINOAuthManager sharedManager] storedAccessToken].length > 0) {
         NSString *userID = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINUserID"];
         if (userID.length > 0) {
@@ -234,6 +244,85 @@
 }
 
 
+
+- (UIView *)streamButtonForItem:(NSDictionary *)item {
+    NSString *name = item[@"user_name"] ?: item[@"user_login"] ?: @"Twitch канал";
+    NSString *title = item[@"title"] ?: @"Прямой эфир";
+    NSString *game = item[@"game_name"] ?: @"Категория не указана";
+    NSNumber *viewers = [item[@"viewer_count"] isKindOfClass:[NSNumber class]] ? item[@"viewer_count"] : @0;
+
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    button.backgroundColor = TWINColorSurface();
+    button.layer.cornerRadius = 15.0;
+    button.contentEdgeInsets = UIEdgeInsetsMake(15.0, 15.0, 15.0, 15.0);
+    button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+    button.titleLabel.numberOfLines = 0;
+    button.titleLabel.textAlignment = NSTextAlignmentLeft;
+    button.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+    button.titleLabel.lineBreakMode = NSLineBreakByWordWrapping;
+    NSString *text = [NSString stringWithFormat:@"●  LIVE  %@\n%@ · %@ зрителей\n%@", name, game, viewers, title];
+    [button setTitle:text forState:UIControlStateNormal];
+    [button setTitleColor:TWINColorTextPrimary() forState:UIControlStateNormal];
+    button.tag = (NSInteger)self.streamItems.count;
+    [self.streamItems addObject:item];
+    [button addTarget:self action:@selector(openSelectedStream:) forControlEvents:UIControlEventTouchUpInside];
+    return button;
+}
+
+- (void)removeLiveStreamViews {
+    for (UIView *view in self.liveStreamViews) {
+        [self.contentStack removeArrangedSubview:view];
+        [view removeFromSuperview];
+    }
+    [self.liveStreamViews removeAllObjects];
+    [self.streamItems removeAllObjects];
+}
+
+- (void)loadTopStreams {
+    if ([[TWINOAuthManager sharedManager] storedAccessToken].length == 0) {
+        return;
+    }
+    if (!self.liveStreamViews) {
+        self.liveStreamViews = [NSMutableArray array];
+    }
+    if (!self.streamItems) {
+        self.streamItems = [NSMutableArray array];
+    }
+    [self removeLiveStreamViews];
+
+    [[TWINTwitchAPIClient sharedClient] getTopStreamsWithCompletion:^(NSArray<NSDictionary *> * _Nullable items, NSError * _Nullable error) {
+        if (error) {
+            UIView *card = [self cardWithTitle:@"Не удалось загрузить эфиры" detail:error.localizedDescription];
+            [self.contentStack addArrangedSubview:card];
+            [self.liveStreamViews addObject:card];
+            return;
+        }
+        if (items.count == 0) {
+            UIView *card = [self cardWithTitle:@"Сейчас нет активных эфиров" detail:@"Попробуй обновить список позже."];
+            [self.contentStack addArrangedSubview:card];
+            [self.liveStreamViews addObject:card];
+            return;
+        }
+        for (NSDictionary *item in items) {
+            UIView *button = [self streamButtonForItem:item];
+            [self.contentStack addArrangedSubview:button];
+            [self.liveStreamViews addObject:button];
+        }
+    }];
+}
+
+- (void)openSelectedStream:(UIButton *)sender {
+    NSInteger index = sender.tag;
+    if (index < 0 || index >= (NSInteger)self.streamItems.count) {
+        return;
+    }
+    NSDictionary *item = self.streamItems[(NSUInteger)index];
+    TWINPlayerViewController *player = [[TWINPlayerViewController alloc] init];
+    player.channelName = item[@"user_name"] ?: @"Twitch";
+    player.channelLogin = item[@"user_login"] ?: @"";
+    [self.navigationController pushViewController:player animated:YES];
+}
+
 - (void)loadFollowedStreams {
     if ([[TWINOAuthManager sharedManager] storedAccessToken].length == 0) {
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Нужен вход в Twitch"
@@ -245,11 +334,7 @@
     }
 
     [[TWINTwitchAPIClient sharedClient] getFollowedStreamsWithCompletion:^(NSArray<NSDictionary *> * _Nullable items, NSError * _Nullable error) {
-        for (UIView *view in self.followedStreamCards) {
-            [self.contentStack removeArrangedSubview:view];
-            [view removeFromSuperview];
-        }
-        [self.followedStreamCards removeAllObjects];
+        [self removeLiveStreamViews];
 
         if (error) {
             UIView *errorCard = [self cardWithTitle:@"Не удалось загрузить эфиры" detail:error.localizedDescription];
@@ -265,14 +350,9 @@
         }
 
         for (NSDictionary *item in items) {
-            NSString *name = item[@"user_name"] ?: item[@"user_login"] ?: @"Twitch канал";
-            NSString *streamTitle = item[@"title"] ?: @"Прямой эфир";
-            NSString *game = item[@"game_name"] ?: @"Категория не указана";
-            NSNumber *viewers = [item[@"viewer_count"] isKindOfClass:[NSNumber class]] ? item[@"viewer_count"] : @0;
-            NSString *details = [NSString stringWithFormat:@"%@ · %@ зрителей\n%@", game, viewers, streamTitle];
-            UIView *card = [self cardWithTitle:name detail:details];
-            [self.contentStack addArrangedSubview:card];
-            [self.followedStreamCards addObject:card];
+            UIView *button = [self streamButtonForItem:item];
+            [self.contentStack addArrangedSubview:button];
+            [self.followedStreamCards addObject:button];
         }
     }];
 }
