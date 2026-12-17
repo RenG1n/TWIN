@@ -3,6 +3,118 @@
 #import "TWINPlayerViewController.h"
 #import "../Services/TWINOAuthManager.h"
 #import "../Services/TWINTwitchAPIClient.h"
+#import <CoreImage/CoreImage.h>
+
+
+@interface TWINDeviceCodeViewController : UIViewController
+@property (nonatomic, strong) UIImageView *qrImageView;
+@property (nonatomic, strong) UILabel *codeLabel;
+@property (nonatomic, strong) UILabel *statusLabel;
+@property (nonatomic, copy) NSString *verificationURL;
+@property (nonatomic, copy) void (^cancelHandler)(void);
+@end
+
+@implementation TWINDeviceCodeViewController
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = TWINColorBackground();
+
+    UILabel *title = [[UILabel alloc] init];
+    title.text = @"Вход в Twitch";
+    title.textColor = TWINColorTextPrimary();
+    title.font = [UIFont systemFontOfSize:23 weight:UIFontWeightBold];
+    title.textAlignment = NSTextAlignmentCenter;
+
+    UILabel *instructions = [[UILabel alloc] init];
+    instructions.text = @"Открой камеру на другом телефоне и отсканируй QR-код. Затем войди в Twitch и подтверди доступ для TWIN.";
+    instructions.textColor = TWINColorTextSecondary();
+    instructions.font = [UIFont systemFontOfSize:14];
+    instructions.numberOfLines = 0;
+    instructions.textAlignment = NSTextAlignmentCenter;
+
+    self.qrImageView = [[UIImageView alloc] init];
+    self.qrImageView.translatesAutoresizingMaskIntoConstraints = NO;
+    self.qrImageView.backgroundColor = [UIColor whiteColor];
+    self.qrImageView.contentMode = UIViewContentModeScaleAspectFit;
+    self.qrImageView.layer.cornerRadius = 14;
+    self.qrImageView.clipsToBounds = YES;
+
+    self.codeLabel = [[UILabel alloc] init];
+    self.codeLabel.text = @"Готовим QR-код…";
+    self.codeLabel.textColor = TWINColorTextPrimary();
+    self.codeLabel.font = [UIFont monospacedSystemFontOfSize:25 weight:UIFontWeightBold];
+    self.codeLabel.textAlignment = NSTextAlignmentCenter;
+
+    self.statusLabel = [[UILabel alloc] init];
+    self.statusLabel.text = @"Подключаемся к Twitch…";
+    self.statusLabel.textColor = TWINColorTextSecondary();
+    self.statusLabel.font = [UIFont systemFontOfSize:12];
+    self.statusLabel.numberOfLines = 0;
+    self.statusLabel.textAlignment = NSTextAlignmentCenter;
+
+    UIButton *openButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [openButton setTitle:@"Открыть ссылку на этом устройстве" forState:UIControlStateNormal];
+    [openButton setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
+    openButton.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    [openButton addTarget:self action:@selector(openVerificationURL) forControlEvents:UIControlEventTouchUpInside];
+
+    UIButton *closeButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [closeButton setTitle:@"Отмена" forState:UIControlStateNormal];
+    [closeButton setTitleColor:TWINColorTextSecondary() forState:UIControlStateNormal];
+    closeButton.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    [closeButton addTarget:self action:@selector(closeAuthorization) forControlEvents:UIControlEventTouchUpInside];
+
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[title, instructions, self.qrImageView, self.codeLabel, self.statusLabel, openButton, closeButton]];
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.alignment = UIStackViewAlignmentFill;
+    stack.spacing = 15;
+    [self.view addSubview:stack];
+    [NSLayoutConstraint activateConstraints:@[
+        [stack.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor constant:24],
+        [stack.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-24],
+        [stack.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor],
+        [self.qrImageView.widthAnchor constraintEqualToConstant:220],
+        [self.qrImageView.heightAnchor constraintEqualToConstant:220],
+    ]];
+    self.qrImageView.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.qrImageView.widthAnchor constraintLessThanOrEqualToAnchor:stack.widthAnchor].active = YES;
+    self.qrImageView.contentMode = UIViewContentModeScaleAspectFit;
+}
+
+- (void)setAuthorizationURL:(NSString *)url userCode:(NSString *)userCode {
+    self.verificationURL = url;
+    self.codeLabel.text = userCode ?: @"";
+    NSData *data = [url dataUsingEncoding:NSUTF8StringEncoding];
+    CIFilter *filter = [CIFilter filterWithName:@"CIQRCodeGenerator"];
+    [filter setValue:data forKey:@"inputMessage"];
+    [filter setValue:@"H" forKey:@"inputCorrectionLevel"];
+    CIImage *output = filter.outputImage;
+    if (output) {
+        CGFloat scale = 8.0;
+        CIImage *scaled = [output imageByApplyingTransform:CGAffineTransformMakeScale(scale, scale)];
+        CIContext *context = [CIContext contextWithOptions:nil];
+        CGImageRef image = [context createCGImage:scaled fromRect:scaled.extent];
+        if (image) {
+            self.qrImageView.image = [UIImage imageWithCGImage:image];
+            CGImageRelease(image);
+        }
+    }
+    self.statusLabel.text = @"Отсканируй код и подтверди вход. TWIN завершит авторизацию автоматически.";
+}
+
+- (void)openVerificationURL {
+    NSURL *url = [NSURL URLWithString:self.verificationURL ?: @""];
+    if (url) [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+}
+
+- (void)closeAuthorization {
+    if (self.cancelHandler) self.cancelHandler();
+    [self dismissViewControllerAnimated:YES completion:nil];
+}
+
+@end
 
 @interface TWINScreenViewController ()
 @property (nonatomic, strong) UIStackView *contentStack;
@@ -660,7 +772,8 @@
         NSString *apiDetail = apiConfigured ? @"Подключи аккаунт Twitch, чтобы получить доступ к подпискам и API-функциям." : @"Twitch Client ID пока не задан. Гостевой режим работает; авторизация и API-функции включатся после его настройки.";
         [self.contentStack addArrangedSubview:[self cardWithTitle:@"Twitch API не подключён" detail:apiDetail]];
         if (apiConfigured) {
-            [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Войти через Twitch" action:@selector(showOAuthNotice)]];
+            [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Войти по QR-коду" action:@selector(showDeviceCodeLogin)]];
+            [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Обычный вход через Twitch" action:@selector(showOAuthNotice)]];
         }
     }
 }
@@ -1302,6 +1415,34 @@
         [self rebuildCurrentScreen];
     }]];
     [self presentViewController:alert animated:YES completion:nil];
+}
+
+
+- (void)showDeviceCodeLogin {
+    TWINDeviceCodeViewController *deviceController = [[TWINDeviceCodeViewController alloc] init];
+    deviceController.modalPresentationStyle = UIModalPresentationFullScreen;
+    __weak TWINDeviceCodeViewController *weakController = deviceController;
+    deviceController.cancelHandler = ^{
+        [[TWINOAuthManager sharedManager] cancelDeviceAuthorization];
+    };
+    [self presentViewController:deviceController animated:YES completion:nil];
+
+    [[TWINOAuthManager sharedManager] authorizeWithDeviceCode:^(NSString *verificationURL, NSString *userCode, NSTimeInterval expiresIn) {
+        [weakController setAuthorizationURL:verificationURL userCode:userCode];
+    } completion:^(BOOL success, NSError * _Nullable error) {
+        TWINDeviceCodeViewController *controller = weakController;
+        if (!controller || !controller.presentingViewController) return;
+        if (success) {
+            controller.statusLabel.text = @"Готово! Аккаунт Twitch подключён.";
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [controller dismissViewControllerAnimated:YES completion:^{
+                    [self rebuildCurrentScreen];
+                }];
+            });
+        } else if (error.code != 23) {
+            controller.statusLabel.text = error.localizedDescription ?: @"Не удалось завершить вход. Попробуй ещё раз.";
+        }
+    }];
 }
 
 - (void)showOAuthNotice {
