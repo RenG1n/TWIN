@@ -22,13 +22,18 @@ static NSString * const TWINKeychainService = @"com.rengin.twin.oauth";
     }
 
     NSDictionary *query = [self queryForKey:key];
-    SecItemDelete((__bridge CFDictionaryRef)query);
+    NSDictionary *attributes = @{
+        (__bridge id)kSecValueData: [value dataUsingEncoding:NSUTF8StringEncoding],
+        (__bridge id)kSecAttrAccessible: (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+    };
 
-    NSMutableDictionary *item = [query mutableCopy];
-    item[(__bridge id)kSecValueData] = [value dataUsingEncoding:NSUTF8StringEncoding];
-    item[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly;
+    OSStatus status = SecItemUpdate((__bridge CFDictionaryRef)query, (__bridge CFDictionaryRef)attributes);
+    if (status == errSecItemNotFound) {
+        NSMutableDictionary *item = [query mutableCopy];
+        [item addEntriesFromDictionary:attributes];
+        status = SecItemAdd((__bridge CFDictionaryRef)item, NULL);
+    }
 
-    OSStatus status = SecItemAdd((__bridge CFDictionaryRef)item, NULL);
     if (status != errSecSuccess && error) {
         *error = [NSError errorWithDomain:NSOSStatusErrorDomain code:status userInfo:nil];
     }
