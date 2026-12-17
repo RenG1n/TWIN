@@ -28,7 +28,7 @@ jobs:
 
       - name: Confirm app source matches the verified macOS build
         env:
-          VERIFIED_BUILD_COMMIT: c06655ddb4e3f6849ea86385fe7817b0132b447e
+          VERIFIED_BUILD_COMMIT: 57c3a4326ab69547d29ff126ec038fdba4ae7e99
         run: |
           git diff --quiet "$VERIFIED_BUILD_COMMIT" "$GITHUB_SHA" -- TWIN/ TWIN.xcodeproj/ scripts/prepare-app-icons.py
           echo "App source and project configuration are identical to the successful macOS build."
@@ -36,7 +36,7 @@ jobs:
       - name: Download verified macOS build artifact
         env:
           GH_TOKEN: ${{ github.token }}
-          VERIFIED_BUILD_RUN: "50120612539"
+          VERIFIED_BUILD_RUN: "50132143763"
         run: |
           gh run download "$VERIFIED_BUILD_RUN" \
             --repo "$GITHUB_REPOSITORY" \
