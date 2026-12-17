@@ -253,9 +253,14 @@
     }];
     [alert addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:@"Сохранить" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-        NSString *login = alert.textFields.firstObject.text ?: @"";
+        NSString *login = [[alert.textFields.firstObject.text ?: @"" lowercaseString]
+            stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         if (![self isValidChannelLogin:login]) {
-            [self openChannelLogin:login];
+            UIAlertController *errorAlert = [UIAlertController alertControllerWithTitle:@"Некорректный логин"
+                message:@"Используй от 1 до 25 символов: латинские буквы, цифры или подчёркивание."
+                preferredStyle:UIAlertControllerStyleAlert];
+            [errorAlert addAction:[UIAlertAction actionWithTitle:@"Понятно" style:UIAlertActionStyleDefault handler:nil]];
+            [self presentViewController:errorAlert animated:YES completion:nil];
             return;
         }
         [self saveFavoriteChannel:login];
