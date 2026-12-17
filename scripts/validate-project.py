@@ -19,6 +19,7 @@ with INFO_PATH.open("rb") as stream:
 require(info.get("CFBundleDisplayName") == "TWIN", "app display name must be TWIN")
 require(info.get("CFBundleIdentifier") == "$(PRODUCT_BUNDLE_IDENTIFIER)", "bundle identifier must remain build-configured")
 require(info.get("TWINOAuthRedirectURI") == "com.rengin.twin://oauth", "OAuth redirect URI changed unexpectedly")
+require(bool(info.get("TwitchClientID")), "public Twitch Client ID must be configured for this build")
 
 url_schemes = {
     scheme
@@ -89,6 +90,10 @@ require("TWINChatEnabled" in screen and "defaultValue:NO" in screen, "chat must 
 require("irc.chat.twitch.tv" in chat_manager and "kCFStreamSSLPeerName" in chat_manager, "chat must use TLS to Twitch IRC")
 require("RECONNECT" in chat_manager and "ircCommandFromLine" in chat_manager, "IRC server reconnect handling is missing")
 require("code_challenge_method" in oauth and "S256" in oauth and 'parameters[@"state"]' in oauth, "OAuth PKCE/state validation is incomplete")
+require("https://id.twitch.tv/oauth2/device" in oauth and "urn:ietf:params:oauth:grant-type:device_code" in oauth, "Twitch Device Code Flow endpoints are missing")
+require("authorizeWithDeviceCode" in oauth and "pollDeviceCode" in oauth, "Device Code Flow polling is missing")
+require("CIQRCodeGenerator" in screen and "showDeviceCodeLogin" in screen, "QR-based Twitch sign-in UI is missing")
+require("CoreImage.framework" in project, "Core Image must be linked for QR generation")
 require("SecItemAdd" in keychain and "kSecClassGenericPassword" in keychain, "OAuth tokens must remain in the Keychain")
 require("TWINAutoQuality" not in screen and "TWINMemorySaver" not in screen, "do not expose settings switches that are not wired to real behavior")
 require("getFollowedChannelsAfterCursor" in api_header and "/channels/followed" in api_client, "offline followed-channels API integration is missing")
