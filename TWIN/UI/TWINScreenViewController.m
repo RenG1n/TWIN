@@ -174,7 +174,6 @@
     [self.contentStack addArrangedSubview:[self cardWithTitle:@"Гостевой режим"
         detail:@"Пока Twitch API не подключён, каналы можно открывать напрямую по логину."]];
     [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Открыть канал" action:@selector(promptForChannel)]];
-    [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Обновить прямые эфиры" action:@selector(loadTopStreams)]];
     [self.contentStack addArrangedSubview:[self labelWithText:@"ИЗБРАННЫЕ КАНАЛЫ" size:11.0 weight:UIFontWeightBold color:TWINColorTextSecondary()]];
     NSArray<NSString *> *favorites = [self savedFavoriteChannels];
     if (favorites.count == 0) {
@@ -296,6 +295,32 @@
     [self.contentStack addArrangedSubview:[self cardWithTitle:@"Как это работает"
         detail:@"Нажми «Поиск» на клавиатуре — TWIN откроет официальный мобильный Twitch. Результаты поиска и категории через API добавим после настройки Client ID."]];
     [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Ввести логин вручную" action:@selector(promptForChannel)]];
+}
+
+- (void)buildProfileScreen {
+    [self addHeader:@"Профиль" subtitle:@"Состояние подключения TWIN."];
+    NSString *login = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINUserLogin"];
+    BOOL signedIn = [[TWINOAuthManager sharedManager] storedAccessToken].length > 0;
+    NSString *clientID = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"TwitchClientID"];
+    BOOL apiConfigured = clientID.length > 0;
+    NSString *profileTitle = signedIn ? (login.length > 0 ? [NSString stringWithFormat:@"@%@", login] : @"Аккаунт Twitch подключён") : @"Гостевой режим";
+    NSString *profileDetail = signedIn ? @"Сохранённая сессия Twitch найдена на устройстве." : @"Можно открывать каналы и хранить избранное без входа.";
+    [self.contentStack addArrangedSubview:[self cardWithTitle:profileTitle detail:profileDetail]];
+    if (signedIn) {
+        [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Выйти из Twitch" action:@selector(signOutFromTwitch)]];
+    } else {
+        NSString *apiDetail = apiConfigured ? @"Официальный вход станет доступен после настройки OAuth." : @"Twitch Client ID пока не задан. Гостевой режим работает, а API-поиск и авторизация будут включены позже.";
+        [self.contentStack addArrangedSubview:[self cardWithTitle:@"Twitch API не подключён" detail:apiDetail]];
+    }
+}
+
+- (void)buildSettingsScreen {
+    [self addHeader:@"Настройки" subtitle:@"Управляй качеством и расходом ресурсов."];
+    [self addSettingRow:@"Чат трансляций" detail:@"Выключен по умолчанию, чтобы экономить память." key:@"TWINChatEnabled" defaultValue:NO];
+    [self addSettingRow:@"Автоматическое качество" detail:@"Выбор доступного качества будет учитывать соединение." key:@"TWINAutoQuality" defaultValue:YES];
+    [self addSettingRow:@"Экономия памяти" detail:@"Минимизирует фоновые задачи и лишние обновления." key:@"TWINMemorySaver" defaultValue:YES];
+    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Версия 0.1.1"
+        detail:@"Гостевой режим активен. Twitch API и OAuth подключаются после настройки Client ID."]];
 }
 
 - (void)addSettingRow:(NSString *)title detail:(NSString *)detail key:(NSString *)key defaultValue:(BOOL)defaultValue {
