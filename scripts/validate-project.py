@@ -50,6 +50,8 @@ oauth = sources.get(APP / "Services" / "TWINOAuthManager.m", "")
 keychain = sources.get(APP / "Services" / "TWINKeychainStore.m", "")
 
 require("refreshVisibleStreams" in screen, "stream refresh action is missing")
+require("viewWillAppear:(BOOL)animated" in screen and "currentScreenStateSignature" in screen, "tabs must refresh when account state changes")
+require("self.streamRequestGeneration += 1;" in screen and "self.searchRequestGeneration += 1;" in screen, "screen rebuild must invalidate stale network callbacks")
 require(screen.count("self.streamRequestInProgress = YES;") == 2 and screen.count("strongSelf.streamRequestInProgress = NO;") == 2, "Home and Following refreshes must both guard overlapping requests")
 require("copyTwitchRedirectURI" in screen and "UIPasteboard generalPasteboard" in screen, "OAuth redirect URI copy action is missing")
 require('CFBundleShortVersionString' in screen, "settings version label must be read from the app bundle")

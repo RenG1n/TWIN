@@ -21,6 +21,7 @@
 @property (nonatomic, strong) UILabel *profileNameLabel;
 @property (nonatomic, strong) UILabel *profileDetailLabel;
 @property (nonatomic, assign) NSUInteger profileRequestGeneration;
+@property (nonatomic, copy) NSString *screenStateSignature;
 - (void)loadTopStreams;
 - (void)loadFollowedStreams;
 @end
@@ -32,6 +33,17 @@
     self.view.backgroundColor = TWINColorBackground();
     [self buildBaseLayout];
     [self buildScreenContent];
+    self.screenStateSignature = [self currentScreenStateSignature];
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+
+    NSString *currentSignature = [self currentScreenStateSignature];
+    if (self.screenStateSignature.length > 0 && ![self.screenStateSignature isEqualToString:currentSignature]) {
+        [self rebuildCurrentScreen];
+    }
+    self.screenStateSignature = currentSignature;
 }
 
 - (void)buildBaseLayout {
@@ -141,6 +153,22 @@
     return [[NSBundle mainBundle] objectForInfoDictionaryKey:@"TwitchClientID"] ?: @"";
 }
 
+- (NSString *)currentScreenStateSignature {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    NSString *authState = [[TWINOAuthManager sharedManager] storedAccessToken].length > 0 ? @"signed-in" : @"guest";
+    NSString *clientID = [self configuredTwitchClientID] ?: @"";
+    NSString *userID = [defaults stringForKey:@"TWINUserID"] ?: @"";
+    NSString *login = [defaults stringForKey:@"TWINUserLogin"] ?: @"";
+    NSString *favorites = [[self savedFavoriteChannels] componentsJoinedByString:@","];
+    NSArray<NSString *> *scopes = [defaults arrayForKey:@"TWINGrantedOAuthScopes"] ?: @[];
+    NSString *scopeSignature = [scopes componentsJoinedByString:@","];
+    BOOL chatEnabled = [defaults boolForKey:@"TWINChatEnabled"];
+
+    // Never include access/refresh tokens in this UI refresh signature.
+    return [NSString stringWithFormat:@"%@|%@|%@|%@|%@|%@|%d",
+        authState, clientID, userID, login, favorites, scopeSignature, chatEnabled];
+}
+
 - (BOOL)isValidChannelLogin:(NSString *)login {
     if (login.length < 1 || login.length > 25) return NO;
     NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"];
@@ -191,9 +219,21 @@
 }
 
 - (void)buildHomeScreen {
-    [self addHeader:@"Трансляции для тебя" subtitle:@"Открывай каналы Twitch без авторизации и Client ID."];
-    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Гостевой режим"
-        detail:@"Пока Twitch API не подключён, каналы можно открывать напрямую по логину."]];
+    BOOL signedIn = [[TWINOAuthManager sharedManager] storedAccessToken].length > 0;
+    BOOL apiReady = signedIn && [self configuredTwitchClientID].length > 0;
+
+    if (apiReady) {
+        [self addHeader:@"Прямые эфиры Twitch" subtitle:@"Популярные трансляции и избранные каналы."];
+        [self.contentStack addArrangedSubview:[self cardWithTitle:@"Топ эфиров"
+            detail:@"Популярные прямые трансляции Twitch. Список можно обновить вручную."]];
+    } else {
+        [self addHeader:@"Трансляции для тебя" subtitle:@"Открывай каналы Twitch без авторизации и Client ID."];
+        NSString *guestDetail = signedIn
+            ? @"Каналы можно открывать вручную. Для поиска и списка прямых эфиров добавь Client ID в настройках."
+            : @"Пока Twitch API не подключён, каналы можно открывать напрямую по логину.";
+        [self.contentStack addArrangedSubview:[self cardWithTitle:@"Гостевой режим" detail:guestDetail]];
+    }
+
     [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Открыть канал" action:@selector(promptForChannel)]];
     [self.contentStack addArrangedSubview:[self labelWithText:@"ИЗБРАННЫЕ КАНАЛЫ" size:11.0 weight:UIFontWeightBold color:TWINColorTextSecondary()]];
     NSArray<NSString *> *favorites = [self savedFavoriteChannels];
@@ -208,7 +248,8 @@
             last.accessibilityIdentifier = login;
         }
     }
-    if ([[TWINOAuthManager sharedManager] storedAccessToken].length > 0) {
+
+    if (apiReady) {
         [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Обновить эфиры" action:@selector(refreshVisibleStreams)]];
         self.streamItems = [NSMutableArray array];
         self.liveStreamViews = [NSMutableArray array];
@@ -647,15 +688,20 @@
 }
 
 - (void)buildSettingsScreen {
-    [self addHeader:@"Настройки" subtitle:@"Управляй качеством и расходом ресурсов."];
+    [self addHeader:@"Настройки" subtitle:@"Подключение Twitch, внешний вид и параметры приложения."];
     [self addSettingRow:@"Чат трансляций" detail:@"Выключен по умолчанию; разрешения Twitch для чата запрашиваются только при включённой настройке." key:@"TWINChatEnabled" defaultValue:NO];
     [self.contentStack addArrangedSubview:[self cardWithTitle:@"Воспроизведение и ресурсы"
         detail:@"Сейчас TWIN использует официальную мобильную страницу Twitch. Качество регулируется внутри плеера Twitch; отдельные переключатели автоуправления качеством и экономии памяти появятся после перехода на нативный видеоплеер."]];
     [self.contentStack addArrangedSubview:[self buildAppIconPicker]];
     [self.contentStack addArrangedSubview:[self buildTwitchClientIDCard]];
+
+    BOOL signedIn = [[TWINOAuthManager sharedManager] storedAccessToken].length > 0;
+    BOOL hasClientID = [self configuredTwitchClientID].length > 0;
+    NSString *status = signedIn ? @"Аккаунт Twitch подключён."
+        : (hasClientID ? @"Client ID настроен. Войди в Twitch на вкладке «Профиль»."
+                       : @"Гостевой режим активен. Добавь Client ID, чтобы включить Twitch API и OAuth.");
     NSString *appVersion = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"—";
-    [self.contentStack addArrangedSubview:[self cardWithTitle:[NSString stringWithFormat:@"Версия %@", appVersion]
-        detail:@"Гостевой режим активен. Twitch API и OAuth подключаются после настройки Client ID."]];
+    [self.contentStack addArrangedSubview:[self cardWithTitle:[NSString stringWithFormat:@"Версия %@", appVersion] detail:status]];
 }
 
 - (UIView *)buildTwitchClientIDCard {
@@ -679,7 +725,10 @@
     [configure addTarget:self action:@selector(editTwitchClientID) forControlEvents:UIControlEventTouchUpInside];
 
     NSString *storedID = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINTwitchClientID"];
-    NSString *status = storedID.length > 0 ? @"Client ID сохранён на устройстве." : @"Пока не настроен — приложение продолжит работать в гостевом режиме.";
+    BOOL hasClientID = [self configuredTwitchClientID].length > 0;
+    NSString *status = storedID.length > 0 ? @"Client ID сохранён на устройстве."
+        : (hasClientID ? @"Client ID задан в конфигурации приложения."
+                       : @"Пока не настроен — приложение продолжит работать в гостевом режиме.");
     UILabel *statusLabel = [self labelWithText:status size:11.0 weight:UIFontWeightRegular color:TWINColorTextSecondary()];
     statusLabel.numberOfLines = 0;
 
@@ -1106,13 +1155,29 @@
 }
 
 - (void)rebuildCurrentScreen {
+    // Invalidate callbacks that belong to the screen before its current state.
+    self.streamRequestGeneration += 1;
+    self.searchRequestGeneration += 1;
+    self.profileRequestGeneration += 1;
+    self.streamRequestInProgress = NO;
+
     for (UIView *view in self.contentStack.arrangedSubviews.copy) {
         [self.contentStack removeArrangedSubview:view];
         [view removeFromSuperview];
     }
+
     self.followedStreamCards = nil;
+    self.streamItems = nil;
+    self.liveStreamViews = nil;
     self.searchTypeControl = nil;
+    self.searchItems = nil;
+    self.searchResultViews = nil;
+    self.profileAvatarView = nil;
+    self.profileNameLabel = nil;
+    self.profileDetailLabel = nil;
+
     [self buildScreenContent];
+    self.screenStateSignature = [self currentScreenStateSignature];
 }
 
 - (void)searchBarSearchButtonClicked:(UISearchBar *)searchBar {
