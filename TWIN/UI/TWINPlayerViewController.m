@@ -6,6 +6,8 @@
 @property (nonatomic, strong) WKWebView *webView;
 @property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UIButton *externalButton;
+@property (nonatomic, strong) UIButton *retryButton;
+@property (nonatomic, strong) UIActivityIndicatorView *loadingIndicator;
 @end
 
 @implementation TWINPlayerViewController
@@ -59,6 +61,18 @@
     self.statusLabel.textColor = TWINColorTextSecondary();
     self.statusLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightRegular];
 
+    self.loadingIndicator = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleWhite];
+    self.loadingIndicator.translatesAutoresizingMaskIntoConstraints = NO;
+    self.loadingIndicator.hidesWhenStopped = YES;
+
+    self.retryButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.retryButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.retryButton setTitle:@"Повторить загрузку" forState:UIControlStateNormal];
+    [self.retryButton setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
+    self.retryButton.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+    [self.retryButton addTarget:self action:@selector(retryLoading) forControlEvents:UIControlEventTouchUpInside];
+    self.retryButton.hidden = YES;
+
     self.externalButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.externalButton.translatesAutoresizingMaskIntoConstraints = NO;
     [self.externalButton setTitle:@"Открыть в Safari" forState:UIControlStateNormal];
@@ -72,6 +86,8 @@
     [self.view addSubview:videoSurface];
     [self.view addSubview:self.statusLabel];
     [self.view addSubview:self.externalButton];
+    [self.view addSubview:self.loadingIndicator];
+    [self.view addSubview:self.retryButton];
 
     [NSLayoutConstraint activateConstraints:@[
         [backButton.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:2.0],
@@ -94,7 +110,12 @@
         [self.statusLabel.trailingAnchor constraintEqualToAnchor:videoSurface.trailingAnchor],
         [self.externalButton.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:8.0],
         [self.externalButton.leadingAnchor constraintEqualToAnchor:videoSurface.leadingAnchor],
-        [self.externalButton.bottomAnchor constraintLessThanOrEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8.0]
+        [self.externalButton.bottomAnchor constraintLessThanOrEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8.0],
+        [self.loadingIndicator.centerYAnchor constraintEqualToAnchor:videoSurface.centerYAnchor],
+        [self.loadingIndicator.centerXAnchor constraintEqualToAnchor:videoSurface.centerXAnchor],
+        [self.retryButton.topAnchor constraintEqualToAnchor:self.externalButton.bottomAnchor constant:4.0],
+        [self.retryButton.leadingAnchor constraintEqualToAnchor:videoSurface.leadingAnchor],
+        [self.retryButton.bottomAnchor constraintLessThanOrEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8.0]
     ]];
 }
 
@@ -114,8 +135,18 @@
     }
 
     self.externalButton.hidden = NO;
+    self.retryButton.hidden = YES;
     self.statusLabel.text = @"Загрузка официальной мобильной страницы Twitch. Нажми Play на видео, чтобы начать эфир.";
+    [self.loadingIndicator startAnimating];
     [self.webView loadRequest:[NSURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:30.0]];
+}
+
+- (void)retryLoading {
+    if (self.channelLogin.length == 0) return;
+    self.retryButton.hidden = YES;
+    self.statusLabel.text = @"Повторная загрузка Twitch…";
+    [self.loadingIndicator startAnimating];
+    [self.webView reload];
 }
 
 - (void)openInSafari {
@@ -128,18 +159,37 @@
     }
 }
 
+- (void)webView:(WKWebView *)webView didStartProvisionalNavigation:(WKNavigation *)navigation {
+    [self.loadingIndicator startAnimating];
+    self.retryButton.hidden = YES;
+}
+
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
+    [self.loadingIndicator stopAnimating];
+    self.retryButton.hidden = YES;
     self.statusLabel.text = @"Страница Twitch загружена. Запусти эфир вручную внутри плеера.";
 }
 
 - (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+    if (error.code == NSURLErrorCancelled) return;
+    [self.loadingIndicator stopAnimating];
     self.statusLabel.text = [NSString stringWithFormat:@"Не удалось открыть Twitch: %@", error.localizedDescription ?: @"ошибка сети"];
     self.externalButton.hidden = NO;
+    self.retryButton.hidden = NO;
 }
 
 - (void)webView:(WKWebView *)webView didFailNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+    if (error.code == NSURLErrorCancelled) return;
+    [self.loadingIndicator stopAnimating];
     self.statusLabel.text = [NSString stringWithFormat:@"Ошибка воспроизведения Twitch: %@", error.localizedDescription ?: @"ошибка"];
     self.externalButton.hidden = NO;
+    self.retryButton.hidden = NO;
+}
+
+- (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {
+    [self.loadingIndicator stopAnimating];
+    self.statusLabel.text = @"Twitch перезапустил веб-плеер из-за нехватки памяти. Попробуй загрузить страницу ещё раз.";
+    self.retryButton.hidden = NO;
 }
 
 - (void)goBack {
