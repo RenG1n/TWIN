@@ -8,6 +8,12 @@
 @property (nonatomic, strong) UIButton *externalButton;
 @property (nonatomic, strong) UIButton *retryButton;
 @property (nonatomic, strong) UIActivityIndicatorView *loadingIndicator;
+@property (nonatomic, strong) UIView *videoSurface;
+@property (nonatomic, strong) UIView *fullscreenSurface;
+@property (nonatomic, strong) UIButton *fullscreenButton;
+@property (nonatomic, copy) NSArray<NSLayoutConstraint *> *webViewConstraints;
+@property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenConstraints;
+@property (nonatomic, assign, getter=isFullscreen) BOOL fullscreen;
 @end
 
 @implementation TWINPlayerViewController
@@ -35,11 +41,11 @@
     [backButton addTarget:self action:@selector(goBack) forControlEvents:UIControlEventTouchUpInside];
     backButton.accessibilityLabel = @"Назад";
 
-    UIView *videoSurface = [[UIView alloc] initWithFrame:CGRectZero];
-    videoSurface.translatesAutoresizingMaskIntoConstraints = NO;
-    videoSurface.backgroundColor = [UIColor blackColor];
-    videoSurface.layer.cornerRadius = 12.0;
-    videoSurface.layer.masksToBounds = YES;
+    self.videoSurface = [[UIView alloc] initWithFrame:CGRectZero];
+    self.videoSurface.translatesAutoresizingMaskIntoConstraints = NO;
+    self.videoSurface.backgroundColor = [UIColor blackColor];
+    self.videoSurface.layer.cornerRadius = 12.0;
+    self.videoSurface.layer.masksToBounds = YES;
 
     WKWebViewConfiguration *configuration = [[WKWebViewConfiguration alloc] init];
     configuration.allowsInlineMediaPlayback = YES;
@@ -56,7 +62,18 @@
     self.webView.backgroundColor = [UIColor blackColor];
     self.webView.scrollView.backgroundColor = [UIColor blackColor];
     self.webView.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
-    [videoSurface addSubview:self.webView];
+    [self.videoSurface addSubview:self.webView];
+
+    self.fullscreenButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.fullscreenButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.fullscreenButton setTitle:@"⛶" forState:UIControlStateNormal];
+    [self.fullscreenButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    self.fullscreenButton.titleLabel.font = [UIFont systemFontOfSize:25.0 weight:UIFontWeightMedium];
+    self.fullscreenButton.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.58];
+    self.fullscreenButton.layer.cornerRadius = 17.0;
+    self.fullscreenButton.accessibilityLabel = @"Полноэкранный режим";
+    [self.fullscreenButton addTarget:self action:@selector(toggleFullscreen) forControlEvents:UIControlEventTouchUpInside];
+    [self.videoSurface addSubview:self.fullscreenButton];
 
     self.statusLabel = [[UILabel alloc] initWithFrame:CGRectZero];
     self.statusLabel.translatesAutoresizingMaskIntoConstraints = NO;
@@ -87,7 +104,7 @@
 
     [self.view addSubview:heading];
     [self.view addSubview:backButton];
-    [self.view addSubview:videoSurface];
+    [self.view addSubview:self.videoSurface];
     [self.view addSubview:self.statusLabel];
     [self.view addSubview:self.externalButton];
     [self.view addSubview:self.loadingIndicator];
@@ -101,26 +118,103 @@
         [heading.centerYAnchor constraintEqualToAnchor:backButton.centerYAnchor],
         [heading.leadingAnchor constraintEqualToAnchor:backButton.trailingAnchor constant:8.0],
         [heading.trailingAnchor constraintLessThanOrEqualToAnchor:self.view.trailingAnchor constant:-16.0],
-        [videoSurface.topAnchor constraintEqualToAnchor:backButton.bottomAnchor constant:12.0],
-        [videoSurface.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:10.0],
-        [videoSurface.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-10.0],
-        [videoSurface.heightAnchor constraintEqualToAnchor:videoSurface.widthAnchor multiplier:0.5625],
-        [self.webView.topAnchor constraintEqualToAnchor:videoSurface.topAnchor],
-        [self.webView.leadingAnchor constraintEqualToAnchor:videoSurface.leadingAnchor],
-        [self.webView.trailingAnchor constraintEqualToAnchor:videoSurface.trailingAnchor],
-        [self.webView.bottomAnchor constraintEqualToAnchor:videoSurface.bottomAnchor],
-        [self.statusLabel.topAnchor constraintEqualToAnchor:videoSurface.bottomAnchor constant:14.0],
-        [self.statusLabel.leadingAnchor constraintEqualToAnchor:videoSurface.leadingAnchor],
-        [self.statusLabel.trailingAnchor constraintEqualToAnchor:videoSurface.trailingAnchor],
+        [self.videoSurface.topAnchor constraintEqualToAnchor:backButton.bottomAnchor constant:12.0],
+        [self.videoSurface.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:10.0],
+        [self.videoSurface.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-10.0],
+        [self.videoSurface.heightAnchor constraintEqualToAnchor:self.videoSurface.widthAnchor multiplier:0.5625],
+        [self.statusLabel.topAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor constant:14.0],
+        [self.statusLabel.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
+        [self.statusLabel.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor],
         [self.externalButton.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:8.0],
-        [self.externalButton.leadingAnchor constraintEqualToAnchor:videoSurface.leadingAnchor],
+        [self.externalButton.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
         [self.externalButton.bottomAnchor constraintLessThanOrEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8.0],
-        [self.loadingIndicator.centerYAnchor constraintEqualToAnchor:videoSurface.centerYAnchor],
-        [self.loadingIndicator.centerXAnchor constraintEqualToAnchor:videoSurface.centerXAnchor],
+        [self.loadingIndicator.centerYAnchor constraintEqualToAnchor:self.videoSurface.centerYAnchor],
+        [self.loadingIndicator.centerXAnchor constraintEqualToAnchor:self.videoSurface.centerXAnchor],
         [self.retryButton.topAnchor constraintEqualToAnchor:self.externalButton.bottomAnchor constant:4.0],
-        [self.retryButton.leadingAnchor constraintEqualToAnchor:videoSurface.leadingAnchor],
+        [self.retryButton.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
         [self.retryButton.bottomAnchor constraintLessThanOrEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8.0]
     ]];
+
+    self.webViewConstraints = @[
+        [self.webView.topAnchor constraintEqualToAnchor:self.videoSurface.topAnchor],
+        [self.webView.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
+        [self.webView.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor],
+        [self.webView.bottomAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor]
+    ];
+    [NSLayoutConstraint activateConstraints:self.webViewConstraints];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.fullscreenButton.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor constant:-10.0],
+        [self.fullscreenButton.bottomAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor constant:-10.0],
+        [self.fullscreenButton.widthAnchor constraintEqualToConstant:38.0],
+        [self.fullscreenButton.heightAnchor constraintEqualToConstant:38.0]
+    ]];
+}
+
+- (void)toggleFullscreen {
+    if (!self.isFullscreen) {
+        self.fullscreen = YES;
+        [NSLayoutConstraint deactivateConstraints:self.webViewConstraints];
+        [self.webView removeFromSuperview];
+
+        self.fullscreenSurface = [[UIView alloc] initWithFrame:CGRectZero];
+        self.fullscreenSurface.translatesAutoresizingMaskIntoConstraints = NO;
+        self.fullscreenSurface.backgroundColor = [UIColor blackColor];
+        [self.view addSubview:self.fullscreenSurface];
+
+        [self.fullscreenSurface addSubview:self.webView];
+        [self.fullscreenSurface addSubview:self.fullscreenButton];
+        self.fullscreenConstraints = @[
+            [self.fullscreenSurface.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+            [self.fullscreenSurface.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+            [self.fullscreenSurface.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+            [self.fullscreenSurface.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+            [self.webView.topAnchor constraintEqualToAnchor:self.fullscreenSurface.topAnchor],
+            [self.webView.leadingAnchor constraintEqualToAnchor:self.fullscreenSurface.leadingAnchor],
+            [self.webView.trailingAnchor constraintEqualToAnchor:self.fullscreenSurface.trailingAnchor],
+            [self.webView.bottomAnchor constraintEqualToAnchor:self.fullscreenSurface.bottomAnchor],
+            [self.fullscreenButton.trailingAnchor constraintEqualToAnchor:self.fullscreenSurface.trailingAnchor constant:-14.0],
+            [self.fullscreenButton.bottomAnchor constraintEqualToAnchor:self.fullscreenSurface.bottomAnchor constant:-14.0],
+            [self.fullscreenButton.widthAnchor constraintEqualToConstant:42.0],
+            [self.fullscreenButton.heightAnchor constraintEqualToConstant:42.0]
+        ];
+        [NSLayoutConstraint activateConstraints:self.fullscreenConstraints];
+        self.fullscreenButton.layer.cornerRadius = 21.0;
+        [self.fullscreenButton setTitle:@"×" forState:UIControlStateNormal];
+        self.fullscreenButton.accessibilityLabel = @"Выйти из полноэкранного режима";
+        self.fullscreenSurface.layer.zPosition = 1000.0;
+        self.view.backgroundColor = [UIColor blackColor];
+        self.statusLabel.hidden = YES;
+        self.externalButton.hidden = YES;
+        self.retryButton.hidden = YES;
+        self.loadingIndicator.hidden = YES;
+    } else {
+        self.fullscreen = NO;
+        [NSLayoutConstraint deactivateConstraints:self.fullscreenConstraints];
+        [self.webView removeFromSuperview];
+        [self.fullscreenButton removeFromSuperview];
+        [self.fullscreenSurface removeFromSuperview];
+        self.fullscreenSurface = nil;
+
+        [self.videoSurface addSubview:self.webView];
+        [self.videoSurface addSubview:self.fullscreenButton];
+        [NSLayoutConstraint activateConstraints:self.webViewConstraints];
+        [NSLayoutConstraint activateConstraints:@[
+            [self.fullscreenButton.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor constant:-10.0],
+            [self.fullscreenButton.bottomAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor constant:-10.0],
+            [self.fullscreenButton.widthAnchor constraintEqualToConstant:38.0],
+            [self.fullscreenButton.heightAnchor constraintEqualToConstant:38.0]
+        ]];
+        self.fullscreenButton.layer.cornerRadius = 17.0;
+        [self.fullscreenButton setTitle:@"⛶" forState:UIControlStateNormal];
+        self.fullscreenButton.accessibilityLabel = @"Полноэкранный режим";
+        self.view.backgroundColor = TWINColorBackground();
+        self.statusLabel.hidden = NO;
+        self.externalButton.hidden = NO;
+        self.retryButton.hidden = NO;
+        self.loadingIndicator.hidden = NO;
+    }
+    [self setNeedsStatusBarAppearanceUpdate];
+    [self.view setNeedsLayout];
 }
 
 - (void)loadChannelWhenAvailable {
@@ -226,13 +320,16 @@
 }
 
 - (BOOL)prefersStatusBarHidden {
-    return YES;
+    return self.isFullscreen;
 }
 
 - (void)viewDidDisappear:(BOOL)animated {
     [super viewDidDisappear:animated];
     if (self.isMovingFromParentViewController) {
         [self.webView stopLoading];
+        if (self.isFullscreen) {
+            [NSLayoutConstraint deactivateConstraints:self.fullscreenConstraints];
+        }
         self.webView.navigationDelegate = nil;
         self.webView.UIDelegate = nil;
         [self.webView removeFromSuperview];
