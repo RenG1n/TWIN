@@ -309,8 +309,11 @@
     if (signedIn) {
         [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Выйти из Twitch" action:@selector(signOutFromTwitch)]];
     } else {
-        NSString *apiDetail = apiConfigured ? @"Официальный вход станет доступен после настройки OAuth." : @"Twitch Client ID пока не задан. Гостевой режим работает, а API-поиск и авторизация будут включены позже.";
+        NSString *apiDetail = apiConfigured ? @"Подключи аккаунт Twitch, чтобы получить доступ к подпискам и API-функциям." : @"Twitch Client ID пока не задан. Гостевой режим работает; авторизация и API-функции включатся после его настройки.";
         [self.contentStack addArrangedSubview:[self cardWithTitle:@"Twitch API не подключён" detail:apiDetail]];
+        if (apiConfigured) {
+            [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Войти через Twitch" action:@selector(showOAuthNotice)]];
+        }
     }
 }
 
