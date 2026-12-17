@@ -121,6 +121,7 @@ require("runs-on: ubuntu-latest" in release_workflow, "release publication shoul
 require("VERIFIED_BUILD_RUN: \"50120612539\"" in release_workflow, "release must use the exact successful macOS build artifact")
 require("VERIFIED_BUILD_COMMIT: c06655ddb4e3f6849ea86385fe7817b0132b447e" in release_workflow, "release artifact source commit must be pinned")
 require("git diff --quiet" in release_workflow, "release must reject an artifact if app sources changed after its macOS build")
+require("fetch-depth: 0" in release_workflow, "release workflow must fetch the verified build commit for source comparison")
 require("gh run download" in release_workflow and "TWIN_IPA_PATH" in release_workflow, "release must download and verify the macOS IPA artifact")
 
 
