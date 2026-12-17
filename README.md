@@ -18,7 +18,7 @@ Native Twitch companion client prototype for **iPhone 6 / iOS 12.5.8**.
 - Guest channel opening by login, local favorites stored in NSUserDefaults, and an on-demand player screen that opens the official Twitch mobile web experience inside WKWebView. The player has a reusable fullscreen layout, retry handling, and an external Safari fallback.
 - GitHub Actions build for an unsigned iOS app package.
 
-This is an early development build. Device playback compatibility on iOS 12 still needs hands-on validation. The in-app mini-player can keep the same WKWebView alive above the tab bar while switching between tabs, and restore it without reloading the stream. Native HLS playback, chat, VODs, notifications, and in-app live search without API credentials are not implemented yet. Guest playback depends on Twitch's mobile web page and must be tested on iOS 12 hardware.
+This is an early development build. Device playback compatibility on iOS 12 still needs hands-on validation. The in-app mini-player can keep the same WKWebView alive above the tab bar while switching between tabs, and restore it without reloading the stream. Native HLS playback, VODs, notifications, and in-app live search without API credentials are not implemented yet. Optional Twitch IRC chat is implemented as a receive-only view: it is off by default, connects only when opened, keeps at most 80 messages in memory, and stops its socket when closed. The chat requires a Twitch sign-in that grants `chat:read`; the app records granted OAuth scopes during token validation and warns when the permission is missing. Guest playback depends on Twitch's mobile web page and must be tested on iOS 12 hardware.
 
 ## Build with Xcode
 Open `TWIN.xcodeproj`, select the `TWIN` scheme, choose an iOS device destination and build.
@@ -42,7 +42,7 @@ The app uses Twitch's documented Helix endpoints and PKCE-enhanced Authorization
 - No password collection.
 - OAuth tokens are stored in the iOS Keychain.
 - API scopes will be limited to features the user enables.
-- Chat will be opt-in and off by default.
+- Chat is opt-in and off by default; it uses Twitch IRC over TLS and does not send chat messages.
 
 
 ## App icon choices
