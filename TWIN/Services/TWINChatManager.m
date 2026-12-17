@@ -40,6 +40,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 @property (nonatomic, assign) BOOL serverReconnectScheduled;
 @property (nonatomic, assign) BOOL stopping;
 - (void)reconnectAfterServerRequest;
+- (NSString *)ircCommandFromLine:(NSString *)line;
 - (BOOL)sendLine:(NSString *)line;
 - (BOOL)enqueueLine:(NSString *)line completion:(nullable void (^)(BOOL success))completion;
 - (void)flushOutgoingFrames;
@@ -189,16 +190,37 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     }
 }
 
+- (NSString *)ircCommandFromLine:(NSString *)line {
+    if (line.length == 0) return @"";
+
+    NSString *remaining = line;
+    if ([remaining hasPrefix:@"@"]) {
+        NSRange separator = [remaining rangeOfString:@" "];
+        if (separator.location == NSNotFound) return @"";
+        remaining = [remaining substringFromIndex:NSMaxRange(separator)];
+    }
+    if ([remaining hasPrefix:@":"]) {
+        NSRange separator = [remaining rangeOfString:@" "];
+        if (separator.location == NSNotFound) return @"";
+        remaining = [remaining substringFromIndex:NSMaxRange(separator)];
+    }
+
+    NSRange commandEnd = [remaining rangeOfCharacterFromSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    NSString *command = commandEnd.location == NSNotFound ? remaining : [remaining substringToIndex:commandEnd.location];
+    return command.uppercaseString;
+}
+
 - (void)processLine:(NSString *)line {
     if ([line hasPrefix:@"PING "]) {
         [self sendLine:[line stringByReplacingOccurrencesOfString:@"PING" withString:@"PONG" options:0 range:NSMakeRange(0, 4)]];
         return;
     }
-    if ([line hasPrefix:@"RECONNECT"]) {
+    NSString *ircCommand = [self ircCommandFromLine:line];
+    if ([ircCommand isEqualToString:@"RECONNECT"]) {
         [self reconnectAfterServerRequest];
         return;
     }
-    if ([line hasPrefix:@"ERROR "]) {
+    if ([ircCommand isEqualToString:@"ERROR"]) {
         [self failWithMessage:@"Twitch завершил соединение с чатом. Нажми «Переподключить», чтобы попробовать снова."];
         return;
     }
