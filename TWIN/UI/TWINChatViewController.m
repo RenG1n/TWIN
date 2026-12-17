@@ -7,6 +7,7 @@
 @property (nonatomic, strong) TWINChatManager *chatManager;
 @property (nonatomic, strong) UITextView *messagesView;
 @property (nonatomic, strong) UILabel *statusLabel;
+@property (nonatomic, strong) UIButton *reconnectButton;
 @property (nonatomic, strong) NSMutableArray<NSString *> *messages;
 @end
 
@@ -40,6 +41,14 @@
     self.statusLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightRegular];
     self.statusLabel.numberOfLines = 2;
 
+    self.reconnectButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.reconnectButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.reconnectButton setTitle:@"Повторить" forState:UIControlStateNormal];
+    [self.reconnectButton setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
+    self.reconnectButton.titleLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightSemibold];
+    [self.reconnectButton addTarget:self action:@selector(reconnectChat) forControlEvents:UIControlEventTouchUpInside];
+    self.reconnectButton.hidden = YES;
+
     self.messagesView = [[UITextView alloc] initWithFrame:CGRectZero];
     self.messagesView.translatesAutoresizingMaskIntoConstraints = NO;
     self.messagesView.backgroundColor = TWINColorSurface();
@@ -54,6 +63,7 @@
     [self.view addSubview:title];
     [self.view addSubview:close];
     [self.view addSubview:self.statusLabel];
+    [self.view addSubview:self.reconnectButton];
     [self.view addSubview:self.messagesView];
 
     [NSLayoutConstraint activateConstraints:@[
@@ -64,7 +74,9 @@
         [close.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-16.0],
         [self.statusLabel.topAnchor constraintEqualToAnchor:title.bottomAnchor constant:12.0],
         [self.statusLabel.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:16.0],
-        [self.statusLabel.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-16.0],
+        [self.statusLabel.trailingAnchor constraintLessThanOrEqualToAnchor:self.reconnectButton.leadingAnchor constant:-8.0],
+        [self.reconnectButton.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-16.0],
+        [self.reconnectButton.centerYAnchor constraintEqualToAnchor:self.statusLabel.centerYAnchor],
         [self.messagesView.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:10.0],
         [self.messagesView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:10.0],
         [self.messagesView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-10.0],
@@ -77,13 +89,24 @@
         return;
     }
 
+    [self startChatConnection];
+}
+
+- (void)startChatConnection {
     NSString *token = [[TWINOAuthManager sharedManager] storedAccessToken];
     NSString *username = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINUserLogin"];
     if (token.length == 0 || username.length == 0) {
         self.statusLabel.text = @"Для чата нужно войти через Twitch с разрешением chat:read. Сначала настрой Client ID.";
+        self.reconnectButton.hidden = YES;
         return;
     }
+    self.reconnectButton.hidden = YES;
     [self.chatManager startWithChannel:self.channelLogin username:username accessToken:token];
+}
+
+- (void)reconnectChat {
+    [self.chatManager stop];
+    [self startChatConnection];
 }
 
 - (void)chatManager:(TWINChatManager *)manager didReceiveMessageFromUser:(NSString *)username text:(NSString *)text {
@@ -98,6 +121,8 @@
 
 - (void)chatManager:(TWINChatManager *)manager didUpdateStatus:(NSString *)status {
     self.statusLabel.text = status;
+    BOOL connecting = [status hasPrefix:@"Подключение"] || [status hasPrefix:@"Чат подключён"];
+    self.reconnectButton.hidden = connecting || [status isEqualToString:@"Чат остановлен."];
 }
 
 - (void)closeChat {
