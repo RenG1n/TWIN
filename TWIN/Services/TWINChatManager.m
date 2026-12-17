@@ -181,15 +181,39 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         return;
     }
     if ([line containsString:@" NOTICE "]) {
-        NSRange messageRange = [line rangeOfString:@" :" options:NSBackwardsSearch];
-        if (messageRange.location != NSNotFound && NSMaxRange(messageRange) < line.length) {
-            NSString *notice = [line substringFromIndex:NSMaxRange(messageRange)];
-            if ([notice.lowercaseString containsString:@"authentication"] || [notice.lowercaseString containsString:@"login"]) {
-                [self notifyStatus:@"Twitch отклонил вход. Переподключи аккаунт с разрешением chat:read."];
-            } else {
-                [self notifyStatus:notice];
+        NSString *messageID = nil;
+        if ([line hasPrefix:@"@"]) {
+            NSRange tagEnd = [line rangeOfString:@" "];
+            if (tagEnd.location != NSNotFound && tagEnd.location > 1) {
+                NSString *tagText = [line substringWithRange:NSMakeRange(1, tagEnd.location - 1)];
+                for (NSString *entry in [tagText componentsSeparatedByString:@";"]) {
+                    if ([entry hasPrefix:@"msg-id="]) { messageID = [entry substringFromIndex:7]; break; }
+                }
             }
         }
+        NSDictionary<NSString *, NSString *> *noticeMessages = @{
+            @"login_authentication_failed": @"Twitch отклонил вход. Переподключи аккаунт.",
+            @"msg_banned": @"Отправка недоступна: канал заблокировал этот аккаунт.",
+            @"msg_channel_suspended": @"Чат этого канала временно недоступен.",
+            @"msg_duplicate": @"Это сообщение уже отправлялось. Измени текст и попробуй снова.",
+            @"msg_emoteonly": @"В этом канале разрешены только смайлики Twitch.",
+            @"msg_followersonly": @"Писать могут только подписчики канала.",
+            @"msg_followersonly_zero": @"Писать могут только подписчики канала.",
+            @"msg_ratelimit": @"Слишком часто. Подожди немного перед следующей отправкой.",
+            @"msg_rejected": @"Twitch отклонил сообщение. Проверь правила и ограничения чата.",
+            @"msg_requires_verified_phone_number": @"Twitch требует подтверждённый номер телефона для отправки сообщений.",
+            @"msg_slowmode": @"Включён медленный режим. Подожди перед следующей отправкой.",
+            @"msg_subsonly": @"Писать могут только платные подписчики канала.",
+            @"msg_timedout": @"Отправка недоступна: для аккаунта действует тайм-аут.",
+            @"msg_verified_email": @"Twitch требует подтверждённую почту для отправки сообщений."
+        };
+        NSString *status = noticeMessages[messageID];
+        if (!status) {
+            NSRange messageRange = [line rangeOfString:@" :" options:NSBackwardsSearch];
+            if (messageRange.location != NSNotFound && NSMaxRange(messageRange) < line.length)
+                status = [line substringFromIndex:NSMaxRange(messageRange)];
+        }
+        if (status.length > 0) [self notifyStatus:status];
         return;
     }
 
