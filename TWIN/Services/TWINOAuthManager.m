@@ -548,7 +548,7 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
         [request setValue:[NSString stringWithFormat:@"multipart/form-data; boundary=%@", boundary] forHTTPHeaderField:@"Content-Type"];
         request.HTTPBody = [self multipartBodyWithFields:@{
             @"client_id": self.clientID,
-            @"scopes": scopes,
+            @"scope": scopes,
             @"device_code": deviceCode,
             @"grant_type": @"urn:ietf:params:oauth:grant-type:device_code"
         } boundary:boundary];
