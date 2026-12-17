@@ -7,4 +7,5 @@ typedef void (^TWINAPICompletion)(NSArray<NSDictionary *> * _Nullable items, NSE
 - (void)configureWithClientID:(NSString *)clientID accessToken:(NSString *)accessToken;
 - (void)searchChannelsWithQuery:(NSString *)query completion:(TWINAPICompletion)completion;
 - (void)searchCategoriesWithQuery:(NSString *)query completion:(TWINAPICompletion)completion;
+- (void)getFollowedStreamsWithCompletion:(TWINAPICompletion)completion;
 @end
