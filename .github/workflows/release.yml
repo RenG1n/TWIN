@@ -1,0 +1,77 @@
+name: TWIN GitHub Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build IPA and publish GitHub Release
+    runs-on: macos-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Prepare app icon assets
+        run: python3 scripts/prepare-app-icons.py
+
+      - name: Validate project and property list
+        run: |
+          plutil -lint TWIN/Info.plist
+          plutil -lint TWIN.xcodeproj/project.pbxproj
+
+      - name: Build release app
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project TWIN.xcodeproj \
+            -scheme TWIN \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/TWINDerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build | tee "$RUNNER_TEMP/twin-release-build.log"
+
+      - name: Verify app icons
+        run: |
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+          import os
+          app_info = Path(os.environ["RUNNER_TEMP"]) / "TWINDerivedData/Build/Products/Release-iphoneos/TWIN.app/Info.plist"
+          with app_info.open("rb") as stream:
+              plist = plistlib.load(stream)
+          icons = plist.get("CFBundleIcons", {})
+          assert "AppIconFrame" in icons.get("CFBundleAlternateIcons", {}), "Alternate icon missing"
+          assert icons.get("CFBundlePrimaryIcon"), "Primary icon missing"
+          print("Primary and alternate app icons verified.")
+          PY
+
+      - name: Package IPA
+        run: |
+          APP_PATH="$RUNNER_TEMP/TWINDerivedData/Build/Products/Release-iphoneos/TWIN.app"
+          test -d "$APP_PATH"
+          mkdir -p "$RUNNER_TEMP/TWINPackage/Payload"
+          cp -R "$APP_PATH" "$RUNNER_TEMP/TWINPackage/Payload/TWIN.app"
+          cd "$RUNNER_TEMP/TWINPackage"
+          /usr/bin/zip -qry "$GITHUB_WORKSPACE/TWIN-unsigned.ipa" Payload
+          test -s "$GITHUB_WORKSPACE/TWIN-unsigned.ipa"
+
+      - name: Publish GitHub Release with IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "$GITHUB_WORKSPACE/TWIN-unsigned.ipa" \
+            --title "TWIN $GITHUB_REF_NAME" \
+            --generate-notes \
+            --notes "TWIN iOS IPA build. This package is unsigned; installation on a standard non-jailbroken iPhone requires valid Apple signing and provisioning."
