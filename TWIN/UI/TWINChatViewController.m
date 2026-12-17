@@ -205,8 +205,8 @@
 - (void)chatManager:(TWINChatManager *)manager didReceiveMessageFromUser:(NSString *)username text:(NSString *)text {
     NSString *line = [NSString stringWithFormat:@"%@: %@", username, text];
     [self.messages addObject:line];
-    if (self.messages.count > 80) {
-        [self.messages removeObjectsInRange:NSMakeRange(0, self.messages.count - 80)];
+    if (self.messages.count > 25) {
+        [self.messages removeObjectsInRange:NSMakeRange(0, self.messages.count - 25)];
     }
     self.messagesView.text = [self.messages componentsJoinedByString:@"\n"];
     [self.messagesView scrollRangeToVisible:NSMakeRange(self.messagesView.text.length, 0)];
