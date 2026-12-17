@@ -308,15 +308,15 @@
         if (error) {
             message = error.localizedDescription;
         } else if (items.count == 0) {
-            message = @"Каналы по этому запросу не найдены.";
+            message = self.searchTypeControl.selectedSegmentIndex == 1 ? @"Категории по этому запросу не найдены." : @"Каналы по этому запросу не найдены.";
         } else {
             NSMutableArray<NSString *> *lines = [NSMutableArray array];
             NSUInteger limit = MIN(items.count, 6);
             for (NSUInteger index = 0; index < limit; index++) {
                 NSDictionary *item = items[index];
-                NSString *name = item[@"display_name"] ?: item[@"broadcaster_login"] ?: @"Канал";
-                NSString *title = item[@"title"] ?: @"";
-                [lines addObject:title.length > 0 ? [NSString stringWithFormat:@"%@ — %@", name, title] : name];
+                NSString *name = self.searchTypeControl.selectedSegmentIndex == 1 ? (item[@"name"] ?: @"Категория") : (item[@"display_name"] ?: item[@"broadcaster_login"] ?: @"Канал");
+                NSString *detail = self.searchTypeControl.selectedSegmentIndex == 1 ? @"" : (item[@"title"] ?: @"");
+                [lines addObject:detail.length > 0 ? [NSString stringWithFormat:@"%@ — %@", name, detail] : name];
             }
             message = [lines componentsJoinedByString:@"\n"];
         }
