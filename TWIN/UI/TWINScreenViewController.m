@@ -609,7 +609,11 @@
         [[TWINTwitchAPIClient sharedClient] configureWithClientID:value accessToken:token];
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (strongSelf) {
-            [strongSelf showScreen:TWINScreenTypeSettings];
+            for (UIView *view in strongSelf.contentStack.arrangedSubviews) {
+                [strongSelf.contentStack removeArrangedSubview:view];
+                [view removeFromSuperview];
+            }
+            [strongSelf buildScreenContent];
         }
     }]];
     [self presentViewController:alert animated:YES completion:nil];
