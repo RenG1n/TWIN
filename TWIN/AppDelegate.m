@@ -5,6 +5,18 @@
 
 @interface AppDelegate ()
 @property (nonatomic, strong) NSTimer *oauthValidationTimer;
+@end
+
+@implementation AppDelegate
+
+- (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
+    self.window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
+    self.window.backgroundColor = TWINColorBackground();
+    self.window.rootViewController = [[TWINRootTabBarController alloc] init];
+    [self.window makeKeyAndVisible];
+    return YES;
+}
+
 - (void)applicationDidBecomeActive:(UIApplication *)application {
     [[TWINOAuthManager sharedManager] validateStoredSessionIfNeeded];
     [self.oauthValidationTimer invalidate];
@@ -23,18 +35,6 @@
 - (void)applicationWillTerminate:(UIApplication *)application {
     [self.oauthValidationTimer invalidate];
     self.oauthValidationTimer = nil;
-}
-
-@end
-
-@implementation AppDelegate
-
-- (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
-    self.window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
-    self.window.backgroundColor = TWINColorBackground();
-    self.window.rootViewController = [[TWINRootTabBarController alloc] init];
-    [self.window makeKeyAndVisible];
-    return YES;
 }
 
 @end
