@@ -204,14 +204,17 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
         return;
     }
 
+    self.clientID = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"TwitchClientID"] ?: @"";
+    if (self.clientID.length == 0) {
+        return;
+    }
+    // Restore in-memory API credentials on every cold launch, even when the last
+    // remote token validation is still fresh.
+    [[TWINTwitchAPIClient sharedClient] configureWithClientID:self.clientID accessToken:accessToken];
+
     NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
     NSTimeInterval lastValidation = [[NSUserDefaults standardUserDefaults] doubleForKey:@"TWINLastOAuthValidation"];
     if (lastValidation > 0 && (now - lastValidation) < 3600.0) {
-        return;
-    }
-
-    self.clientID = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"TwitchClientID"] ?: @"";
-    if (self.clientID.length == 0) {
         return;
     }
 
