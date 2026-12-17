@@ -49,3 +49,6 @@ The app uses Twitch's documented Helix endpoints and PKCE-enhanced Authorization
 TWIN includes two app icon variants based on the supplied artwork. The primary icon is **Variant 1** (the standalone star); **Variant 2** is available as an alternate icon. The Settings screen switches between them using iOS's native alternate-icon API.
 
 The source icon pack is embedded in `scripts/prepare-app-icons.py`. Run `python3 scripts/prepare-app-icons.py` before building locally; GitHub Actions runs it automatically. The source images are prepared at 120 × 120 pixels for the iPhone 6's 2× icon scale.
+
+
+The profile screen now retrieves the signed-in Twitch account's display name, bio, and profile avatar from Helix when a Client ID and valid session are available.
