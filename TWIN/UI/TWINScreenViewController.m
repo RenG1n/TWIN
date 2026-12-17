@@ -240,11 +240,15 @@
         [self.followedStreamCards removeAllObjects];
 
         if (error) {
-            [self.contentStack addArrangedSubview:[self cardWithTitle:@"Не удалось загрузить эфиры" detail:error.localizedDescription]];
+            UIView *errorCard = [self cardWithTitle:@"Не удалось загрузить эфиры" detail:error.localizedDescription];
+            [self.contentStack addArrangedSubview:errorCard];
+            [self.followedStreamCards addObject:errorCard];
             return;
         }
         if (items.count == 0) {
-            [self.contentStack addArrangedSubview:[self cardWithTitle:@"Сейчас никто не в эфире" detail:@"Среди каналов, на которые ты подписан, нет активных трансляций."]];
+            UIView *emptyCard = [self cardWithTitle:@"Сейчас никто не в эфире" detail:@"Среди каналов, на которые ты подписан, нет активных трансляций."];
+            [self.contentStack addArrangedSubview:emptyCard];
+            [self.followedStreamCards addObject:emptyCard];
             return;
         }
 
@@ -267,11 +271,11 @@
                                                                    message:@"Токены Twitch удалены из защищённого хранилища этого устройства."
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-        [self.navigationController popToRootViewControllerAnimated:NO];
-        self.tabBarController.selectedIndex = TWINScreenTypeProfile;
-        UIViewController *profile = ((UINavigationController *)self.tabBarController.viewControllers[TWINScreenTypeProfile]).topViewController;
-        [profile viewWillAppear:NO];
-        [profile.view setNeedsLayout];
+        for (UIView *view in self.contentStack.arrangedSubviews.copy) {
+            [self.contentStack removeArrangedSubview:view];
+            [view removeFromSuperview];
+        }
+        [self buildProfileScreen];
     }]];
     [self presentViewController:alert animated:YES completion:nil];
 }
