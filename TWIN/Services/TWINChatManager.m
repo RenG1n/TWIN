@@ -35,6 +35,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 @property (nonatomic, assign) BOOL joinedChannel;
 @property (nonatomic, assign) NSUInteger pendingMessageAcknowledgements;
 @property (nonatomic, assign) BOOL receivedInitialUserState;
+@property (nonatomic, assign) BOOL receivedInitialRoomState;
 @property (nonatomic, assign) BOOL stopping;
 - (BOOL)sendLine:(NSString *)line;
 - (BOOL)enqueueLine:(NSString *)line completion:(nullable void (^)(BOOL success))completion;
@@ -81,6 +82,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         self.joinedChannel = NO;
         self.pendingMessageAcknowledgements = 0;
         self.receivedInitialUserState = NO;
+        self.receivedInitialRoomState = NO;
         self.stopping = NO;
 
         CFReadStreamRef readStream = NULL;
@@ -197,8 +199,11 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         return;
     }
     if ([line containsString:@" ROOMSTATE #"]) {
-        self.joinedChannel = YES;
-        [self notifyStatus:[NSString stringWithFormat:@"Чат подключён: %@", self.channel]];
+        self.receivedInitialRoomState = YES;
+        if (self.receivedInitialUserState && !self.joinedChannel) {
+            self.joinedChannel = YES;
+            [self notifyStatus:[NSString stringWithFormat:@"Чат подключён: %@", self.channel]];
+        }
         return;
     }
     if ([line containsString:@" 366 "]) {
@@ -207,11 +212,15 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     if ([line containsString:@" USERSTATE #"]) {
         if (!self.receivedInitialUserState) {
             self.receivedInitialUserState = YES;
+            if (self.receivedInitialRoomState && !self.joinedChannel) {
+                self.joinedChannel = YES;
+                [self notifyStatus:[NSString stringWithFormat:@"Чат подключён: %@", self.channel]];
+            }
             return;
         }
         if (self.pendingMessageAcknowledgements > 0) {
             self.pendingMessageAcknowledgements--;
-            [self notifyStatus:@"Twitch подтвердил отправку сообщения."];
+            [self notifyStatus:@"Получен ответ Twitch после передачи сообщения."];
         }
         return;
     }
@@ -508,6 +517,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     self.joinedChannel = NO;
     self.pendingMessageAcknowledgements = 0;
     self.receivedInitialUserState = NO;
+    self.receivedInitialRoomState = NO;
     [self failPendingOutgoingFrames];
 }
 
