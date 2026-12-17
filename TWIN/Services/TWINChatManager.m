@@ -1,14 +1,19 @@
 #import "TWINChatManager.h"
 #import <CoreFoundation/CoreFoundation.h>
 
+@interface TWINChatManager (StreamCallbacks)
+- (void)handleReadStream:(CFReadStreamRef)stream event:(CFStreamEventType)event;
+- (void)handleWriteStream:(CFWriteStreamRef)stream event:(CFStreamEventType)event;
+@end
+
 static void TWINChatReadCallback(CFReadStreamRef stream, CFStreamEventType event, void *info) {
     TWINChatManager *manager = (__bridge TWINChatManager *)info;
-    [manager performSelector:@selector(handleReadStream:event:) withObject:(__bridge id)stream withObject:@(event)];
+    [manager handleReadStream:stream event:event];
 }
 
 static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType event, void *info) {
     TWINChatManager *manager = (__bridge TWINChatManager *)info;
-    [manager performSelector:@selector(handleWriteStream:event:) withObject:(__bridge id)stream withObject:@(event)];
+    [manager handleWriteStream:stream event:event];
 }
 
 @interface TWINChatManager ()
@@ -88,9 +93,8 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     });
 }
 
-- (void)handleReadStream:(id)stream event:(NSNumber *)eventNumber {
-    if (stream != (__bridge id)self.readStream) return;
-    CFStreamEventType event = eventNumber.unsignedIntegerValue;
+- (void)handleReadStream:(CFReadStreamRef)stream event:(CFStreamEventType)event {
+    if (stream != self.readStream) return;
     if (event == kCFStreamEventOpenCompleted) {
         self.readOpened = YES;
         [self authenticateIfReady];
@@ -118,9 +122,8 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     }
 }
 
-- (void)handleWriteStream:(id)stream event:(NSNumber *)eventNumber {
-    if (stream != (__bridge id)self.writeStream) return;
-    CFStreamEventType event = eventNumber.unsignedIntegerValue;
+- (void)handleWriteStream:(CFWriteStreamRef)stream event:(CFStreamEventType)event {
+    if (stream != self.writeStream) return;
     if (event == kCFStreamEventOpenCompleted) {
         self.writeOpened = YES;
         [self authenticateIfReady];
