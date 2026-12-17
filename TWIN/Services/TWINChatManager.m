@@ -28,6 +28,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 @property (nonatomic, assign) BOOL writeOpened;
 @property (nonatomic, assign) BOOL authenticated;
 @property (nonatomic, assign) BOOL joinedChannel;
+@property (nonatomic, assign) NSUInteger pendingMessageAcknowledgements;
 @property (nonatomic, assign) BOOL stopping;
 @end
 
@@ -63,6 +64,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         self.writeOpened = NO;
         self.authenticated = NO;
         self.joinedChannel = NO;
+        self.pendingMessageAcknowledgements = 0;
         self.stopping = NO;
 
         CFReadStreamRef readStream = NULL;
@@ -180,6 +182,11 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         [self notifyStatus:[NSString stringWithFormat:@"Чат подключён: %@", self.channel]];
         return;
     }
+    if ([line containsString:@" USERSTATE #"] && self.pendingMessageAcknowledgements > 0) {
+        self.pendingMessageAcknowledgements--;
+        [self notifyStatus:@"Twitch подтвердил отправку сообщения."];
+        return;
+    }
     if ([line containsString:@" NOTICE "]) {
         NSString *messageID = nil;
         if ([line hasPrefix:@"@"]) {
@@ -208,6 +215,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
             @"msg_verified_email": @"Twitch требует подтверждённую почту для отправки сообщений."
         };
         NSString *status = noticeMessages[messageID];
+        if (status && self.pendingMessageAcknowledgements > 0) self.pendingMessageAcknowledgements--;
         if (!status) {
             NSRange messageRange = [line rangeOfString:@" :" options:NSBackwardsSearch];
             if (messageRange.location != NSNotFound && NSMaxRange(messageRange) < line.length)
@@ -321,6 +329,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
             if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(writeError); });
             return;
         }
+        self.pendingMessageAcknowledgements++;
         if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil); });
     });
 }
