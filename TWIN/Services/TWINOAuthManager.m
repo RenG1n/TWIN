@@ -115,6 +115,16 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
     }
 
     NSURLComponents *components = [NSURLComponents componentsWithURL:callbackURL resolvingAgainstBaseURL:NO];
+    NSURLComponents *expectedRedirect = [NSURLComponents componentsWithString:self.redirectURI];
+    BOOL validCallback = components &&
+        [components.scheme caseInsensitiveCompare:expectedRedirect.scheme] == NSOrderedSame &&
+        [components.host caseInsensitiveCompare:expectedRedirect.host] == NSOrderedSame &&
+        [(components.path ?: @"") isEqualToString:(expectedRedirect.path ?: @"")];
+    if (!validCallback) {
+        [self finishWithSuccess:NO error:[NSError errorWithDomain:@"TWIN.OAuth" code:10 userInfo:@{NSLocalizedDescriptionKey: @"Twitch вернул неожиданный адрес авторизации. Вход отменён."}]];
+        return;
+    }
+
     NSMutableDictionary<NSString *, NSString *> *parameters = [NSMutableDictionary dictionary];
     for (NSURLQueryItem *item in components.queryItems) {
         if (item.name.length > 0 && item.value.length > 0) {
@@ -349,14 +359,19 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
 }
 
 - (void)refreshStoredSession {
+    NSString *requestClientID = [self.clientID copy];
+    NSUInteger requestGeneration = 0;
     @synchronized (self) {
         if (self.refreshInProgress) return;
         self.refreshInProgress = YES;
+        requestGeneration = self.sessionGeneration;
     }
 
     NSString *refreshToken = [TWINKeychainStore stringForKey:TWINRefreshTokenKey];
-    if (refreshToken.length == 0 || self.clientID.length == 0) {
-        @synchronized (self) { self.refreshInProgress = NO; }
+    if (refreshToken.length == 0 || requestClientID.length == 0) {
+        @synchronized (self) {
+            if (requestGeneration == self.sessionGeneration) self.refreshInProgress = NO;
+        }
         [self signOut];
         return;
     }
@@ -368,7 +383,7 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
     [request setValue:@"application/x-www-form-urlencoded" forHTTPHeaderField:@"Content-Type"];
     NSURLComponents *form = [[NSURLComponents alloc] init];
     form.queryItems = @[
-        [NSURLQueryItem queryItemWithName:@"client_id" value:self.clientID],
+        [NSURLQueryItem queryItemWithName:@"client_id" value:requestClientID],
         [NSURLQueryItem queryItemWithName:@"grant_type" value:@"refresh_token"],
         [NSURLQueryItem queryItemWithName:@"refresh_token" value:refreshToken]
     ];
@@ -380,8 +395,19 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
         if (!strongSelf) {
             return;
         }
+
+        BOOL isCurrentRequest = NO;
+        @synchronized (strongSelf) {
+            isCurrentRequest = (requestGeneration == strongSelf.sessionGeneration);
+        }
+        if (!isCurrentRequest || ![refreshToken isEqualToString:[TWINKeychainStore stringForKey:TWINRefreshTokenKey]]) {
+            return;
+        }
+
         if (error) {
-            @synchronized (strongSelf) { strongSelf.refreshInProgress = NO; }
+            @synchronized (strongSelf) {
+                if (requestGeneration == strongSelf.sessionGeneration) strongSelf.refreshInProgress = NO;
+            }
             return;
         }
 
@@ -393,32 +419,44 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
         NSString *newRefreshToken = [payload isKindOfClass:[NSDictionary class]] ? payload[@"refresh_token"] : nil;
 
         if (statusCode == 400 || statusCode == 401 || statusCode == 403) {
-            @synchronized (strongSelf) { strongSelf.refreshInProgress = NO; }
             [strongSelf signOut];
             return;
         }
-        if (statusCode < 200 || statusCode >= 300 || newAccessToken.length == 0) {
-            @synchronized (strongSelf) { strongSelf.refreshInProgress = NO; }
+        if (statusCode < 200 || statusCode >= 300 || newAccessToken.length == 0 || newRefreshToken.length == 0) {
+            @synchronized (strongSelf) {
+                if (requestGeneration == strongSelf.sessionGeneration) strongSelf.refreshInProgress = NO;
+            }
             return;
         }
 
         NSError *keychainError = nil;
-        BOOL saved = [TWINKeychainStore saveString:newAccessToken forKey:TWINAccessTokenKey error:&keychainError];
-        if (saved && newRefreshToken.length > 0) {
-            saved = [TWINKeychainStore saveString:newRefreshToken forKey:TWINRefreshTokenKey error:&keychainError];
+        BOOL saved = NO;
+        @synchronized (strongSelf) {
+            BOOL stillCurrent = (requestGeneration == strongSelf.sessionGeneration) &&
+                [refreshToken isEqualToString:[TWINKeychainStore stringForKey:TWINRefreshTokenKey]];
+            if (stillCurrent) {
+                saved = [TWINKeychainStore saveString:newAccessToken forKey:TWINAccessTokenKey error:&keychainError];
+                if (saved) {
+                    saved = [TWINKeychainStore saveString:newRefreshToken forKey:TWINRefreshTokenKey error:&keychainError];
+                }
+                strongSelf.refreshInProgress = NO;
+                if (saved) {
+                    strongSelf.sessionGeneration++;
+                    strongSelf.validationInProgress = NO;
+                }
+            }
         }
+
         if (!saved) {
-            @synchronized (strongSelf) { strongSelf.refreshInProgress = NO; }
-            [strongSelf signOut];
+            BOOL requestStillCurrent = NO;
+            @synchronized (strongSelf) {
+                requestStillCurrent = (requestGeneration == strongSelf.sessionGeneration);
+            }
+            if (requestStillCurrent) [strongSelf signOut];
             return;
         }
 
-        @synchronized (strongSelf) {
-            strongSelf.sessionGeneration++;
-            strongSelf.refreshInProgress = NO;
-            strongSelf.validationInProgress = NO;
-        }
-        [[TWINTwitchAPIClient sharedClient] configureWithClientID:strongSelf.clientID accessToken:newAccessToken];
+        [[TWINTwitchAPIClient sharedClient] configureWithClientID:requestClientID accessToken:newAccessToken];
         [[NSUserDefaults standardUserDefaults] setDouble:0 forKey:@"TWINLastOAuthValidation"];
         dispatch_async(dispatch_get_main_queue(), ^{
             [strongSelf validateStoredSessionIfNeeded];
