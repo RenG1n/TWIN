@@ -71,7 +71,7 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
         [NSURLQueryItem queryItemWithName:@"client_id" value:self.clientID],
         [NSURLQueryItem queryItemWithName:@"redirect_uri" value:self.redirectURI],
         [NSURLQueryItem queryItemWithName:@"response_type" value:@"code"],
-        [NSURLQueryItem queryItemWithName:@"scope" value:@"user:read:follows chat:read chat:edit"],
+        [NSURLQueryItem queryItemWithName:@"scope" value:([[NSUserDefaults standardUserDefaults] boolForKey:@"TWINChatEnabled"] ? @"user:read:follows chat:read chat:edit" : @"user:read:follows")],
         [NSURLQueryItem queryItemWithName:@"state" value:self.state],
         [NSURLQueryItem queryItemWithName:@"code_challenge" value:challenge],
         [NSURLQueryItem queryItemWithName:@"code_challenge_method" value:@"S256"]
