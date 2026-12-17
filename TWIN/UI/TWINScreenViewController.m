@@ -477,6 +477,9 @@
         return;
     }
 
+    if (!self.liveStreamViews) self.liveStreamViews = [NSMutableArray array];
+    if (!self.streamItems) self.streamItems = [NSMutableArray array];
+    [self removeLiveStreamViews];
     __weak typeof(self) weakSelf = self;
     [[TWINTwitchAPIClient sharedClient] getFollowedStreamsWithCompletion:^(NSArray<NSDictionary *> * _Nullable items, NSError * _Nullable error) {
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -486,19 +489,19 @@
             if (error) {
                 UIView *errorCard = [strongSelf cardWithTitle:@"Не удалось загрузить эфиры" detail:error.localizedDescription];
                 [strongSelf.contentStack addArrangedSubview:errorCard];
-                [strongSelf.followedStreamCards addObject:errorCard];
+                [strongSelf.liveStreamViews addObject:errorCard];
                 return;
             }
             if (items.count == 0) {
                 UIView *emptyCard = [strongSelf cardWithTitle:@"Сейчас никто не в эфире" detail:@"Среди каналов, на которые ты подписан, нет активных трансляций."];
                 [strongSelf.contentStack addArrangedSubview:emptyCard];
-                [strongSelf.followedStreamCards addObject:emptyCard];
+                [strongSelf.liveStreamViews addObject:emptyCard];
                 return;
             }
             for (NSDictionary *item in items) {
                 UIView *button = [strongSelf streamButtonForItem:item];
                 [strongSelf.contentStack addArrangedSubview:button];
-                [strongSelf.followedStreamCards addObject:button];
+                [strongSelf.liveStreamViews addObject:button];
             }
         });
     }];
