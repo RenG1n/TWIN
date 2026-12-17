@@ -122,16 +122,20 @@
     BOOL enabled = [[NSUserDefaults standardUserDefaults] boolForKey:@"TWINChatEnabled"];
     if (!enabled) {
         self.statusLabel.text = @"Чат выключен. Включи «Чат трансляций» в настройках TWIN.";
+        self.messageInput.enabled = NO;
+        self.sendButton.enabled = NO;
         return;
     }
 
     NSArray *grantedScopes = [[NSUserDefaults standardUserDefaults] arrayForKey:@"TWINGrantedOAuthScopes"];
-    if (grantedScopes && ![grantedScopes containsObject:@"chat:read"]) {
-        self.statusLabel.text = @"У аккаунта нет разрешения chat:read. Выйди из Twitch и войди снова, чтобы выдать разрешение чату.";
+    if (![grantedScopes containsObject:@"chat:read"]) {
+        self.statusLabel.text = @"Нет разрешения chat:read. Выйди из Twitch и войди снова, чтобы подключить чат.";
         self.reconnectButton.hidden = YES;
+        self.messageInput.enabled = NO;
+        self.sendButton.enabled = NO;
         return;
     }
-    if (grantedScopes && ![grantedScopes containsObject:@"chat:edit"]) {
+    if (![grantedScopes containsObject:@"chat:edit"]) {
         self.statusLabel.text = @"Чтение чата доступно, но отправка требует chat:edit. Выйди из Twitch и войди снова, чтобы выдать разрешение.";
         self.messageInput.enabled = NO;
         self.sendButton.enabled = NO;
@@ -143,8 +147,10 @@
     NSString *token = [[TWINOAuthManager sharedManager] storedAccessToken];
     NSString *username = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINUserLogin"];
     if (token.length == 0 || username.length == 0) {
-        self.statusLabel.text = @"Для чата нужно войти через Twitch с разрешением chat:read. Сначала настрой Client ID.";
+        self.statusLabel.text = @"Для чата нужно войти через Twitch с разрешением chat:read и chat:edit. Сначала настрой Client ID.";
         self.reconnectButton.hidden = YES;
+        self.messageInput.enabled = NO;
+        self.sendButton.enabled = NO;
         return;
     }
     self.reconnectButton.hidden = YES;
