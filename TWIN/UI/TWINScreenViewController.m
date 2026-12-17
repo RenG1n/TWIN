@@ -477,27 +477,30 @@
         return;
     }
 
+    __weak typeof(self) weakSelf = self;
     [[TWINTwitchAPIClient sharedClient] getFollowedStreamsWithCompletion:^(NSArray<NSDictionary *> * _Nullable items, NSError * _Nullable error) {
-        [self removeLiveStreamViews];
-
-        if (error) {
-            UIView *errorCard = [self cardWithTitle:@"Не удалось загрузить эфиры" detail:error.localizedDescription];
-            [self.contentStack addArrangedSubview:errorCard];
-            [self.followedStreamCards addObject:errorCard];
-            return;
-        }
-        if (items.count == 0) {
-            UIView *emptyCard = [self cardWithTitle:@"Сейчас никто не в эфире" detail:@"Среди каналов, на которые ты подписан, нет активных трансляций."];
-            [self.contentStack addArrangedSubview:emptyCard];
-            [self.followedStreamCards addObject:emptyCard];
-            return;
-        }
-
-        for (NSDictionary *item in items) {
-            UIView *button = [self streamButtonForItem:item];
-            [self.contentStack addArrangedSubview:button];
-            [self.followedStreamCards addObject:button];
-        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf || !strongSelf.isViewLoaded || strongSelf.screenType != TWINScreenTypeFollowing) return;
+            [strongSelf removeLiveStreamViews];
+            if (error) {
+                UIView *errorCard = [strongSelf cardWithTitle:@"Не удалось загрузить эфиры" detail:error.localizedDescription];
+                [strongSelf.contentStack addArrangedSubview:errorCard];
+                [strongSelf.followedStreamCards addObject:errorCard];
+                return;
+            }
+            if (items.count == 0) {
+                UIView *emptyCard = [strongSelf cardWithTitle:@"Сейчас никто не в эфире" detail:@"Среди каналов, на которые ты подписан, нет активных трансляций."];
+                [strongSelf.contentStack addArrangedSubview:emptyCard];
+                [strongSelf.followedStreamCards addObject:emptyCard];
+                return;
+            }
+            for (NSDictionary *item in items) {
+                UIView *button = [strongSelf streamButtonForItem:item];
+                [strongSelf.contentStack addArrangedSubview:button];
+                [strongSelf.followedStreamCards addObject:button];
+            }
+        });
     }];
 }
 
