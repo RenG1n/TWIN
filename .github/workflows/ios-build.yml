@@ -1,5 +1,9 @@
 name: TWIN iOS Build
 
+concurrency:
+  group: twin-ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [main]
