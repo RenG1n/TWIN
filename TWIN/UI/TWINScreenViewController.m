@@ -13,6 +13,8 @@
 @property (nonatomic, assign) NSUInteger streamRequestGeneration;
 @property (nonatomic, assign) BOOL streamRequestInProgress;
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *followedChannelItems;
+@property (nonatomic, strong) NSMutableSet<NSString *> *loadedFollowedChannelLogins;
+@property (nonatomic, strong) NSMutableArray<UIView *> *followedChannelTransientViews;
 @property (nonatomic, strong) UIStackView *followedChannelStack;
 @property (nonatomic, strong) UIButton *loadMoreFollowedChannelsButton;
 @property (nonatomic, copy) NSString *followedChannelsCursor;
@@ -1108,11 +1110,13 @@
         [view removeFromSuperview];
     }
     self.loadMoreFollowedChannelsButton = nil;
+    self.followedChannelTransientViews = [NSMutableArray array];
 }
 
 - (void)loadFollowedChannels {
     if (self.followedChannelRequestInProgress) return;
     self.followedChannelItems = [NSMutableArray array];
+    self.loadedFollowedChannelLogins = [NSMutableSet set];
     self.followedChannelsCursor = nil;
     [self clearFollowedChannelStack];
     [self.followedChannelStack addArrangedSubview:[self cardWithTitle:@"Загружаем подписки…" detail:@"Получаем список каналов Twitch."]];
@@ -1137,6 +1141,12 @@
     self.followedChannelRequestInProgress = YES;
     NSUInteger generation = ++self.followedChannelRequestGeneration;
 
+    for (UIView *view in self.followedChannelTransientViews.copy) {
+        [self.followedChannelStack removeArrangedSubview:view];
+        [view removeFromSuperview];
+    }
+    [self.followedChannelTransientViews removeAllObjects];
+
     if (self.loadMoreFollowedChannelsButton) {
         [self.followedChannelStack removeArrangedSubview:self.loadMoreFollowedChannelsButton];
         [self.loadMoreFollowedChannelsButton removeFromSuperview];
@@ -1153,13 +1163,16 @@
         if (error) {
             if (cursor.length == 0) [strongSelf clearFollowedChannelStack];
             NSString *detail = error.localizedDescription ?: @"Не удалось загрузить список подписок.";
-            [strongSelf.followedChannelStack addArrangedSubview:[strongSelf cardWithTitle:@"Ошибка загрузки подписок" detail:detail]];
+            UIView *errorCard = [strongSelf cardWithTitle:@"Ошибка загрузки подписок" detail:detail];
+            [strongSelf.followedChannelStack addArrangedSubview:errorCard];
+            [strongSelf.followedChannelTransientViews addObject:errorCard];
             UIButton *retry = [UIButton buttonWithType:UIButtonTypeSystem];
             [retry setTitle:@"Повторить загрузку" forState:UIControlStateNormal];
             [retry setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
             retry.titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold];
             [retry addTarget:strongSelf action:@selector(retryFollowedChannels) forControlEvents:UIControlEventTouchUpInside];
             [strongSelf.followedChannelStack addArrangedSubview:retry];
+            [strongSelf.followedChannelTransientViews addObject:retry];
             return;
         }
 
@@ -1167,22 +1180,26 @@
         // Subsequent pages preserve all previously loaded channel cards.
         if (cursor.length == 0) [strongSelf clearFollowedChannelStack];
 
+        NSISO8601DateFormatter *isoFormatter = [[NSISO8601DateFormatter alloc] init];
+        NSDateFormatter *displayFormatter = [[NSDateFormatter alloc] init];
+        displayFormatter.dateStyle = NSDateFormatterMediumStyle;
+        displayFormatter.timeStyle = NSDateFormatterNoStyle;
+
         for (NSDictionary *item in items) {
             if (![item isKindOfClass:[NSDictionary class]]) continue;
             NSString *login = [item[@"broadcaster_login"] isKindOfClass:[NSString class]] ? item[@"broadcaster_login"] : @"";
             if (![strongSelf isValidChannelLogin:login]) continue;
+            NSString *normalizedLogin = login.lowercaseString;
+            if ([strongSelf.loadedFollowedChannelLogins containsObject:normalizedLogin]) continue;
+            [strongSelf.loadedFollowedChannelLogins addObject:normalizedLogin];
             [strongSelf.followedChannelItems addObject:item];
 
             NSString *name = [item[@"broadcaster_name"] isKindOfClass:[NSString class]] ? item[@"broadcaster_name"] : login;
             NSString *followedAt = [item[@"followed_at"] isKindOfClass:[NSString class]] ? item[@"followed_at"] : @"";
             NSString *dateLabel = @"Канал Twitch";
             if (followedAt.length > 0) {
-                NSISO8601DateFormatter *isoFormatter = [[NSISO8601DateFormatter alloc] init];
                 NSDate *followDate = [isoFormatter dateFromString:followedAt];
                 if (followDate) {
-                    NSDateFormatter *displayFormatter = [[NSDateFormatter alloc] init];
-                    displayFormatter.dateStyle = NSDateFormatterMediumStyle;
-                    displayFormatter.timeStyle = NSDateFormatterNoStyle;
                     dateLabel = [NSString stringWithFormat:@"Подписка с %@", [displayFormatter stringFromDate:followDate]];
                 }
             }
@@ -1203,7 +1220,8 @@
             [strongSelf.followedChannelStack addArrangedSubview:channelButton];
         }
 
-        strongSelf.followedChannelsCursor = nextCursor;
+        BOOL hasAnotherPage = nextCursor.length > 0 && ![nextCursor isEqualToString:(cursor ?: @"")];
+        strongSelf.followedChannelsCursor = hasAnotherPage ? nextCursor : nil;
         if (strongSelf.followedChannelItems.count == 0) {
             [strongSelf.followedChannelStack addArrangedSubview:[strongSelf cardWithTitle:@"Подписок пока нет" detail:@"Каналы, на которые ты подпишешься в Twitch, появятся здесь."]];
         }
@@ -1326,6 +1344,8 @@
     self.profileNameLabel = nil;
     self.profileDetailLabel = nil;
     self.followedChannelItems = nil;
+    self.loadedFollowedChannelLogins = nil;
+    self.followedChannelTransientViews = nil;
     self.followedChannelStack = nil;
     self.loadMoreFollowedChannelsButton = nil;
 
