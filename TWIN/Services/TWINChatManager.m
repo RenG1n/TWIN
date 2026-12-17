@@ -36,6 +36,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 @property (nonatomic, assign) NSUInteger pendingMessageAcknowledgements;
 @property (nonatomic, assign) BOOL receivedInitialUserState;
 @property (nonatomic, assign) BOOL receivedInitialRoomState;
+@property (nonatomic, assign) NSTimeInterval channelSlowModeSeconds;
 @property (nonatomic, assign) BOOL stopping;
 - (BOOL)sendLine:(NSString *)line;
 - (BOOL)enqueueLine:(NSString *)line completion:(nullable void (^)(BOOL success))completion;
@@ -83,6 +84,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         self.pendingMessageAcknowledgements = 0;
         self.receivedInitialUserState = NO;
         self.receivedInitialRoomState = NO;
+        self.channelSlowModeSeconds = 0.0;
         self.stopping = NO;
 
         CFReadStreamRef readStream = NULL;
@@ -200,6 +202,25 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     }
     if ([line containsString:@" ROOMSTATE #"]) {
         self.receivedInitialRoomState = YES;
+        // Twitch includes the channel's slow-mode interval as a ROOMSTATE tag.
+        // Keep the last known value when a partial ROOMSTATE update omits it.
+        if ([line hasPrefix:@"@"]) {
+            NSRange tagEnd = [line rangeOfString:@" "];
+            if (tagEnd.location != NSNotFound && tagEnd.location > 1) {
+                NSString *tagText = [line substringWithRange:NSMakeRange(1, tagEnd.location - 1)];
+                for (NSString *entry in [tagText componentsSeparatedByString:@";"]) {
+                    if ([entry hasPrefix:@"slow="]) {
+                        NSString *rawValue = [entry substringFromIndex:5];
+                        NSScanner *scanner = [NSScanner scannerWithString:rawValue];
+                        NSInteger seconds = 0;
+                        if ([scanner scanInteger:&seconds] && scanner.isAtEnd && seconds >= 0) {
+                            self.channelSlowModeSeconds = (NSTimeInterval)seconds;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
         if (self.receivedInitialUserState && !self.joinedChannel) {
             self.joinedChannel = YES;
             [self notifyStatus:[NSString stringWithFormat:@"Чат подключён: %@", self.channel]];
@@ -418,8 +439,9 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         return [NSError errorWithDomain:@"TWIN.Chat" code:5 userInfo:@{NSLocalizedDescriptionKey:@"Локальный лимит TWIN: уже отправлено 20 сообщений за последние 30 секунд для этого аккаунта. Подожди немного."}];
     }
     NSTimeInterval elapsed = timestamp - lastForChannel;
-    if (lastForChannel > 0.0 && elapsed < 1.0) {
-        NSTimeInterval remaining = MAX(0.0, 1.0 - elapsed);
+    NSTimeInterval requiredDelay = MAX(1.0, self.channelSlowModeSeconds);
+    if (lastForChannel > 0.0 && elapsed < requiredDelay) {
+        NSTimeInterval remaining = MAX(0.0, requiredDelay - elapsed);
         [defaults setObject:recent forKey:TWINChatSendHistoryKey];
         return [NSError errorWithDomain:@"TWIN.Chat" code:6 userInfo:@{NSLocalizedDescriptionKey:[NSString stringWithFormat:@"Подожди %.1f с перед следующим сообщением в этом канале.", remaining]}];
     }
@@ -525,6 +547,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     self.pendingMessageAcknowledgements = 0;
     self.receivedInitialUserState = NO;
     self.receivedInitialRoomState = NO;
+    self.channelSlowModeSeconds = 0.0;
     [self failPendingOutgoingFrames];
 }
 
