@@ -54,6 +54,7 @@
 - (void)showMiniPlayerWithWebView:(WKWebView *)webView channelName:(NSString *)channelName channelLogin:(NSString *)channelLogin {
     if (!webView) return;
     [NSLayoutConstraint deactivateConstraints:self.miniPlayerConstraints];
+    self.miniPlayerConstraints = nil;
     if (self.miniPlayerWebView && self.miniPlayerWebView != webView) {
         [self.miniPlayerWebView stopLoading];
         [self.miniPlayerWebView removeFromSuperview];
@@ -148,6 +149,7 @@
     player.channelName = self.miniPlayerChannelName;
     player.channelLogin = self.miniPlayerChannelLogin;
     [NSLayoutConstraint deactivateConstraints:self.miniPlayerConstraints];
+    self.miniPlayerConstraints = nil;
     [player adoptWebView:self.miniPlayerWebView];
 
     [self.miniPlayerContainer removeFromSuperview];
@@ -160,6 +162,7 @@
 
 - (void)closeMiniPlayer {
     [NSLayoutConstraint deactivateConstraints:self.miniPlayerConstraints];
+    self.miniPlayerConstraints = nil;
     [self.miniPlayerWebView stopLoading];
     self.miniPlayerWebView.navigationDelegate = nil;
     self.miniPlayerWebView.UIDelegate = nil;
