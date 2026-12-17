@@ -8,4 +8,5 @@ typedef void (^TWINAPICompletion)(NSArray<NSDictionary *> * _Nullable items, NSE
 - (void)searchChannelsWithQuery:(NSString *)query completion:(TWINAPICompletion)completion;
 - (void)searchCategoriesWithQuery:(NSString *)query completion:(TWINAPICompletion)completion;
 - (void)getFollowedStreamsWithCompletion:(TWINAPICompletion)completion;
+- (void)getTopStreamsWithCompletion:(TWINAPICompletion)completion;
 @end
