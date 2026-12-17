@@ -248,18 +248,20 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     });
 }
 
-- (void)sendLine:(NSString *)line {
-    if (!self.writeStream || !CFWriteStreamCanAcceptBytes(self.writeStream)) return;
+- (BOOL)sendLine:(NSString *)line {
+    if (!self.writeStream || !CFWriteStreamCanAcceptBytes(self.writeStream)) return NO;
     NSData *data = [[line stringByAppendingString:@"\r\n"] dataUsingEncoding:NSUTF8StringEncoding];
+    if (data.length == 0) return NO;
     const uint8_t *bytes = data.bytes;
     CFIndex remaining = (CFIndex)data.length;
     CFIndex offset = 0;
     while (remaining > 0) {
         CFIndex written = CFWriteStreamWrite(self.writeStream, bytes + offset, remaining);
-        if (written <= 0) break;
+        if (written <= 0) return NO;
         offset += written;
         remaining -= written;
     }
+    return YES;
 }
 
 - (void)notifyStatus:(NSString *)status {
@@ -289,7 +291,12 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
             if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(stateError); });
             return;
         }
-        [self sendLine:[NSString stringWithFormat:@"PRIVMSG #%@ :%@", self.channel, cleanMessage]];
+        BOOL written = [self sendLine:[NSString stringWithFormat:@"PRIVMSG #%@ :%@", self.channel, cleanMessage]];
+        if (!written) {
+            NSError *writeError = [NSError errorWithDomain:@"TWIN.Chat" code:3 userInfo:@{NSLocalizedDescriptionKey:@"Не удалось передать сообщение в Twitch. Текст сохранён — попробуй отправить ещё раз."}];
+            if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(writeError); });
+            return;
+        }
         if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil); });
     });
 }
