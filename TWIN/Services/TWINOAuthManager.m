@@ -288,6 +288,8 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
                 return;
             }
             [[NSUserDefaults standardUserDefaults] setObject:userID forKey:@"TWINUserID"];
+            NSArray *grantedScopes = [payload[@"scopes"] isKindOfClass:[NSArray class]] ? payload[@"scopes"] : @[];
+            [[NSUserDefaults standardUserDefaults] setObject:grantedScopes forKey:@"TWINGrantedOAuthScopes"];
             [[TWINTwitchAPIClient sharedClient] configureWithClientID:strongSelf.clientID accessToken:accessToken];
             NSString *login = payload[@"login"];
             if (login.length > 0) {
@@ -394,6 +396,7 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
     [TWINKeychainStore deleteValueForKey:TWINRefreshTokenKey];
     [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"TWINUserID"];
     [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"TWINUserLogin"];
+    [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"TWINGrantedOAuthScopes"];
     [[NSUserDefaults standardUserDefaults] setDouble:0 forKey:@"TWINLastOAuthValidation"];
     [[TWINTwitchAPIClient sharedClient] configureWithClientID:self.clientID accessToken:@""];
 }
