@@ -5,7 +5,7 @@ NS_ASSUME_NONNULL_BEGIN
 @class TWINChatManager;
 
 @protocol TWINChatManagerDelegate <NSObject>
-- (void)chatManager:(TWINChatManager *)manager didReceiveMessageFromUser:(NSString *)username text:(NSString *)text;
+- (void)chatManager:(TWINChatManager *)manager didReceiveMessageFromUser:(NSString *)username displayName:(NSString *)displayName color:(nullable NSString *)color badges:(NSArray<NSString *> *)badges text:(NSString *)text;
 - (void)chatManager:(TWINChatManager *)manager didUpdateStatus:(NSString *)status;
 @end
 
