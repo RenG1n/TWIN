@@ -1,0 +1,62 @@
+name: TWIN iOS Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build TWIN for iOS
+    runs-on: macos-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Validate project and property list
+        run: |
+          plutil -lint TWIN/Info.plist
+          plutil -lint TWIN.xcodeproj/project.pbxproj
+
+      - name: Build unsigned iOS app
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project TWIN.xcodeproj \
+            -scheme TWIN \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/TWINDerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build | tee "$RUNNER_TEMP/twin-build.log"
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="$RUNNER_TEMP/TWINDerivedData/Build/Products/Release-iphoneos/TWIN.app"
+          test -d "$APP_PATH"
+          mkdir -p "$RUNNER_TEMP/TWINPackage/Payload"
+          cp -R "$APP_PATH" "$RUNNER_TEMP/TWINPackage/Payload/TWIN.app"
+          cd "$RUNNER_TEMP/TWINPackage"
+          /usr/bin/zip -qry "$GITHUB_WORKSPACE/TWIN-unsigned.ipa" Payload
+          cp -R "$APP_PATH" "$GITHUB_WORKSPACE/TWIN.app"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: TWIN-iOS-unsigned
+          path: |
+            TWIN-unsigned.ipa
+            TWIN.app
+            ${{ runner.temp }}/twin-build.log
+          if-no-files-found: error
+          retention-days: 14
