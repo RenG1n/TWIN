@@ -115,55 +115,177 @@
     return button;
 }
 
-- (void)buildHomeScreen {
-    [self addHeader:@"Трансляции для тебя" subtitle:@"Следи за любимыми каналами без лишнего шума."];
-    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Твой Twitch — в одном месте"
-                                                       detail:@"Поиск и личные подписки подключаются через официальный Twitch API после входа."]];
-    [self.contentStack addArrangedSubview:[self labelWithText:@"БЫСТРЫЙ ДОСТУП" size:11.0 weight:UIFontWeightBold color:TWINColorTextSecondary()]];
-    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Предпросмотр плеера"
-                                                       detail:@"Открой экран будущего видеоплеера и посмотри его компоновку."]];
-    [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Обновить прямые эфиры" action:@selector(loadTopStreams)]];
-    self.streamItems = [NSMutableArray array];
-    self.liveStreamViews = [NSMutableArray array];
-    if ([[TWINOAuthManager sharedManager] storedAccessToken].length > 0) {
-        [self loadTopStreams];
-    } else {
-        [self.contentStack addArrangedSubview:[self cardWithTitle:@"Гостевой режим"
-                                                           detail:@"Для поиска и списка прямых эфиров Twitch API требуется доступ к аккаунту. Войди через официальный Twitch, чтобы загрузить реальные каналы."]];
-        [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Войти через Twitch" action:@selector(showOAuthNotice)]];
+- (NSArray<NSString *> *)savedFavoriteChannels {
+    NSArray *stored = [[NSUserDefaults standardUserDefaults] stringArrayForKey:@"TWINFavoriteChannels"];
+    return stored ?: @[];
+}
+
+- (BOOL)isValidChannelLogin:(NSString *)login {
+    if (login.length < 1 || login.length > 25) return NO;
+    NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"];
+    return [login rangeOfCharacterFromSet:[allowed invertedSet]].location == NSNotFound;
+}
+
+- (void)saveFavoriteChannel:(NSString *)login {
+    NSString *normalized = [login.lowercaseString stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (![self isValidChannelLogin:normalized]) return;
+    NSMutableArray<NSString *> *favorites = [[self savedFavoriteChannels] mutableCopy];
+    if (![favorites containsObject:normalized]) {
+        [favorites addObject:normalized];
+        [[NSUserDefaults standardUserDefaults] setObject:favorites forKey:@"TWINFavoriteChannels"];
     }
 }
 
-- (void)buildFollowingScreen {
-    [self addHeader:@"Подписки" subtitle:@"Эфиры каналов, на которые ты подписан в Twitch."];
-    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Подключи аккаунт Twitch"
-                                                       detail:@"Личные подписки доступны после официальной авторизации."]];
-    [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Войти через Twitch" action:@selector(showOAuthNotice)]];
-    [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Обновить эфиры" action:@selector(loadFollowedStreams)]];
-    self.followedStreamCards = [NSMutableArray array];
-    self.streamItems = [NSMutableArray array];
-    self.liveStreamViews = self.followedStreamCards;
-    if ([[TWINOAuthManager sharedManager] storedAccessToken].length > 0) {
-        NSString *userID = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINUserID"];
-        if (userID.length > 0) {
-            [self loadFollowedStreams];
-        } else {
-            [self.contentStack addArrangedSubview:[self cardWithTitle:@"Проверяем аккаунт"
-                                                               detail:@"Подтверждаем сессию Twitch. Через несколько секунд можно обновить список эфиров."]];
+- (void)openChannelLogin:(NSString *)login {
+    NSString *normalized = [login.lowercaseString stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (![self isValidChannelLogin:normalized]) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Некорректный канал"
+            message:@"Введи Twitch-логин: от 1 до 25 символов, только латинские буквы, цифры и _."
+            preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Понятно" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:alert animated:YES completion:nil];
+        return;
+    }
+    TWINPlayerViewController *player = [[TWINPlayerViewController alloc] init];
+    player.channelLogin = normalized;
+    player.channelName = [NSString stringWithFormat:@"@%@", normalized];
+    [self.navigationController pushViewController:player animated:YES];
+}
+
+- (void)promptForChannel {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Открыть Twitch-канал"
+        message:@"Введи логин канала. Client ID и вход в аккаунт не нужны."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"например, shroud";
+        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+        field.keyboardType = UIKeyboardTypeASCIICapable;
+    }];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Открыть" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        [self openChannelLogin:alert.textFields.firstObject.text ?: @""];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)buildHomeScreen {
+    [self addHeader:@"Трансляции для тебя" subtitle:@"Открывай каналы Twitch без авторизации и Client ID."];
+    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Гостевой режим"
+        detail:@"Пока Twitch API не подключён, каналы можно открывать напрямую по логину."]];
+    [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Открыть канал" action:@selector(promptForChannel)]];
+    [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Обновить прямые эфиры" action:@selector(loadTopStreams)]];
+    [self.contentStack addArrangedSubview:[self labelWithText:@"ИЗБРАННЫЕ КАНАЛЫ" size:11.0 weight:UIFontWeightBold color:TWINColorTextSecondary()]];
+    NSArray<NSString *> *favorites = [self savedFavoriteChannels];
+    if (favorites.count == 0) {
+        [self.contentStack addArrangedSubview:[self cardWithTitle:@"Пока пусто"
+            detail:@"Добавляй каналы в избранное на вкладке «Подписки»."]];
+    } else {
+        for (NSString *login in favorites) {
+            [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:[NSString stringWithFormat:@"▶  %@", login]
+                action:@selector(openFavoriteFromHome:)]];
+            UIButton *last = (UIButton *)self.contentStack.arrangedSubviews.lastObject;
+            last.accessibilityIdentifier = login;
         }
+    }
+    if ([[TWINOAuthManager sharedManager] storedAccessToken].length > 0) {
+        self.streamItems = [NSMutableArray array];
+        self.liveStreamViews = [NSMutableArray array];
+        [self loadTopStreams];
+    }
+}
+
+- (void)openFavoriteFromHome:(UIButton *)sender {
+    [self openChannelLogin:sender.accessibilityIdentifier ?: @""];
+}
+
+- (void)buildFollowingScreen {
+    [self addHeader:@"Избранное" subtitle:@"Локальный список каналов на этом устройстве."];
+    [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Добавить канал" action:@selector(promptToAddFavorite)]];
+    NSArray<NSString *> *favorites = [self savedFavoriteChannels];
+    if (favorites.count == 0) {
+        [self.contentStack addArrangedSubview:[self cardWithTitle:@"Список пока пуст"
+            detail:@"Добавь Twitch-логин вручную. Список сохранится на устройстве и не требует аккаунта."]];
+        return;
+    }
+    for (NSUInteger index = 0; index < favorites.count; index++) {
+        NSString *login = favorites[index];
+        UIView *row = [[UIView alloc] initWithFrame:CGRectZero];
+        row.backgroundColor = TWINColorSurface();
+        row.layer.cornerRadius = 14.0;
+        UIButton *open = [UIButton buttonWithType:UIButtonTypeSystem];
+        [open setTitle:[NSString stringWithFormat:@"▶  %@", login] forState:UIControlStateNormal];
+        [open setTitleColor:TWINColorTextPrimary() forState:UIControlStateNormal];
+        open.titleLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
+        open.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+        open.tag = (NSInteger)index;
+        [open addTarget:self action:@selector(openFavoriteAtIndex:) forControlEvents:UIControlEventTouchUpInside];
+        UIButton *remove = [UIButton buttonWithType:UIButtonTypeSystem];
+        [remove setTitle:@"Убрать" forState:UIControlStateNormal];
+        [remove setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
+        remove.titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold];
+        remove.tag = (NSInteger)index;
+        [remove addTarget:self action:@selector(removeFavoriteAtIndex:) forControlEvents:UIControlEventTouchUpInside];
+        open.translatesAutoresizingMaskIntoConstraints = NO;
+        remove.translatesAutoresizingMaskIntoConstraints = NO;
+        [row addSubview:open];
+        [row addSubview:remove];
+        [NSLayoutConstraint activateConstraints:@[
+            [row.heightAnchor constraintEqualToConstant:58.0],
+            [open.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:14.0],
+            [open.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+            [open.trailingAnchor constraintLessThanOrEqualToAnchor:remove.leadingAnchor constant:-8.0],
+            [remove.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-14.0],
+            [remove.centerYAnchor constraintEqualToAnchor:row.centerYAnchor]
+        ]];
+        [self.contentStack addArrangedSubview:row];
+    }
+}
+
+- (void)promptToAddFavorite {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Добавить канал"
+        message:@"Введи Twitch-логин канала."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"логин канала";
+        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+        field.keyboardType = UIKeyboardTypeASCIICapable;
+    }];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Сохранить" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        NSString *login = alert.textFields.firstObject.text ?: @"";
+        if (![self isValidChannelLogin:login]) {
+            [self openChannelLogin:login];
+            return;
+        }
+        [self saveFavoriteChannel:login];
+        [self rebuildCurrentScreen];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)openFavoriteAtIndex:(UIButton *)sender {
+    NSArray<NSString *> *favorites = [self savedFavoriteChannels];
+    if (sender.tag >= 0 && sender.tag < (NSInteger)favorites.count) {
+        [self openChannelLogin:favorites[(NSUInteger)sender.tag]];
+    }
+}
+
+- (void)removeFavoriteAtIndex:(UIButton *)sender {
+    NSMutableArray<NSString *> *favorites = [[self savedFavoriteChannels] mutableCopy];
+    if (sender.tag >= 0 && sender.tag < (NSInteger)favorites.count) {
+        [favorites removeObjectAtIndex:(NSUInteger)sender.tag];
+        [[NSUserDefaults standardUserDefaults] setObject:favorites forKey:@"TWINFavoriteChannels"];
+        [self rebuildCurrentScreen];
     }
 }
 
 - (void)buildSearchScreen {
-    [self addHeader:@"Поиск" subtitle:@"Находи стримеров и категории Twitch."];
-    self.searchTypeControl = [[UISegmentedControl alloc] initWithItems:@[@"Каналы", @"Категории"]];
-    self.searchTypeControl.selectedSegmentIndex = 0;
-    self.searchTypeControl.tintColor = TWINColorPurple();
-    [self.contentStack addArrangedSubview:self.searchTypeControl];
-
+    [self addHeader:@"Поиск" subtitle:@"Без Client ID можно сразу открыть канал по его Twitch-логину."];
     UISearchBar *searchBar = [[UISearchBar alloc] initWithFrame:CGRectZero];
     searchBar.delegate = self;
-    searchBar.placeholder = @"Имя стримера или игра";
+    searchBar.placeholder = @"Введи логин канала";
     searchBar.searchBarStyle = UISearchBarStyleMinimal;
     searchBar.barStyle = UIBarStyleBlack;
     searchBar.tintColor = TWINColorPurple();
@@ -171,27 +293,9 @@
     searchBar.layer.cornerRadius = 12.0;
     searchBar.clipsToBounds = YES;
     [self.contentStack addArrangedSubview:searchBar];
-    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Поиск по Twitch"
-                                                       detail:@"Введи название канала. Для реальных результатов сначала подключи аккаунт Twitch."]];
-}
-
-- (void)buildProfileScreen {
-    [self addHeader:@"Профиль" subtitle:@"Твой аккаунт Twitch и настройки просмотра."];
-    NSString *login = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINUserLogin"];
-    BOOL signedIn = [[TWINOAuthManager sharedManager] storedAccessToken].length > 0;
-    NSString *profileTitle = signedIn ? (login.length > 0 ? [NSString stringWithFormat:@"@%@", login] : @"Аккаунт Twitch подключён") : @"Гостевой режим";
-    NSString *profileDetail = signedIn ? @"Авторизация выполнена через официальный Twitch OAuth." : @"Подключи аккаунт, чтобы открыть личные подписки и профиль.";
-    [self.contentStack addArrangedSubview:[self cardWithTitle:profileTitle detail:profileDetail]];
-    [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:(signedIn ? @"Выйти из Twitch" : @"Подключить Twitch") action:(signedIn ? @selector(signOutFromTwitch) : @selector(showOAuthNotice))]];
-}
-
-- (void)buildSettingsScreen {
-    [self addHeader:@"Настройки" subtitle:@"Управляй качеством и расходом ресурсов."];
-    [self addSettingRow:@"Чат трансляций" detail:@"Выключен по умолчанию, чтобы экономить память." key:@"TWINChatEnabled" defaultValue:NO];
-    [self addSettingRow:@"Автоматическое качество" detail:@"Выбор доступного качества будет учитывать соединение." key:@"TWINAutoQuality" defaultValue:YES];
-    [self addSettingRow:@"Экономия памяти" detail:@"Минимизирует фоновые задачи и лишние обновления." key:@"TWINMemorySaver" defaultValue:YES];
-    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Версия 0.1.0"
-                                                       detail:@"Ранняя сборка интерфейса. Авторизация и воспроизведение реальных трансляций ещё не подключены."]];
+    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Как это работает"
+        detail:@"Нажми «Поиск» на клавиатуре — TWIN откроет официальный мобильный Twitch. Результаты поиска и категории через API добавим после настройки Client ID."]];
+    [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Ввести логин вручную" action:@selector(promptForChannel)]];
 }
 
 - (void)addSettingRow:(NSString *)title detail:(NSString *)detail key:(NSString *)key defaultValue:(BOOL)defaultValue {
@@ -400,38 +504,8 @@
 - (void)searchBarSearchButtonClicked:(UISearchBar *)searchBar {
     [searchBar resignFirstResponder];
     NSString *query = [searchBar.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    if (query.length == 0) {
-        return;
-    }
-
-    TWINAPICompletion completion = ^(NSArray<NSDictionary *> * _Nullable items, NSError * _Nullable error) {
-        NSString *message = nil;
-        if (error) {
-            message = error.localizedDescription;
-        } else if (items.count == 0) {
-            message = self.searchTypeControl.selectedSegmentIndex == 1 ? @"Категории по этому запросу не найдены." : @"Каналы по этому запросу не найдены.";
-        } else {
-            NSMutableArray<NSString *> *lines = [NSMutableArray array];
-            NSUInteger limit = MIN(items.count, 6);
-            for (NSUInteger index = 0; index < limit; index++) {
-                NSDictionary *item = items[index];
-                NSString *name = self.searchTypeControl.selectedSegmentIndex == 1 ? (item[@"name"] ?: @"Категория") : (item[@"display_name"] ?: item[@"broadcaster_login"] ?: @"Канал");
-                NSString *detail = self.searchTypeControl.selectedSegmentIndex == 1 ? @"" : (item[@"title"] ?: @"");
-                [lines addObject:detail.length > 0 ? [NSString stringWithFormat:@"%@ — %@", name, detail] : name];
-            }
-            message = [lines componentsJoinedByString:@"\n"];
-        }
-
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Результаты Twitch" message:message preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Закрыть" style:UIAlertActionStyleDefault handler:nil]];
-        [self presentViewController:alert animated:YES completion:nil];
-    };
-
-    if (self.searchTypeControl.selectedSegmentIndex == 1) {
-        [[TWINTwitchAPIClient sharedClient] searchCategoriesWithQuery:query completion:completion];
-    } else {
-        [[TWINTwitchAPIClient sharedClient] searchChannelsWithQuery:query completion:completion];
-    }
+    if (query.length == 0) return;
+    [self openChannelLogin:query];
 }
 
 @end
