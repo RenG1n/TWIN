@@ -346,7 +346,7 @@
 - (void)performCategorySearch:(NSString *)query {
     NSString *cleanQuery = [query stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (cleanQuery.length == 0) return;
-    NSString *clientID = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"TwitchClientID"];
+    NSString *clientID = [self configuredTwitchClientID];
     NSString *token = [[TWINOAuthManager sharedManager] storedAccessToken];
     if (clientID.length == 0 || token.length == 0) {
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Нужен Twitch API"
@@ -456,7 +456,7 @@
         return;
     }
 
-    NSString *clientID = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"TwitchClientID"];
+    NSString *clientID = [self configuredTwitchClientID];
     NSString *token = [[TWINOAuthManager sharedManager] storedAccessToken];
     if (clientID.length == 0 || token.length == 0) {
         [self openChannelLogin:cleanQuery];
@@ -525,7 +525,7 @@
     [self addHeader:@"Профиль" subtitle:@"Состояние подключения TWIN."];
     NSString *login = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINUserLogin"];
     BOOL signedIn = [[TWINOAuthManager sharedManager] storedAccessToken].length > 0;
-    NSString *clientID = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"TwitchClientID"];
+    NSString *clientID = [self configuredTwitchClientID];
     BOOL apiConfigured = clientID.length > 0;
     NSString *profileTitle = signedIn ? (login.length > 0 ? [NSString stringWithFormat:@"@%@", login] : @"Аккаунт Twitch подключён") : @"Гостевой режим";
     NSString *profileDetail = signedIn ? @"Сохранённая сессия Twitch найдена на устройстве." : @"Можно открывать каналы и хранить избранное без входа.";
