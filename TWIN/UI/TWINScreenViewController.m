@@ -126,6 +126,14 @@
     return stored ?: @[];
 }
 
+- (NSString *)configuredTwitchClientID {
+    NSString *savedID = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINTwitchClientID"];
+    if (savedID.length > 0) {
+        return [savedID stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    }
+    return [[NSBundle mainBundle] objectForInfoDictionaryKey:@"TwitchClientID"] ?: @"";
+}
+
 - (BOOL)isValidChannelLogin:(NSString *)login {
     if (login.length < 1 || login.length > 25) return NO;
     NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"];
@@ -248,13 +256,13 @@
     }
 
     BOOL signedIn = [[TWINOAuthManager sharedManager] storedAccessToken].length > 0;
-    NSString *clientID = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"TwitchClientID"];
+    NSString *clientID = [self configuredTwitchClientID];
     [self.contentStack addArrangedSubview:[self labelWithText:@"ЭФИРЫ ИЗ ПОДПИСОК" size:11.0 weight:UIFontWeightBold color:TWINColorTextSecondary()]];
     if (signedIn && clientID.length > 0) {
         [self loadFollowedStreams];
     } else {
         NSString *detail = signedIn
-            ? @"Для загрузки эфиров добавь Twitch Client ID в настройки сборки."
+            ? @"Добавь Twitch Client ID в настройках приложения, чтобы загрузить эфиры."
             : @"Войди через Twitch после настройки Client ID — TWIN покажет активные эфиры каналов, на которые ты подписан.";
         [self.contentStack addArrangedSubview:[self cardWithTitle:@"Эфиры пока не подключены" detail:detail]];
     }
