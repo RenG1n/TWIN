@@ -18,6 +18,7 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
 @property (nonatomic, copy) NSString *codeVerifier;
 @property (nonatomic, copy) NSString *state;
 @property (nonatomic, copy) TWINOAuthCompletion pendingCompletion;
+@property (nonatomic, assign) BOOL refreshInProgress;
 @end
 
 @implementation TWINOAuthManager
@@ -307,8 +308,14 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
 }
 
 - (void)refreshStoredSession {
+    @synchronized (self) {
+        if (self.refreshInProgress) return;
+        self.refreshInProgress = YES;
+    }
+
     NSString *refreshToken = [TWINKeychainStore stringForKey:TWINRefreshTokenKey];
     if (refreshToken.length == 0 || self.clientID.length == 0) {
+        @synchronized (self) { self.refreshInProgress = NO; }
         [self signOut];
         return;
     }
@@ -329,18 +336,28 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
     __weak typeof(self) weakSelf = self;
     NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
-        if (!strongSelf || error) {
+        if (!strongSelf) {
+            return;
+        }
+        if (error) {
+            @synchronized (strongSelf) { strongSelf.refreshInProgress = NO; }
             return;
         }
 
         NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)response;
+        NSInteger statusCode = httpResponse.statusCode;
         NSError *jsonError = nil;
         NSDictionary *payload = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError] : nil;
         NSString *newAccessToken = [payload isKindOfClass:[NSDictionary class]] ? payload[@"access_token"] : nil;
         NSString *newRefreshToken = [payload isKindOfClass:[NSDictionary class]] ? payload[@"refresh_token"] : nil;
 
-        if (httpResponse.statusCode < 200 || httpResponse.statusCode >= 300 || newAccessToken.length == 0) {
+        if (statusCode == 400 || statusCode == 401 || statusCode == 403) {
+            @synchronized (strongSelf) { strongSelf.refreshInProgress = NO; }
             [strongSelf signOut];
+            return;
+        }
+        if (statusCode < 200 || statusCode >= 300 || newAccessToken.length == 0) {
+            @synchronized (strongSelf) { strongSelf.refreshInProgress = NO; }
             return;
         }
 
@@ -350,10 +367,12 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
             saved = [TWINKeychainStore saveString:newRefreshToken forKey:TWINRefreshTokenKey error:&keychainError];
         }
         if (!saved) {
+            @synchronized (strongSelf) { strongSelf.refreshInProgress = NO; }
             [strongSelf signOut];
             return;
         }
 
+        @synchronized (strongSelf) { strongSelf.refreshInProgress = NO; }
         [[TWINTwitchAPIClient sharedClient] configureWithClientID:strongSelf.clientID accessToken:newAccessToken];
         [[NSUserDefaults standardUserDefaults] setDouble:0 forKey:@"TWINLastOAuthValidation"];
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -392,6 +411,7 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
 }
 
 - (void)signOut {
+    @synchronized (self) { self.refreshInProgress = NO; }
     [TWINKeychainStore deleteValueForKey:TWINAccessTokenKey];
     [TWINKeychainStore deleteValueForKey:TWINRefreshTokenKey];
     [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"TWINUserID"];
