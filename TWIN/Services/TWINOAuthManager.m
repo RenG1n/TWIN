@@ -196,6 +196,121 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
     [task resume];
 }
 
+
+- (void)validateStoredSessionIfNeeded {
+    NSString *accessToken = [self storedAccessToken];
+    if (accessToken.length == 0) {
+        return;
+    }
+
+    NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+    NSTimeInterval lastValidation = [[NSUserDefaults standardUserDefaults] doubleForKey:@"TWINLastOAuthValidation"];
+    if (lastValidation > 0 && (now - lastValidation) < 3600.0) {
+        return;
+    }
+
+    self.clientID = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"TwitchClientID"] ?: @"";
+    if (self.clientID.length == 0) {
+        return;
+    }
+
+    NSURL *url = [NSURL URLWithString:@"https://id.twitch.tv/oauth2/validate"];
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url
+                                                           cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
+                                                       timeoutInterval:15.0];
+    request.HTTPMethod = @"GET";
+    [request setValue:[NSString stringWithFormat:@"Bearer %@", accessToken] forHTTPHeaderField:@"Authorization"];
+
+    __weak typeof(self) weakSelf = self;
+    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || error) {
+            return;
+        }
+
+        NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)response;
+        if (httpResponse.statusCode == 200 && data) {
+            NSError *jsonError = nil;
+            NSDictionary *payload = [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError];
+            NSString *returnedClientID = [payload isKindOfClass:[NSDictionary class]] ? payload[@"client_id"] : nil;
+            if (jsonError || ![returnedClientID isEqualToString:strongSelf.clientID]) {
+                [strongSelf signOut];
+                return;
+            }
+
+            [[TWINTwitchAPIClient sharedClient] configureWithClientID:strongSelf.clientID accessToken:accessToken];
+            NSString *login = payload[@"login"];
+            if (login.length > 0) {
+                [[NSUserDefaults standardUserDefaults] setObject:login forKey:@"TWINUserLogin"];
+            }
+            [[NSUserDefaults standardUserDefaults] setDouble:now forKey:@"TWINLastOAuthValidation"];
+            return;
+        }
+
+        if (httpResponse.statusCode == 401) {
+            [strongSelf refreshStoredSession];
+        }
+    }];
+    [task resume];
+}
+
+- (void)refreshStoredSession {
+    NSString *refreshToken = [TWINKeychainStore stringForKey:TWINRefreshTokenKey];
+    if (refreshToken.length == 0 || self.clientID.length == 0) {
+        [self signOut];
+        return;
+    }
+
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:TWINOAuthTokenURL]
+                                                           cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
+                                                       timeoutInterval:20.0];
+    request.HTTPMethod = @"POST";
+    [request setValue:@"application/x-www-form-urlencoded" forHTTPHeaderField:@"Content-Type"];
+    NSURLComponents *form = [[NSURLComponents alloc] init];
+    form.queryItems = @[
+        [NSURLQueryItem queryItemWithName:@"client_id" value:self.clientID],
+        [NSURLQueryItem queryItemWithName:@"grant_type" value:@"refresh_token"],
+        [NSURLQueryItem queryItemWithName:@"refresh_token" value:refreshToken]
+    ];
+    request.HTTPBody = [form.percentEncodedQuery dataUsingEncoding:NSUTF8StringEncoding];
+
+    __weak typeof(self) weakSelf = self;
+    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || error) {
+            return;
+        }
+
+        NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)response;
+        NSError *jsonError = nil;
+        NSDictionary *payload = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError] : nil;
+        NSString *newAccessToken = [payload isKindOfClass:[NSDictionary class]] ? payload[@"access_token"] : nil;
+        NSString *newRefreshToken = [payload isKindOfClass:[NSDictionary class]] ? payload[@"refresh_token"] : nil;
+
+        if (httpResponse.statusCode < 200 || httpResponse.statusCode >= 300 || newAccessToken.length == 0) {
+            [strongSelf signOut];
+            return;
+        }
+
+        NSError *keychainError = nil;
+        BOOL saved = [TWINKeychainStore saveString:newAccessToken forKey:TWINAccessTokenKey error:&keychainError];
+        if (saved && newRefreshToken.length > 0) {
+            saved = [TWINKeychainStore saveString:newRefreshToken forKey:TWINRefreshTokenKey error:&keychainError];
+        }
+        if (!saved) {
+            [strongSelf signOut];
+            return;
+        }
+
+        [[TWINTwitchAPIClient sharedClient] configureWithClientID:strongSelf.clientID accessToken:newAccessToken];
+        [[NSUserDefaults standardUserDefaults] setDouble:0 forKey:@"TWINLastOAuthValidation"];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [strongSelf validateStoredSessionIfNeeded];
+        });
+    }];
+    [task resume];
+}
+
 - (NSString *)randomBase64URLStringWithByteCount:(NSUInteger)count {
     if (count == 0) {
         return nil;
