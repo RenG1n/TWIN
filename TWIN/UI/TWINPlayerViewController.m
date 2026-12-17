@@ -2,7 +2,7 @@
 #import "TWINTheme.h"
 #import <WebKit/WebKit.h>
 
-@interface TWINPlayerViewController () <WKNavigationDelegate>
+@interface TWINPlayerViewController () <WKNavigationDelegate, WKUIDelegate>
 @property (nonatomic, strong) WKWebView *webView;
 @property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UIButton *externalButton;
@@ -48,6 +48,7 @@
     self.webView = [[WKWebView alloc] initWithFrame:CGRectZero configuration:configuration];
     self.webView.translatesAutoresizingMaskIntoConstraints = NO;
     self.webView.navigationDelegate = self;
+    self.webView.UIDelegate = self;
     self.webView.opaque = NO;
     self.webView.backgroundColor = [UIColor blackColor];
     self.webView.scrollView.backgroundColor = [UIColor blackColor];
@@ -159,6 +160,21 @@
     }
 }
 
+- (void)webView:(WKWebView *)webView createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration
+ forNavigationAction:(WKNavigationAction *)navigationAction windowFeatures:(WKWindowFeatures *)windowFeatures {
+    // Reuse the existing view for Twitch popups to avoid extra web processes.
+    if (navigationAction.targetFrame == nil && navigationAction.request.URL != nil) {
+        [webView loadRequest:navigationAction.request];
+    }
+}
+
+- (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)navigationAction
+ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
+    NSString *scheme = navigationAction.request.URL.scheme.lowercaseString;
+    BOOL allowed = [scheme isEqualToString:@"https"] || [scheme isEqualToString:@"http"];
+    decisionHandler(allowed ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
+}
+
 - (void)webView:(WKWebView *)webView didStartProvisionalNavigation:(WKNavigation *)navigation {
     [self.loadingIndicator startAnimating];
     self.retryButton.hidden = YES;
@@ -214,6 +230,7 @@
     if (self.isMovingFromParentViewController) {
         [self.webView stopLoading];
         self.webView.navigationDelegate = nil;
+        self.webView.UIDelegate = nil;
         [self.webView removeFromSuperview];
         self.webView = nil;
     }
