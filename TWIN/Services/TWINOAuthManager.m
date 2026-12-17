@@ -507,8 +507,8 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
         NSString *deviceCode = [payload isKindOfClass:[NSDictionary class]] ? payload[@"device_code"] : nil;
         NSString *userCode = [payload isKindOfClass:[NSDictionary class]] ? payload[@"user_code"] : nil;
         NSString *verificationURL = [payload isKindOfClass:[NSDictionary class]] ? payload[@"verification_uri"] : nil;
-        NSTimeInterval expiresIn = [payload[@"expires_in"] respondsToSelector:@selector(doubleValue)] ? [payload[@"expires_in"] doubleValue] : 0;
-        NSTimeInterval interval = [payload[@"interval"] respondsToSelector:@selector(doubleValue)] ? [payload[@"interval"] doubleValue] : 5.0;
+        NSTimeInterval expiresIn = [payload[@"expires_in"] isKindOfClass:[NSNumber class]] ? [payload[@"expires_in"] doubleValue] : 0;
+        NSTimeInterval interval = [payload[@"interval"] isKindOfClass:[NSNumber class]] ? [payload[@"interval"] doubleValue] : 5.0;
 
         if (error || http.statusCode < 200 || http.statusCode >= 300 || deviceCode.length == 0 || userCode.length == 0 || verificationURL.length == 0) {
             NSString *message = [payload isKindOfClass:[NSDictionary class]] ? (payload[@"message"] ?: payload[@"error"]) : nil;
