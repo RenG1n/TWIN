@@ -35,6 +35,27 @@ objc_files = sorted(APP.rglob("*.m"))
 require(bool(objc_files), "no Objective-C implementation files found")
 sources = {path: path.read_text(encoding="utf-8") for path in objc_files}
 
+# Confirm every Objective-C implementation is part of the actual Xcode compile phase.
+build_file_refs = dict(re.findall(
+    r"([A-F0-9]+) = {isa = PBXBuildFile; fileRef = ([A-F0-9]+);", project
+))
+file_ref_paths = dict(re.findall(
+    r'([A-F0-9]+) = {isa = PBXFileReference;.*?path = "?([^";]+)"?;',
+    project
+))
+source_phase = re.search(r"isa = PBXSourcesBuildPhase;.*?files = \((.*?)\);", project, re.S)
+require(source_phase is not None, "Xcode project has no Sources build phase")
+source_build_ids = set(re.findall(r"[A-F0-9]{24}", source_phase.group(1)))
+compiled_file_refs = {build_file_refs[item] for item in source_build_ids if item in build_file_refs}
+compiled_source_names = {file_ref_paths[item] for item in compiled_file_refs if item in file_ref_paths}
+missing_sources = sorted(path.name for path in objc_files if path.name not in compiled_source_names)
+require(not missing_sources, "Objective-C files missing from Xcode Sources phase: " + ", ".join(missing_sources))
+
+# Never embed a Twitch confidential client secret in a public native app.
+secret_pattern = re.compile(r"client[_-]?secret\s*[:=]", re.IGNORECASE)
+secret_sources = [str(path.relative_to(ROOT)) for path, content in sources.items() if secret_pattern.search(content)]
+require(not secret_sources, "possible embedded Twitch client secret in: " + ", ".join(secret_sources))
+
 # Catch misspelled or forgotten action selectors before they crash at runtime.
 method_pattern = re.compile(r"(?m)^\s*[-+]\s*\([^)]*\)\s*([A-Za-z_][A-Za-z0-9_]*)")
 methods = {match.group(1) for source in sources.values() for match in method_pattern.finditer(source)}
@@ -52,12 +73,15 @@ api_client = sources.get(APP / "Services" / "TWINTwitchAPIClient.m", "")
 api_header = (APP / "Services" / "TWINTwitchAPIClient.h").read_text(encoding="utf-8")
 
 require("refreshVisibleStreams" in screen, "stream refresh action is missing")
+search_method = api_client.split("- (void)performSearchAtPath", 1)[-1]
+require("isKindOfClass:[NSHTTPURLResponse class]" in search_method[:3000], "Twitch search must validate the HTTP response type")
 require("viewWillAppear:(BOOL)animated" in screen and "currentScreenStateSignature" in screen, "tabs must refresh when account state changes")
 require("[self rebuildCurrentScreen];" in screen and "signOutFromTwitch" in screen, "sign-out must rebuild the active screen and invalidate requests")
 require("self.streamRequestGeneration += 1;" in screen and "self.searchRequestGeneration += 1;" in screen, "screen rebuild must invalidate stale network callbacks")
 require(screen.count("self.streamRequestInProgress = YES;") == 2 and screen.count("strongSelf.streamRequestInProgress = NO;") == 2, "Home and Following refreshes must both guard overlapping requests")
 require("copyTwitchRedirectURI" in screen and "UIPasteboard generalPasteboard" in screen, "OAuth redirect URI copy action is missing")
 require('CFBundleShortVersionString' in screen, "settings version label must be read from the app bundle")
+require("signedIn && hasClientID" in screen, "settings must distinguish a saved token from a configured Twitch API")
 require("messages.count > 25" in chat_view and "removeObjectsInRange" in chat_view, "chat history must remain capped at 25 messages")
 require("newLength > 500" in chat_view, "chat composer must enforce the 500-character limit")
 require("UIDataDetectorTypeLink" in chat_view, "chat links are not enabled")

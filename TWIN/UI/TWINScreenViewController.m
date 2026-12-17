@@ -720,9 +720,13 @@
 
     BOOL signedIn = [[TWINOAuthManager sharedManager] storedAccessToken].length > 0;
     BOOL hasClientID = [self configuredTwitchClientID].length > 0;
-    NSString *status = signedIn ? @"Аккаунт Twitch подключён."
-        : (hasClientID ? @"Client ID настроен. Войди в Twitch на вкладке «Профиль»."
-                       : @"Гостевой режим активен. Добавь Client ID, чтобы включить Twitch API и OAuth.");
+    NSString *status = signedIn && hasClientID
+        ? @"Аккаунт Twitch подключён. API и подписки доступны."
+        : (signedIn
+            ? @"Вход Twitch сохранён, но Client ID не настроен. Добавь его для доступа к API."
+            : (hasClientID
+                ? @"Client ID настроен. Войди в Twitch на вкладке «Профиль»."
+                : @"Гостевой режим активен. Добавь Client ID, чтобы включить Twitch API и OAuth."));
     NSString *appVersion = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"—";
     [self.contentStack addArrangedSubview:[self cardWithTitle:[NSString stringWithFormat:@"Версия %@", appVersion] detail:status]];
 }
