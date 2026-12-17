@@ -2,7 +2,7 @@
 
 ## Current build
 - App version: **0.2.0 beta** (iPhone 6 / iOS 12.5.8).
-- The release candidate includes QR-based Twitch Device Code login and the official Twitch embedded video player. Real-device playback validation is still required.
+- The beta release includes QR-based Twitch Device Code login and the official Twitch embedded video player. Real-device playback validation is still required.
 
 
 Native Twitch companion client prototype for **iPhone 6 / iOS 12.5.8**.
@@ -15,7 +15,8 @@ Native Twitch companion client prototype for **iPhone 6 / iOS 12.5.8**.
 - [iOS build workflow](https://github.com/RenG1n/TWIN/actions/workflows/ios-build.yml)
 - [Latest unsigned IPA artifact](https://github.com/RenG1n/TWIN/actions) — open the newest successful **TWIN iOS Build** run and download `TWIN-iOS-unsigned`.
 - [Published releases](https://github.com/RenG1n/TWIN/releases)
-- [Current v0.1.1 release](https://github.com/RenG1n/TWIN/releases/tag/v0.1.1)
+- [Latest v0.2.0 beta release — download IPA](https://github.com/RenG1n/TWIN/releases/tag/v0.2.0)
+- [Initial v0.1.1 release](https://github.com/RenG1n/TWIN/releases/tag/v0.1.1)
 
 ## Target
 - Objective-C + UIKit (no Swift runtime requirement).
