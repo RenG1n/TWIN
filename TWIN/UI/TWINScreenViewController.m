@@ -199,45 +199,58 @@
 }
 
 - (void)buildFollowingScreen {
-    [self addHeader:@"Избранное" subtitle:@"Локальный список каналов на этом устройстве."];
+    [self addHeader:@"Избранное" subtitle:@"Локальные каналы и активные эфиры из твоих подписок."];
+
     [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Добавить канал" action:@selector(promptToAddFavorite)]];
     NSArray<NSString *> *favorites = [self savedFavoriteChannels];
     if (favorites.count == 0) {
         [self.contentStack addArrangedSubview:[self cardWithTitle:@"Список пока пуст"
             detail:@"Добавь Twitch-логин вручную. Список сохранится на устройстве и не требует аккаунта."]];
-        return;
+    } else {
+        for (NSUInteger index = 0; index < favorites.count; index++) {
+            NSString *login = favorites[index];
+            UIView *row = [[UIView alloc] initWithFrame:CGRectZero];
+            row.backgroundColor = TWINColorSurface();
+            row.layer.cornerRadius = 14.0;
+            UIButton *open = [UIButton buttonWithType:UIButtonTypeSystem];
+            [open setTitle:[NSString stringWithFormat:@"▶  %@", login] forState:UIControlStateNormal];
+            [open setTitleColor:TWINColorTextPrimary() forState:UIControlStateNormal];
+            open.titleLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
+            open.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+            open.tag = (NSInteger)index;
+            [open addTarget:self action:@selector(openFavoriteAtIndex:) forControlEvents:UIControlEventTouchUpInside];
+            UIButton *remove = [UIButton buttonWithType:UIButtonTypeSystem];
+            [remove setTitle:@"Убрать" forState:UIControlStateNormal];
+            [remove setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
+            remove.titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold];
+            remove.tag = (NSInteger)index;
+            [remove addTarget:self action:@selector(removeFavoriteAtIndex:) forControlEvents:UIControlEventTouchUpInside];
+            open.translatesAutoresizingMaskIntoConstraints = NO;
+            remove.translatesAutoresizingMaskIntoConstraints = NO;
+            [row addSubview:open];
+            [row addSubview:remove];
+            [NSLayoutConstraint activateConstraints:@[
+                [row.heightAnchor constraintEqualToConstant:58.0],
+                [open.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:14.0],
+                [open.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+                [open.trailingAnchor constraintLessThanOrEqualToAnchor:remove.leadingAnchor constant:-8.0],
+                [remove.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-14.0],
+                [remove.centerYAnchor constraintEqualToAnchor:row.centerYAnchor]
+            ]];
+            [self.contentStack addArrangedSubview:row];
+        }
     }
-    for (NSUInteger index = 0; index < favorites.count; index++) {
-        NSString *login = favorites[index];
-        UIView *row = [[UIView alloc] initWithFrame:CGRectZero];
-        row.backgroundColor = TWINColorSurface();
-        row.layer.cornerRadius = 14.0;
-        UIButton *open = [UIButton buttonWithType:UIButtonTypeSystem];
-        [open setTitle:[NSString stringWithFormat:@"▶  %@", login] forState:UIControlStateNormal];
-        [open setTitleColor:TWINColorTextPrimary() forState:UIControlStateNormal];
-        open.titleLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
-        open.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
-        open.tag = (NSInteger)index;
-        [open addTarget:self action:@selector(openFavoriteAtIndex:) forControlEvents:UIControlEventTouchUpInside];
-        UIButton *remove = [UIButton buttonWithType:UIButtonTypeSystem];
-        [remove setTitle:@"Убрать" forState:UIControlStateNormal];
-        [remove setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
-        remove.titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold];
-        remove.tag = (NSInteger)index;
-        [remove addTarget:self action:@selector(removeFavoriteAtIndex:) forControlEvents:UIControlEventTouchUpInside];
-        open.translatesAutoresizingMaskIntoConstraints = NO;
-        remove.translatesAutoresizingMaskIntoConstraints = NO;
-        [row addSubview:open];
-        [row addSubview:remove];
-        [NSLayoutConstraint activateConstraints:@[
-            [row.heightAnchor constraintEqualToConstant:58.0],
-            [open.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:14.0],
-            [open.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
-            [open.trailingAnchor constraintLessThanOrEqualToAnchor:remove.leadingAnchor constant:-8.0],
-            [remove.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-14.0],
-            [remove.centerYAnchor constraintEqualToAnchor:row.centerYAnchor]
-        ]];
-        [self.contentStack addArrangedSubview:row];
+
+    BOOL signedIn = [[TWINOAuthManager sharedManager] storedAccessToken].length > 0;
+    NSString *clientID = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"TwitchClientID"];
+    [self.contentStack addArrangedSubview:[self labelWithText:@"ЭФИРЫ ИЗ ПОДПИСОК" size:11.0 weight:UIFontWeightBold color:TWINColorTextSecondary()]];
+    if (signedIn && clientID.length > 0) {
+        [self loadFollowedStreams];
+    } else {
+        NSString *detail = signedIn
+            ? @"Для загрузки эфиров добавь Twitch Client ID в настройки сборки."
+            : @"Войди через Twitch после настройки Client ID — TWIN покажет активные эфиры каналов, на которые ты подписан.";
+        [self.contentStack addArrangedSubview:[self cardWithTitle:@"Эфиры пока не подключены" detail:detail]];
     }
 }
 
