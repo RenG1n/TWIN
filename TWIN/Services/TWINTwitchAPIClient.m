@@ -14,7 +14,7 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         client = [[TWINTwitchAPIClient alloc] init];
-        client.clientID = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"TwitchClientID"] ?: @"";
+        client.clientID = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINTwitchClientID"] ?: ([[NSBundle mainBundle] objectForInfoDictionaryKey:@"TwitchClientID"] ?: @"");
     });
     return client;
 }

@@ -539,8 +539,80 @@
     [self addSettingRow:@"Автоматическое качество" detail:@"Выбор доступного качества будет учитывать соединение." key:@"TWINAutoQuality" defaultValue:YES];
     [self addSettingRow:@"Экономия памяти" detail:@"Минимизирует фоновые задачи и лишние обновления." key:@"TWINMemorySaver" defaultValue:YES];
     [self.contentStack addArrangedSubview:[self buildAppIconPicker]];
+    [self.contentStack addArrangedSubview:[self buildTwitchClientIDCard]];
     [self.contentStack addArrangedSubview:[self cardWithTitle:@"Версия 0.1.1"
         detail:@"Гостевой режим активен. Twitch API и OAuth подключаются после настройки Client ID."]];
+}
+
+- (UIView *)buildTwitchClientIDCard {
+    UIView *card = [[UIView alloc] initWithFrame:CGRectZero];
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    card.backgroundColor = TWINColorSurface();
+    card.layer.cornerRadius = 16.0;
+    card.layer.masksToBounds = YES;
+
+    UILabel *title = [self labelWithText:@"Подключение Twitch" size:16.0 weight:UIFontWeightSemibold color:TWINColorTextPrimary()];
+    UILabel *detail = [self labelWithText:@"Client ID — публичный идентификатор приложения Twitch. Он не является Client Secret и может храниться в настройках." size:12.0 weight:UIFontWeightRegular color:TWINColorTextSecondary()];
+    detail.numberOfLines = 0;
+
+    UIButton *configure = [UIButton buttonWithType:UIButtonTypeSystem];
+    configure.translatesAutoresizingMaskIntoConstraints = NO;
+    configure.backgroundColor = TWINColorPurple();
+    configure.layer.cornerRadius = 11.0;
+    [configure setTitle:@"Настроить Client ID" forState:UIControlStateNormal];
+    [configure setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    configure.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+    [configure addTarget:self action:@selector(editTwitchClientID) forControlEvents:UIControlEventTouchUpInside];
+
+    NSString *storedID = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINTwitchClientID"];
+    NSString *status = storedID.length > 0 ? @"Client ID сохранён на устройстве." : @"Пока не настроен — приложение продолжит работать в гостевом режиме.";
+    UILabel *statusLabel = [self labelWithText:status size:11.0 weight:UIFontWeightRegular color:TWINColorTextSecondary()];
+    statusLabel.numberOfLines = 0;
+
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[title, detail, statusLabel, configure]];
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.spacing = 10.0;
+    [card addSubview:stack];
+    [NSLayoutConstraint activateConstraints:@[
+        [stack.topAnchor constraintEqualToAnchor:card.topAnchor constant:16.0],
+        [stack.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16.0],
+        [stack.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16.0],
+        [stack.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-16.0],
+        [configure.heightAnchor constraintEqualToConstant:42.0]
+    ]];
+    return card;
+}
+
+- (void)editTwitchClientID {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Twitch Client ID"
+        message:@"Вставь Client ID из Twitch Developer Console. Не вставляй сюда Client Secret."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"Client ID";
+        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+        field.keyboardType = UIKeyboardTypeASCIICapable;
+        field.clearButtonMode = UITextFieldViewModeWhileEditing;
+        field.text = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINTwitchClientID"] ?: @"";
+    }];
+    __weak typeof(self) weakSelf = self;
+    [alert addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Сохранить" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        NSString *value = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (value.length == 0) {
+            [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"TWINTwitchClientID"];
+        } else {
+            [[NSUserDefaults standardUserDefaults] setObject:value forKey:@"TWINTwitchClientID"];
+        }
+        NSString *token = [[TWINOAuthManager sharedManager] storedAccessToken] ?: @"";
+        [[TWINTwitchAPIClient sharedClient] configureWithClientID:value accessToken:token];
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (strongSelf) {
+            [strongSelf showScreen:TWINScreenTypeSettings];
+        }
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (UIView *)buildAppIconPicker {

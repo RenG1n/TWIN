@@ -31,10 +31,16 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
     return manager;
 }
 
+- (NSString *)configuredClientID {
+    NSString *saved = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINTwitchClientID"];
+    if (saved.length > 0) return [saved stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    return [[NSBundle mainBundle] objectForInfoDictionaryKey:@"TwitchClientID"] ?: @"";
+}
+
 - (void)authorizeFromViewController:(UIViewController *)viewController completion:(TWINOAuthCompletion)completion {
     self.presentingViewController = viewController;
     self.pendingCompletion = completion;
-    self.clientID = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"TwitchClientID"] ?: @"";
+    self.clientID = [self configuredClientID];
     self.redirectURI = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"TWINOAuthRedirectURI"] ?: @"com.rengin.twin://oauth";
 
     if (self.clientID.length == 0) {
@@ -204,7 +210,7 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
         return;
     }
 
-    self.clientID = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"TwitchClientID"] ?: @"";
+    self.clientID = [self configuredClientID];
     if (self.clientID.length == 0) {
         return;
     }
