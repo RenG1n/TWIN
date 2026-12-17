@@ -158,7 +158,9 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
 
         if (httpResponse.statusCode < 200 || httpResponse.statusCode >= 300) {
             NSString *message = [payload isKindOfClass:[NSDictionary class]] ? payload[@"message"] : nil;
-            if (message.length == 0) {
+            if (httpResponse.statusCode == 401) {
+                message = @"Twitch не разрешил прочитать подписки. Проверь разрешение user:read:follows: выйди из аккаунта и войди снова.";
+            } else if (message.length == 0) {
                 message = [NSString stringWithFormat:@"Twitch API вернул HTTP %ld при загрузке подписок.", (long)httpResponse.statusCode];
             }
             NSError *error = [NSError errorWithDomain:@"TWIN.API" code:httpResponse.statusCode

@@ -320,6 +320,7 @@
     [self.contentStack addArrangedSubview:[self labelWithText:@"КАНАЛЫ, НА КОТОРЫЕ ТЫ ПОДПИСАН" size:11.0 weight:UIFontWeightBold color:TWINColorTextSecondary()]];
     if (signedIn && clientID.length > 0) {
         self.followedChannelStack = [[UIStackView alloc] initWithFrame:CGRectZero];
+        self.followedChannelStack.translatesAutoresizingMaskIntoConstraints = NO;
         self.followedChannelStack.axis = UILayoutConstraintAxisVertical;
         self.followedChannelStack.spacing = 9.0;
         self.followedChannelStack.alignment = UIStackViewAlignmentFill;
@@ -1150,6 +1151,7 @@
 
         strongSelf.followedChannelRequestInProgress = NO;
         if (error) {
+            if (cursor.length == 0) [strongSelf clearFollowedChannelStack];
             NSString *detail = error.localizedDescription ?: @"Не удалось загрузить список подписок.";
             [strongSelf.followedChannelStack addArrangedSubview:[strongSelf cardWithTitle:@"Ошибка загрузки подписок" detail:detail]];
             UIButton *retry = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -1160,6 +1162,10 @@
             [strongSelf.followedChannelStack addArrangedSubview:retry];
             return;
         }
+
+        // Remove the initial loading placeholder only on the first page.
+        // Subsequent pages preserve all previously loaded channel cards.
+        if (cursor.length == 0) [strongSelf clearFollowedChannelStack];
 
         for (NSDictionary *item in items) {
             if (![item isKindOfClass:[NSDictionary class]]) continue;
