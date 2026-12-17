@@ -53,6 +53,7 @@
 
 - (void)showMiniPlayerWithWebView:(WKWebView *)webView channelName:(NSString *)channelName channelLogin:(NSString *)channelLogin {
     if (!webView) return;
+    [NSLayoutConstraint deactivateConstraints:self.miniPlayerConstraints];
     if (self.miniPlayerWebView && self.miniPlayerWebView != webView) {
         [self.miniPlayerWebView stopLoading];
         [self.miniPlayerWebView removeFromSuperview];
