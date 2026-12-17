@@ -1,86 +1,172 @@
 #import "TWINPlayerViewController.h"
 #import "TWINTheme.h"
+#import <WebKit/WebKit.h>
+
+@interface TWINPlayerViewController () <WKNavigationDelegate>
+@property (nonatomic, strong) WKWebView *webView;
+@property (nonatomic, strong) UILabel *statusLabel;
+@property (nonatomic, strong) UIButton *externalButton;
+@end
 
 @implementation TWINPlayerViewController
 
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = TWINColorBackground();
-    [self buildPlayerPreview];
+    [self buildPlayerInterface];
+    [self loadChannelWhenAvailable];
 }
 
-- (void)buildPlayerPreview {
+- (void)buildPlayerInterface {
     UILabel *heading = [[UILabel alloc] initWithFrame:CGRectZero];
     heading.translatesAutoresizingMaskIntoConstraints = NO;
     heading.text = self.channelName.length > 0 ? self.channelName : @"Плеер";
-    heading.font = [UIFont systemFontOfSize:22.0 weight:UIFontWeightBold];
+    heading.font = [UIFont systemFontOfSize:20.0 weight:UIFontWeightBold];
     heading.textColor = TWINColorTextPrimary();
+    heading.numberOfLines = 1;
 
     UIButton *backButton = [UIButton buttonWithType:UIButtonTypeSystem];
     backButton.translatesAutoresizingMaskIntoConstraints = NO;
-    [backButton setTitle:@"‹  Назад" forState:UIControlStateNormal];
+    [backButton setTitle:@"‹" forState:UIControlStateNormal];
     [backButton setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
-    backButton.titleLabel.font = [UIFont systemFontOfSize:16.0 weight:UIFontWeightSemibold];
+    backButton.titleLabel.font = [UIFont systemFontOfSize:34.0 weight:UIFontWeightRegular];
     [backButton addTarget:self action:@selector(goBack) forControlEvents:UIControlEventTouchUpInside];
+    backButton.accessibilityLabel = @"Назад";
 
     UIView *videoSurface = [[UIView alloc] initWithFrame:CGRectZero];
     videoSurface.translatesAutoresizingMaskIntoConstraints = NO;
     videoSurface.backgroundColor = [UIColor blackColor];
-    videoSurface.layer.cornerRadius = 14.0;
+    videoSurface.layer.cornerRadius = 12.0;
     videoSurface.layer.masksToBounds = YES;
 
-    UILabel *videoTitle = [[UILabel alloc] initWithFrame:CGRectZero];
-    videoTitle.translatesAutoresizingMaskIntoConstraints = NO;
-    videoTitle.text = @"TWIN PLAYER";
-    videoTitle.textColor = [UIColor colorWithWhite:0.85 alpha:1.0];
-    videoTitle.font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightBold];
-    videoTitle.textAlignment = NSTextAlignmentCenter;
+    WKWebViewConfiguration *configuration = [[WKWebViewConfiguration alloc] init];
+    configuration.allowsInlineMediaPlayback = YES;
+    configuration.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeAll;
 
-    UILabel *videoSubtitle = [[UILabel alloc] initWithFrame:CGRectZero];
-    videoSubtitle.translatesAutoresizingMaskIntoConstraints = NO;
-    videoSubtitle.text = @"Предпросмотр интерфейса";
-    videoSubtitle.textColor = [UIColor colorWithWhite:0.52 alpha:1.0];
-    videoSubtitle.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightRegular];
-    videoSubtitle.textAlignment = NSTextAlignmentCenter;
+    self.webView = [[WKWebView alloc] initWithFrame:CGRectZero configuration:configuration];
+    self.webView.translatesAutoresizingMaskIntoConstraints = NO;
+    self.webView.navigationDelegate = self;
+    self.webView.opaque = NO;
+    self.webView.backgroundColor = [UIColor blackColor];
+    self.webView.scrollView.backgroundColor = [UIColor blackColor];
+    self.webView.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    [videoSurface addSubview:self.webView];
 
-    UIStackView *videoLabels = [[UIStackView alloc] initWithArrangedSubviews:@[videoTitle, videoSubtitle]];
-    videoLabels.translatesAutoresizingMaskIntoConstraints = NO;
-    videoLabels.axis = UILayoutConstraintAxisVertical;
-    videoLabels.spacing = 8.0;
-    videoLabels.alignment = UIStackViewAlignmentCenter;
+    self.statusLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+    self.statusLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    self.statusLabel.numberOfLines = 0;
+    self.statusLabel.text = @"Открой эфир. Воспроизведение запускается вручную на странице Twitch.";
+    self.statusLabel.textColor = TWINColorTextSecondary();
+    self.statusLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightRegular];
 
-    [videoSurface addSubview:videoLabels];
+    self.externalButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.externalButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.externalButton setTitle:@"Открыть в Safari" forState:UIControlStateNormal];
+    [self.externalButton setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
+    self.externalButton.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+    [self.externalButton addTarget:self action:@selector(openInSafari) forControlEvents:UIControlEventTouchUpInside];
+    self.externalButton.hidden = YES;
+
     [self.view addSubview:heading];
     [self.view addSubview:backButton];
     [self.view addSubview:videoSurface];
-
-    UILabel *status = [[UILabel alloc] initWithFrame:CGRectZero];
-    status.translatesAutoresizingMaskIntoConstraints = NO;
-    status.numberOfLines = 0;
-    status.text = @"Реальное воспроизведение будет подключено отдельно после проверки поддерживаемого Twitch способа получения видео. Этот экран пока показывает только компоновку плеера.";
-    status.textColor = TWINColorTextSecondary();
-    status.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightRegular];
-    [self.view addSubview:status];
+    [self.view addSubview:self.statusLabel];
+    [self.view addSubview:self.externalButton];
 
     [NSLayoutConstraint activateConstraints:@[
-        [backButton.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:12.0],
-        [backButton.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:18.0],
+        [backButton.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:2.0],
+        [backButton.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:14.0],
+        [backButton.widthAnchor constraintEqualToConstant:34.0],
+        [backButton.heightAnchor constraintEqualToConstant:44.0],
         [heading.centerYAnchor constraintEqualToAnchor:backButton.centerYAnchor],
-        [heading.leadingAnchor constraintEqualToAnchor:backButton.trailingAnchor constant:12.0],
-        [videoSurface.topAnchor constraintEqualToAnchor:backButton.bottomAnchor constant:22.0],
-        [videoSurface.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:16.0],
-        [videoSurface.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-16.0],
+        [heading.leadingAnchor constraintEqualToAnchor:backButton.trailingAnchor constant:8.0],
+        [heading.trailingAnchor constraintLessThanOrEqualToAnchor:self.view.trailingAnchor constant:-16.0],
+        [videoSurface.topAnchor constraintEqualToAnchor:backButton.bottomAnchor constant:12.0],
+        [videoSurface.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:10.0],
+        [videoSurface.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-10.0],
         [videoSurface.heightAnchor constraintEqualToAnchor:videoSurface.widthAnchor multiplier:0.5625],
-        [videoLabels.centerXAnchor constraintEqualToAnchor:videoSurface.centerXAnchor],
-        [videoLabels.centerYAnchor constraintEqualToAnchor:videoSurface.centerYAnchor],
-        [status.topAnchor constraintEqualToAnchor:videoSurface.bottomAnchor constant:18.0],
-        [status.leadingAnchor constraintEqualToAnchor:videoSurface.leadingAnchor],
-        [status.trailingAnchor constraintEqualToAnchor:videoSurface.trailingAnchor]
+        [self.webView.topAnchor constraintEqualToAnchor:videoSurface.topAnchor],
+        [self.webView.leadingAnchor constraintEqualToAnchor:videoSurface.leadingAnchor],
+        [self.webView.trailingAnchor constraintEqualToAnchor:videoSurface.trailingAnchor],
+        [self.webView.bottomAnchor constraintEqualToAnchor:videoSurface.bottomAnchor],
+        [self.statusLabel.topAnchor constraintEqualToAnchor:videoSurface.bottomAnchor constant:14.0],
+        [self.statusLabel.leadingAnchor constraintEqualToAnchor:videoSurface.leadingAnchor],
+        [self.statusLabel.trailingAnchor constraintEqualToAnchor:videoSurface.trailingAnchor],
+        [self.externalButton.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:8.0],
+        [self.externalButton.leadingAnchor constraintEqualToAnchor:videoSurface.leadingAnchor],
+        [self.externalButton.bottomAnchor constraintLessThanOrEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8.0]
     ]];
 }
 
+- (void)loadChannelWhenAvailable {
+    NSString *login = [self.channelLogin stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"];
+    if (login.length == 0 || [login rangeOfCharacterFromSet:[allowed invertedSet]].location != NSNotFound) {
+        self.statusLabel.text = @"Не удалось определить имя канала. Вернись к списку эфиров и выбери канал ещё раз.";
+        return;
+    }
+
+    NSString *urlString = [NSString stringWithFormat:@"https://m.twitch.tv/%@", login];
+    NSURL *url = [NSURL URLWithString:urlString];
+    if (!url) {
+        self.statusLabel.text = @"Некорректная ссылка на канал Twitch.";
+        return;
+    }
+
+    self.externalButton.hidden = NO;
+    self.statusLabel.text = @"Загрузка официальной мобильной страницы Twitch. Нажми Play на видео, чтобы начать эфир.";
+    [self.webView loadRequest:[NSURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:30.0]];
+}
+
+- (void)openInSafari {
+    if (self.channelLogin.length == 0) {
+        return;
+    }
+    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"https://m.twitch.tv/%@", self.channelLogin]];
+    if (url) {
+        [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+    }
+}
+
+- (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
+    self.statusLabel.text = @"Страница Twitch загружена. Запусти эфир вручную внутри плеера.";
+}
+
+- (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+    self.statusLabel.text = [NSString stringWithFormat:@"Не удалось открыть Twitch: %@", error.localizedDescription ?: @"ошибка сети"];
+    self.externalButton.hidden = NO;
+}
+
+- (void)webView:(WKWebView *)webView didFailNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+    self.statusLabel.text = [NSString stringWithFormat:@"Ошибка воспроизведения Twitch: %@", error.localizedDescription ?: @"ошибка"];
+    self.externalButton.hidden = NO;
+}
+
 - (void)goBack {
+    [self.webView stopLoading];
     [self.navigationController popViewControllerAnimated:YES];
+}
+
+- (BOOL)shouldAutorotate {
+    return YES;
+}
+
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations {
+    return UIInterfaceOrientationMaskAllButUpsideDown;
+}
+
+- (BOOL)prefersStatusBarHidden {
+    return YES;
+}
+
+- (void)viewDidDisappear:(BOOL)animated {
+    [super viewDidDisappear:animated];
+    if (self.isMovingFromParentViewController) {
+        [self.webView stopLoading];
+        self.webView.navigationDelegate = nil;
+        [self.webView removeFromSuperview];
+        self.webView = nil;
+    }
 }
 
 @end
