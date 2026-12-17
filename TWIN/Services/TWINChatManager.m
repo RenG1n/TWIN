@@ -27,6 +27,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 @property (nonatomic, assign) BOOL readOpened;
 @property (nonatomic, assign) BOOL writeOpened;
 @property (nonatomic, assign) BOOL authenticated;
+@property (nonatomic, assign) BOOL joinedChannel;
 @property (nonatomic, assign) BOOL stopping;
 @end
 
@@ -61,6 +62,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         self.readOpened = NO;
         self.writeOpened = NO;
         self.authenticated = NO;
+        self.joinedChannel = NO;
         self.stopping = NO;
 
         CFReadStreamRef readStream = NULL;
@@ -174,6 +176,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         return;
     }
     if ([line containsString:@" ROOMSTATE #"] || [line containsString:@" 366 "]) {
+        self.joinedChannel = YES;
         [self notifyStatus:[NSString stringWithFormat:@"Чат подключён: %@", self.channel]];
         return;
     }
@@ -237,6 +240,26 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     [self notifyStatus:message];
 }
 
+
+- (void)sendMessage:(NSString *)message completion:(void (^)(NSError * _Nullable error))completion {
+    NSString *cleanMessage = [message stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    NSCharacterSet *lineBreaks = [NSCharacterSet characterSetWithCharactersInString:@"\r\n"];
+    if (cleanMessage.length == 0 || cleanMessage.length > 500 || [cleanMessage rangeOfCharacterFromSet:lineBreaks].location != NSNotFound) {
+        NSError *validationError = [NSError errorWithDomain:@"TWIN.Chat" code:1 userInfo:@{NSLocalizedDescriptionKey:@"Сообщение должно содержать от 1 до 500 символов без переносов строк."}];
+        if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(validationError); });
+        return;
+    }
+    dispatch_async(self.ioQueue, ^{
+        if (!self.authenticated || !self.joinedChannel || !self.writeStream || !CFWriteStreamCanAcceptBytes(self.writeStream)) {
+            NSError *stateError = [NSError errorWithDomain:@"TWIN.Chat" code:2 userInfo:@{NSLocalizedDescriptionKey:@"Чат ещё не подключён. Дождись подключения и попробуй снова."}];
+            if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(stateError); });
+            return;
+        }
+        [self sendLine:[NSString stringWithFormat:@"PRIVMSG #%@ :%@", self.channel, cleanMessage]];
+        if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil); });
+    });
+}
+
 - (void)stop {
     dispatch_async(self.ioQueue, ^{
         self.stopping = YES;
@@ -267,6 +290,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     self.readOpened = NO;
     self.writeOpened = NO;
     self.authenticated = NO;
+    self.joinedChannel = NO;
 }
 
 @end
