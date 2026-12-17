@@ -195,14 +195,52 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
         }
 
         [[TWINTwitchAPIClient sharedClient] configureWithClientID:strongSelf.clientID accessToken:accessToken];
-        [strongSelf validateStoredSessionIfNeeded];
-        dispatch_async(dispatch_get_main_queue(), ^{
+        [strongSelf fetchCurrentUserWithAccessToken:accessToken completion:^{
+            [strongSelf validateStoredSessionIfNeeded];
             [strongSelf finishWithSuccess:YES error:nil];
-        });
+        }];
     }];
     [task resume];
 }
 
+
+- (void)fetchCurrentUserWithAccessToken:(NSString *)accessToken completion:(dispatch_block_t)completion {
+    NSURL *url = [NSURL URLWithString:@"https://api.twitch.tv/helix/users"];
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url
+                                                           cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
+                                                       timeoutInterval:15.0];
+    request.HTTPMethod = @"GET";
+    [request setValue:self.clientID forHTTPHeaderField:@"Client-Id"];
+    [request setValue:[NSString stringWithFormat:@"Bearer %@", accessToken] forHTTPHeaderField:@"Authorization"];
+    [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
+
+    __weak typeof(self) weakSelf = self;
+    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+
+        NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)response;
+        if (!error && httpResponse.statusCode >= 200 && httpResponse.statusCode < 300 && data.length > 0) {
+            NSError *jsonError = nil;
+            NSDictionary *payload = [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError];
+            NSArray *users = [payload isKindOfClass:[NSDictionary class]] && [payload[@"data"] isKindOfClass:[NSArray class]] ? payload[@"data"] : nil;
+            NSDictionary *user = users.firstObject;
+            NSString *userID = [user isKindOfClass:[NSDictionary class]] ? user[@"id"] : nil;
+            NSString *login = [user isKindOfClass:[NSDictionary class]] ? user[@"login"] : nil;
+            if (userID.length > 0) {
+                [[NSUserDefaults standardUserDefaults] setObject:userID forKey:@"TWINUserID"];
+            }
+            if (login.length > 0) {
+                [[NSUserDefaults standardUserDefaults] setObject:login forKey:@"TWINUserLogin"];
+            }
+        }
+
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (completion) completion();
+        });
+    }];
+    [task resume];
+}
 
 - (void)validateStoredSessionIfNeeded {
     NSString *accessToken = [self storedAccessToken];
