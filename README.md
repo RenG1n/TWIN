@@ -1,5 +1,10 @@
 # TWIN
 
+## Current build
+- App version: **0.2.0 beta** (iPhone 6 / iOS 12.5.8).
+- The release candidate includes QR-based Twitch Device Code login and the official Twitch embedded video player. Real-device playback validation is still required.
+
+
 Native Twitch companion client prototype for **iPhone 6 / iOS 12.5.8**.
 
 
