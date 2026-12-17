@@ -14,6 +14,7 @@
 @property (nonatomic, assign) BOOL streamRequestInProgress;
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *followedChannelItems;
 @property (nonatomic, strong) NSMutableSet<NSString *> *loadedFollowedChannelLogins;
+@property (nonatomic, strong) NSMutableSet<NSString *> *seenFollowedChannelCursors;
 @property (nonatomic, strong) NSMutableArray<UIView *> *followedChannelTransientViews;
 @property (nonatomic, strong) UIStackView *followedChannelStack;
 @property (nonatomic, strong) UIButton *loadMoreFollowedChannelsButton;
@@ -1117,6 +1118,7 @@
     if (self.followedChannelRequestInProgress) return;
     self.followedChannelItems = [NSMutableArray array];
     self.loadedFollowedChannelLogins = [NSMutableSet set];
+    self.seenFollowedChannelCursors = [NSMutableSet set];
     self.followedChannelsCursor = nil;
     [self clearFollowedChannelStack];
     [self.followedChannelStack addArrangedSubview:[self cardWithTitle:@"Загружаем подписки…" detail:@"Получаем список каналов Twitch."]];
@@ -1139,6 +1141,7 @@
 - (void)requestFollowedChannelsAfterCursor:(NSString *)cursor {
     if (self.followedChannelRequestInProgress || !self.followedChannelStack) return;
     self.followedChannelRequestInProgress = YES;
+    if (cursor.length > 0) [self.seenFollowedChannelCursors addObject:cursor];
     NSUInteger generation = ++self.followedChannelRequestGeneration;
 
     for (UIView *view in self.followedChannelTransientViews.copy) {
@@ -1220,12 +1223,13 @@
             [strongSelf.followedChannelStack addArrangedSubview:channelButton];
         }
 
-        BOOL hasAnotherPage = nextCursor.length > 0 && ![nextCursor isEqualToString:(cursor ?: @"")];
+        BOOL hasAnotherPage = nextCursor.length > 0 && ![strongSelf.seenFollowedChannelCursors containsObject:nextCursor];
+        if (hasAnotherPage) [strongSelf.seenFollowedChannelCursors addObject:nextCursor];
         strongSelf.followedChannelsCursor = hasAnotherPage ? nextCursor : nil;
         if (strongSelf.followedChannelItems.count == 0) {
             [strongSelf.followedChannelStack addArrangedSubview:[strongSelf cardWithTitle:@"Подписок пока нет" detail:@"Каналы, на которые ты подпишешься в Twitch, появятся здесь."]];
         }
-        if (nextCursor.length > 0) {
+        if (hasAnotherPage) {
             UIButton *more = [UIButton buttonWithType:UIButtonTypeSystem];
             [more setTitle:@"Загрузить ещё каналы" forState:UIControlStateNormal];
             [more setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
@@ -1345,6 +1349,7 @@
     self.profileDetailLabel = nil;
     self.followedChannelItems = nil;
     self.loadedFollowedChannelLogins = nil;
+    self.seenFollowedChannelCursors = nil;
     self.followedChannelTransientViews = nil;
     self.followedChannelStack = nil;
     self.loadMoreFollowedChannelsButton = nil;

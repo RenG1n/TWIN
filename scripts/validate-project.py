@@ -71,7 +71,8 @@ require('value:@"100"' in api_client and 'queryItemWithName:@"after"' in api_cli
 require("loadFollowedChannels" in screen and "loadMoreFollowedChannels" in screen, "Following screen must show and paginate all followed channels")
 require("broadcaster_login" in screen and "broadcaster_name" in screen, "followed channel cards must use Twitch broadcaster fields")
 require("loadedFollowedChannelLogins" in screen and "containsObject:normalizedLogin" in screen, "followed channels must be deduplicated across pages")
+require("seenFollowedChannelCursors" in screen and "containsObject:nextCursor" in screen, "pagination must remember cursors to avoid loops")
 require("followedChannelTransientViews" in screen, "pagination retry UI must clean up after retry")
-require("hasAnotherPage" in screen and "isEqualToString:(cursor ?: @"")" in screen, "pagination must guard against a repeated cursor")
+require("hasAnotherPage" in screen and "seenFollowedChannelCursors" in screen, "pagination must guard against repeated cursors")
 
 print(f"PASS: validated Info.plist, iOS 12 target, {len(objc_files)} Objective-C files, {len(selectors)} selector references, and core OAuth/chat invariants.")
