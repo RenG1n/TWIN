@@ -19,6 +19,8 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
 @property (nonatomic, copy) NSString *state;
 @property (nonatomic, copy) TWINOAuthCompletion pendingCompletion;
 @property (nonatomic, assign) BOOL refreshInProgress;
+@property (nonatomic, assign) BOOL validationInProgress;
+@property (nonatomic, assign) NSUInteger sessionGeneration;
 @end
 
 @implementation TWINOAuthManager
@@ -195,6 +197,11 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
             return;
         }
 
+        @synchronized (strongSelf) {
+            strongSelf.sessionGeneration++;
+            strongSelf.validationInProgress = NO;
+            strongSelf.refreshInProgress = NO;
+        }
         [[TWINTwitchAPIClient sharedClient] configureWithClientID:strongSelf.clientID accessToken:accessToken];
         [strongSelf fetchCurrentUserWithAccessToken:accessToken completion:^{
             [strongSelf validateStoredSessionIfNeeded];
@@ -250,15 +257,24 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
     }
 
     self.clientID = [self configuredClientID];
-    if (self.clientID.length == 0) {
+    NSString *requestClientID = [self.clientID copy];
+    if (requestClientID.length == 0) {
         return;
     }
-    // Restore in-memory API credentials on every cold launch, even when the last
-    // remote token validation is still fresh.
-    [[TWINTwitchAPIClient sharedClient] configureWithClientID:self.clientID accessToken:accessToken];
+
+    __block NSUInteger requestGeneration = 0;
+    @synchronized (self) {
+        if (self.validationInProgress || self.refreshInProgress) {
+            return;
+        }
+        self.validationInProgress = YES;
+        requestGeneration = self.sessionGeneration;
+    }
+
+    // Restore in-memory API credentials on every cold launch.
+    [[TWINTwitchAPIClient sharedClient] configureWithClientID:requestClientID accessToken:accessToken];
 
     NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
-
     NSURL *url = [NSURL URLWithString:@"https://id.twitch.tv/oauth2/validate"];
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url
                                                            cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
@@ -269,16 +285,32 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
     __weak typeof(self) weakSelf = self;
     NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
-        if (!strongSelf || error) {
+        if (!strongSelf) {
+            return;
+        }
+
+        BOOL isCurrentRequest = NO;
+        @synchronized (strongSelf) {
+            isCurrentRequest = (requestGeneration == strongSelf.sessionGeneration);
+        }
+        if (!isCurrentRequest || ![[strongSelf storedAccessToken] isEqualToString:accessToken]) {
+            return;
+        }
+
+        if (error) {
+            @synchronized (strongSelf) {
+                if (requestGeneration == strongSelf.sessionGeneration) strongSelf.validationInProgress = NO;
+            }
             return;
         }
 
         NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)response;
-        if (httpResponse.statusCode == 200 && data) {
+        NSInteger statusCode = httpResponse.statusCode;
+        if (statusCode == 200 && data.length > 0) {
             NSError *jsonError = nil;
             NSDictionary *payload = [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError];
             NSString *returnedClientID = [payload isKindOfClass:[NSDictionary class]] ? payload[@"client_id"] : nil;
-            if (jsonError || ![returnedClientID isEqualToString:strongSelf.clientID]) {
+            if (jsonError || ![returnedClientID isEqualToString:requestClientID]) {
                 [strongSelf signOut];
                 return;
             }
@@ -288,20 +320,29 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
                 [strongSelf signOut];
                 return;
             }
+
             [[NSUserDefaults standardUserDefaults] setObject:userID forKey:@"TWINUserID"];
             NSArray *grantedScopes = [payload[@"scopes"] isKindOfClass:[NSArray class]] ? payload[@"scopes"] : @[];
             [[NSUserDefaults standardUserDefaults] setObject:grantedScopes forKey:@"TWINGrantedOAuthScopes"];
-            [[TWINTwitchAPIClient sharedClient] configureWithClientID:strongSelf.clientID accessToken:accessToken];
+            [[TWINTwitchAPIClient sharedClient] configureWithClientID:requestClientID accessToken:accessToken];
             NSString *login = payload[@"login"];
             if (login.length > 0) {
                 [[NSUserDefaults standardUserDefaults] setObject:login forKey:@"TWINUserLogin"];
             }
             [[NSUserDefaults standardUserDefaults] setDouble:now forKey:@"TWINLastOAuthValidation"];
+            @synchronized (strongSelf) {
+                if (requestGeneration == strongSelf.sessionGeneration) strongSelf.validationInProgress = NO;
+            }
             return;
         }
 
-        if (httpResponse.statusCode == 401) {
+        if (statusCode == 401) {
+            // Start refresh before clearing the validation flag so another
+            // activation cannot race in with a duplicate validation request.
             [strongSelf refreshStoredSession];
+        }
+        @synchronized (strongSelf) {
+            if (requestGeneration == strongSelf.sessionGeneration) strongSelf.validationInProgress = NO;
         }
     }];
     [task resume];
@@ -372,7 +413,11 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
             return;
         }
 
-        @synchronized (strongSelf) { strongSelf.refreshInProgress = NO; }
+        @synchronized (strongSelf) {
+            strongSelf.sessionGeneration++;
+            strongSelf.refreshInProgress = NO;
+            strongSelf.validationInProgress = NO;
+        }
         [[TWINTwitchAPIClient sharedClient] configureWithClientID:strongSelf.clientID accessToken:newAccessToken];
         [[NSUserDefaults standardUserDefaults] setDouble:0 forKey:@"TWINLastOAuthValidation"];
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -411,7 +456,11 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
 }
 
 - (void)signOut {
-    @synchronized (self) { self.refreshInProgress = NO; }
+    @synchronized (self) {
+        self.sessionGeneration++;
+        self.refreshInProgress = NO;
+        self.validationInProgress = NO;
+    }
     [TWINKeychainStore deleteValueForKey:TWINAccessTokenKey];
     [TWINKeychainStore deleteValueForKey:TWINRefreshTokenKey];
     [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"TWINUserID"];
