@@ -213,10 +213,6 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
     [[TWINTwitchAPIClient sharedClient] configureWithClientID:self.clientID accessToken:accessToken];
 
     NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
-    NSTimeInterval lastValidation = [[NSUserDefaults standardUserDefaults] doubleForKey:@"TWINLastOAuthValidation"];
-    if (lastValidation > 0 && (now - lastValidation) < 3600.0) {
-        return;
-    }
 
     NSURL *url = [NSURL URLWithString:@"https://id.twitch.tv/oauth2/validate"];
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url
