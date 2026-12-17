@@ -41,8 +41,8 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 - (BOOL)enqueueLine:(NSString *)line completion:(nullable void (^)(BOOL success))completion;
 - (void)flushOutgoingFrames;
 - (void)failPendingOutgoingFrames;
-- (NSError *)reserveChatSendForChannel:(NSString *)channel timestamp:(NSTimeInterval)timestamp;
-- (void)removeChatSendReservationForChannel:(NSString *)channel timestamp:(NSTimeInterval)timestamp;
+- (NSError *)reserveChatSendForChannel:(NSString *)channel username:(NSString *)username timestamp:(NSTimeInterval)timestamp;
+- (void)removeChatSendReservationForChannel:(NSString *)channel username:(NSString *)username timestamp:(NSTimeInterval)timestamp;
 @end
 
 @implementation TWINChatManager
@@ -390,7 +390,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 }
 
 
-- (NSError *)reserveChatSendForChannel:(NSString *)channel timestamp:(NSTimeInterval)timestamp {
+- (NSError *)reserveChatSendForChannel:(NSString *)channel username:(NSString *)username timestamp:(NSTimeInterval)timestamp {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     NSArray *stored = [defaults arrayForKey:TWINChatSendHistoryKey] ?: @[];
     NSMutableArray<NSDictionary *> *recent = [NSMutableArray array];
@@ -401,16 +401,21 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         NSDictionary *record = (NSDictionary *)item;
         NSNumber *recordTime = [record[@"timestamp"] isKindOfClass:[NSNumber class]] ? record[@"timestamp"] : nil;
         NSString *recordChannel = [record[@"channel"] isKindOfClass:[NSString class]] ? record[@"channel"] : nil;
-        if (!recordTime || recordChannel.length == 0) continue;
+        NSString *recordUsername = [record[@"username"] isKindOfClass:[NSString class]] ? record[@"username"] : nil;
+        if (!recordTime || recordChannel.length == 0 || recordUsername.length == 0) continue;
         NSTimeInterval sentAt = recordTime.doubleValue;
         if (timestamp - sentAt < 0 || timestamp - sentAt >= 30.0) continue;
         [recent addObject:record];
-        if ([recordChannel isEqualToString:channel] && sentAt > lastForChannel) lastForChannel = sentAt;
+        if ([recordUsername isEqualToString:username] && [recordChannel isEqualToString:channel] && sentAt > lastForChannel) lastForChannel = sentAt;
     }
 
-    if (recent.count >= 20) {
+    NSUInteger accountRecentCount = 0;
+    for (NSDictionary *record in recent) {
+        if ([record[@"username"] isEqualToString:username]) accountRecentCount++;
+    }
+    if (accountRecentCount >= 20) {
         [defaults setObject:recent forKey:TWINChatSendHistoryKey];
-        return [NSError errorWithDomain:@"TWIN.Chat" code:5 userInfo:@{NSLocalizedDescriptionKey:@"Локальный лимит TWIN: уже отправлено 20 сообщений за последние 30 секунд. Подожди немного."}];
+        return [NSError errorWithDomain:@"TWIN.Chat" code:5 userInfo:@{NSLocalizedDescriptionKey:@"Локальный лимит TWIN: уже отправлено 20 сообщений за последние 30 секунд для этого аккаунта. Подожди немного."}];
     }
     NSTimeInterval elapsed = timestamp - lastForChannel;
     if (lastForChannel > 0.0 && elapsed < 1.0) {
@@ -419,12 +424,12 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         return [NSError errorWithDomain:@"TWIN.Chat" code:6 userInfo:@{NSLocalizedDescriptionKey:[NSString stringWithFormat:@"Подожди %.1f с перед следующим сообщением в этом канале.", remaining]}];
     }
 
-    [recent addObject:@{@"timestamp":@(timestamp), @"channel":channel}];
+    [recent addObject:@{@"timestamp":@(timestamp), @"channel":channel, @"username":username}];
     [defaults setObject:recent forKey:TWINChatSendHistoryKey];
     return nil;
 }
 
-- (void)removeChatSendReservationForChannel:(NSString *)channel timestamp:(NSTimeInterval)timestamp {
+- (void)removeChatSendReservationForChannel:(NSString *)channel username:(NSString *)username timestamp:(NSTimeInterval)timestamp {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     NSArray *stored = [defaults arrayForKey:TWINChatSendHistoryKey] ?: @[];
     NSMutableArray *updated = [NSMutableArray array];
@@ -433,8 +438,9 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         if (!removed && [item isKindOfClass:[NSDictionary class]]) {
             NSDictionary *record = (NSDictionary *)item;
             NSString *recordChannel = [record[@"channel"] isKindOfClass:[NSString class]] ? record[@"channel"] : nil;
+            NSString *recordUsername = [record[@"username"] isKindOfClass:[NSString class]] ? record[@"username"] : nil;
             NSNumber *recordTime = [record[@"timestamp"] isKindOfClass:[NSNumber class]] ? record[@"timestamp"] : nil;
-            if ([recordChannel isEqualToString:channel] && recordTime && fabs(recordTime.doubleValue - timestamp) < 0.0001) {
+            if ([recordChannel isEqualToString:channel] && [recordUsername isEqualToString:username] && recordTime && fabs(recordTime.doubleValue - timestamp) < 0.0001) {
                 removed = YES;
                 continue;
             }
@@ -459,8 +465,9 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
             return;
         }
         NSString *sendingChannel = [self.channel copy];
+        NSString *sendingUsername = [self.username copy];
         NSTimeInterval reservationTime = [[NSDate date] timeIntervalSince1970];
-        NSError *rateLimitError = [self reserveChatSendForChannel:sendingChannel timestamp:reservationTime];
+        NSError *rateLimitError = [self reserveChatSendForChannel:sendingChannel username:sendingUsername timestamp:reservationTime];
         if (rateLimitError) {
             if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(rateLimitError); });
             return;
@@ -468,7 +475,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 
         BOOL queued = [self enqueueLine:[NSString stringWithFormat:@"PRIVMSG #%@ :%@", sendingChannel, cleanMessage] completion:^(BOOL success) {
             if (!success) {
-                [self removeChatSendReservationForChannel:sendingChannel timestamp:reservationTime];
+                [self removeChatSendReservationForChannel:sendingChannel username:sendingUsername timestamp:reservationTime];
                 NSError *writeError = [NSError errorWithDomain:@"TWIN.Chat" code:3 userInfo:@{NSLocalizedDescriptionKey:@"Не удалось передать сообщение в Twitch. Текст сохранён — попробуй отправить ещё раз."}];
                 if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(writeError); });
                 return;
