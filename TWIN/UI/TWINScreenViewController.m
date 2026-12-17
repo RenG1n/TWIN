@@ -202,6 +202,7 @@
         }
     }
     if ([[TWINOAuthManager sharedManager] storedAccessToken].length > 0) {
+        [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Обновить эфиры" action:@selector(refreshVisibleStreams)]];
         self.streamItems = [NSMutableArray array];
         self.liveStreamViews = [NSMutableArray array];
         [self loadTopStreams];
@@ -259,6 +260,7 @@
     NSString *clientID = [self configuredTwitchClientID];
     [self.contentStack addArrangedSubview:[self labelWithText:@"ЭФИРЫ ИЗ ПОДПИСОК" size:11.0 weight:UIFontWeightBold color:TWINColorTextSecondary()]];
     if (signedIn && clientID.length > 0) {
+        [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Обновить эфиры" action:@selector(refreshVisibleStreams)]];
         [self loadFollowedStreams];
     } else {
         NSString *detail = signedIn
