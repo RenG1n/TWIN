@@ -195,11 +195,30 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 
     NSRange commandRange = [line rangeOfString:@" PRIVMSG #"];
     if (commandRange.location == NSNotFound) return;
+
+    NSMutableDictionary<NSString *, NSString *> *tags = [NSMutableDictionary dictionary];
+    if ([line hasPrefix:@"@"]) {
+        NSRange tagEnd = [line rangeOfString:@" "];
+        if (tagEnd.location != NSNotFound && tagEnd.location > 1) {
+            NSString *tagText = [line substringWithRange:NSMakeRange(1, tagEnd.location - 1)];
+            for (NSString *entry in [tagText componentsSeparatedByString:@";"]) {
+                NSRange equals = [entry rangeOfString:@"="];
+                if (equals.location == NSNotFound) continue;
+                NSString *key = [entry substringToIndex:equals.location];
+                NSString *value = [entry substringFromIndex:NSMaxRange(equals)];
+                value = [[value stringByReplacingOccurrencesOfString:@"\\s" withString:@" "]
+                         stringByReplacingOccurrencesOfString:@"\\:" withString:@";"];
+                value = [[value stringByReplacingOccurrencesOfString:@"\\r" withString:@"\r"]
+                         stringByReplacingOccurrencesOfString:@"\\n" withString:@"\n"];
+                value = [value stringByReplacingOccurrencesOfString:@"\\\\" withString:@"\\"];
+                tags[key] = value;
+            }
+        }
+    }
+
     NSString *prefix = [line substringToIndex:commandRange.location];
     NSRange taggedPrefix = [prefix rangeOfString:@" :" options:NSBackwardsSearch];
-    if (taggedPrefix.location != NSNotFound) {
-        prefix = [prefix substringFromIndex:NSMaxRange(taggedPrefix)];
-    }
+    if (taggedPrefix.location != NSNotFound) prefix = [prefix substringFromIndex:NSMaxRange(taggedPrefix)];
     if ([prefix hasPrefix:@":"]) prefix = [prefix substringFromIndex:1];
     NSRange bang = [prefix rangeOfString:@"!"];
     NSString *sender = bang.location == NSNotFound ? prefix : [prefix substringToIndex:bang.location];
@@ -208,9 +227,24 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     if (separator.location == NSNotFound || NSMaxRange(separator) > line.length) return;
     NSString *message = [line substringFromIndex:NSMaxRange(separator)];
     if (sender.length == 0 || message.length == 0) return;
+
+    NSString *displayName = tags[@"display-name"];
+    if (displayName.length == 0) displayName = sender;
+    NSString *color = tags[@"color"];
+    if (color.length != 7 || ![color hasPrefix:@"#"]) color = nil;
+    else {
+        NSCharacterSet *hex = [NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdefABCDEF#"];
+        if ([color rangeOfCharacterFromSet:[hex invertedSet]].location != NSNotFound) color = nil;
+    }
+    NSMutableArray<NSString *> *badges = [NSMutableArray array];
+    for (NSString *badgeEntry in [tags[@"badges"] componentsSeparatedByString:@","]) {
+        NSString *badgeName = [[badgeEntry componentsSeparatedByString:@"/"] firstObject];
+        if (badgeName.length > 0) [badges addObject:badgeName];
+    }
+
     id<TWINChatManagerDelegate> delegate = self.delegate;
     dispatch_async(dispatch_get_main_queue(), ^{
-        [delegate chatManager:self didReceiveMessageFromUser:sender text:message];
+        [delegate chatManager:self didReceiveMessageFromUser:sender displayName:displayName color:color badges:badges text:message];
     });
 }
 
