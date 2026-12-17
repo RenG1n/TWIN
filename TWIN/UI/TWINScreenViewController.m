@@ -7,6 +7,7 @@
 @interface TWINScreenViewController ()
 @property (nonatomic, strong) UIStackView *contentStack;
 @property (nonatomic, strong) NSMutableArray<UIView *> *followedStreamCards;
+@property (nonatomic, strong) UISegmentedControl *searchTypeControl;
 @end
 
 @implementation TWINScreenViewController
@@ -138,6 +139,11 @@
 
 - (void)buildSearchScreen {
     [self addHeader:@"Поиск" subtitle:@"Находи стримеров и категории Twitch."];
+    self.searchTypeControl = [[UISegmentedControl alloc] initWithItems:@[@"Каналы", @"Категории"]];
+    self.searchTypeControl.selectedSegmentIndex = 0;
+    self.searchTypeControl.tintColor = TWINColorPurple();
+    [self.contentStack addArrangedSubview:self.searchTypeControl];
+
     UISearchBar *searchBar = [[UISearchBar alloc] initWithFrame:CGRectZero];
     searchBar.delegate = self;
     searchBar.placeholder = @"Имя стримера или игра";
@@ -297,7 +303,7 @@
         return;
     }
 
-    [[TWINTwitchAPIClient sharedClient] searchChannelsWithQuery:query completion:^(NSArray<NSDictionary *> * _Nullable items, NSError * _Nullable error) {
+    TWINAPICompletion completion = ^(NSArray<NSDictionary *> * _Nullable items, NSError * _Nullable error) {
         NSString *message = nil;
         if (error) {
             message = error.localizedDescription;
@@ -318,7 +324,13 @@
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Результаты Twitch" message:message preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:@"Закрыть" style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
-    }];
+    };
+
+    if (self.searchTypeControl.selectedSegmentIndex == 1) {
+        [[TWINTwitchAPIClient sharedClient] searchCategoriesWithQuery:query completion:completion];
+    } else {
+        [[TWINTwitchAPIClient sharedClient] searchChannelsWithQuery:query completion:completion];
+    }
 }
 
 @end
