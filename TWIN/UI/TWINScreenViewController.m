@@ -16,6 +16,10 @@
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *searchItems;
 @property (nonatomic, strong) NSMutableArray<UIView *> *searchResultViews;
 @property (nonatomic, strong) NSMutableArray<UIButton *> *appIconChoiceButtons;
+@property (nonatomic, strong) UIImageView *profileAvatarView;
+@property (nonatomic, strong) UILabel *profileNameLabel;
+@property (nonatomic, strong) UILabel *profileDetailLabel;
+@property (nonatomic, assign) NSUInteger profileRequestGeneration;
 @end
 
 @implementation TWINScreenViewController
@@ -524,23 +528,117 @@
 }
 
 - (void)buildProfileScreen {
-    [self addHeader:@"Профиль" subtitle:@"Состояние подключения TWIN."];
+    [self addHeader:@"Профиль" subtitle:@"Аккаунт Twitch и состояние подключения."];
     NSString *login = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINUserLogin"];
     BOOL signedIn = [[TWINOAuthManager sharedManager] storedAccessToken].length > 0;
     NSString *clientID = [self configuredTwitchClientID];
     BOOL apiConfigured = clientID.length > 0;
-    NSString *profileTitle = signedIn ? (login.length > 0 ? [NSString stringWithFormat:@"@%@", login] : @"Аккаунт Twitch подключён") : @"Гостевой режим";
-    NSString *profileDetail = signedIn ? @"Сохранённая сессия Twitch найдена на устройстве." : @"Можно открывать каналы и хранить избранное без входа.";
-    [self.contentStack addArrangedSubview:[self cardWithTitle:profileTitle detail:profileDetail]];
+
     if (signedIn) {
+        UIView *profileCard = [[UIView alloc] initWithFrame:CGRectZero];
+        profileCard.translatesAutoresizingMaskIntoConstraints = NO;
+        profileCard.backgroundColor = TWINColorSurface();
+        profileCard.layer.cornerRadius = 18.0;
+        profileCard.layer.masksToBounds = YES;
+
+        self.profileAvatarView = [[UIImageView alloc] initWithFrame:CGRectZero];
+        self.profileAvatarView.translatesAutoresizingMaskIntoConstraints = NO;
+        self.profileAvatarView.backgroundColor = TWINColorPurple();
+        self.profileAvatarView.contentMode = UIViewContentModeScaleAspectFill;
+        self.profileAvatarView.clipsToBounds = YES;
+        self.profileAvatarView.layer.cornerRadius = 34.0;
+        UILabel *avatarPlaceholder = [self labelWithText:@"T" size:27.0 weight:UIFontWeightBold color:[UIColor whiteColor]];
+        avatarPlaceholder.textAlignment = NSTextAlignmentCenter;
+        avatarPlaceholder.translatesAutoresizingMaskIntoConstraints = NO;
+        [self.profileAvatarView addSubview:avatarPlaceholder];
+        [NSLayoutConstraint activateConstraints:@[
+            [avatarPlaceholder.centerXAnchor constraintEqualToAnchor:self.profileAvatarView.centerXAnchor],
+            [avatarPlaceholder.centerYAnchor constraintEqualToAnchor:self.profileAvatarView.centerYAnchor]
+        ]];
+
+        self.profileNameLabel = [self labelWithText:(login.length ? [NSString stringWithFormat:@"@%@", login] : @"Аккаунт Twitch") size:17.0 weight:UIFontWeightSemibold color:TWINColorTextPrimary()];
+        self.profileDetailLabel = [self labelWithText:@"Загружаем данные профиля…" size:12.0 weight:UIFontWeightRegular color:TWINColorTextSecondary()];
+        UIStackView *profileLabels = [[UIStackView alloc] initWithArrangedSubviews:@[self.profileNameLabel, self.profileDetailLabel]];
+        profileLabels.translatesAutoresizingMaskIntoConstraints = NO;
+        profileLabels.axis = UILayoutConstraintAxisVertical;
+        profileLabels.spacing = 6.0;
+        profileLabels.alignment = UIStackViewAlignmentLeading;
+
+        UIStackView *profileRow = [[UIStackView alloc] initWithArrangedSubviews:@[self.profileAvatarView, profileLabels]];
+        profileRow.translatesAutoresizingMaskIntoConstraints = NO;
+        profileRow.axis = UILayoutConstraintAxisHorizontal;
+        profileRow.alignment = UIStackViewAlignmentCenter;
+        profileRow.spacing = 14.0;
+        [profileCard addSubview:profileRow];
+        [NSLayoutConstraint activateConstraints:@[
+            [self.profileAvatarView.widthAnchor constraintEqualToConstant:68.0],
+            [self.profileAvatarView.heightAnchor constraintEqualToConstant:68.0],
+            [profileRow.topAnchor constraintEqualToAnchor:profileCard.topAnchor constant:16.0],
+            [profileRow.leadingAnchor constraintEqualToAnchor:profileCard.leadingAnchor constant:16.0],
+            [profileRow.trailingAnchor constraintEqualToAnchor:profileCard.trailingAnchor constant:-16.0],
+            [profileRow.bottomAnchor constraintEqualToAnchor:profileCard.bottomAnchor constant:-16.0]
+        ]];
+        [self.contentStack addArrangedSubview:profileCard];
+
+        if (apiConfigured) {
+            [self loadTwitchProfile];
+        } else {
+            self.profileDetailLabel.text = @"Вход выполнен · Client ID не настроен";
+        }
         [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Выйти из Twitch" action:@selector(signOutFromTwitch)]];
     } else {
+        [self.contentStack addArrangedSubview:[self cardWithTitle:@"Гостевой режим"
+            detail:@"Можно открывать каналы и хранить избранное без входа в аккаунт."]];
         NSString *apiDetail = apiConfigured ? @"Подключи аккаунт Twitch, чтобы получить доступ к подпискам и API-функциям." : @"Twitch Client ID пока не задан. Гостевой режим работает; авторизация и API-функции включатся после его настройки.";
         [self.contentStack addArrangedSubview:[self cardWithTitle:@"Twitch API не подключён" detail:apiDetail]];
         if (apiConfigured) {
             [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Войти через Twitch" action:@selector(showOAuthNotice)]];
         }
     }
+}
+
+- (void)loadTwitchProfile {
+    NSString *clientID = [self configuredTwitchClientID];
+    NSString *token = [[TWINOAuthManager sharedManager] storedAccessToken];
+    if (clientID.length == 0 || token.length == 0) return;
+
+    self.profileRequestGeneration += 1;
+    NSUInteger generation = self.profileRequestGeneration;
+    [[TWINTwitchAPIClient sharedClient] configureWithClientID:clientID accessToken:token];
+    __weak typeof(self) weakSelf = self;
+    [[TWINTwitchAPIClient sharedClient] getCurrentUserProfileWithCompletion:^(NSArray<NSDictionary *> * _Nullable items, NSError * _Nullable error) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || !strongSelf.isViewLoaded || strongSelf.screenType != TWINScreenTypeProfile ||
+            strongSelf.profileRequestGeneration != generation) return;
+
+        NSDictionary *profile = items.firstObject;
+        if (error || ![profile isKindOfClass:[NSDictionary class]]) {
+            strongSelf.profileDetailLabel.text = error.localizedDescription ?: @"Не удалось загрузить профиль Twitch.";
+            return;
+        }
+
+        NSString *displayName = [profile[@"display_name"] isKindOfClass:[NSString class]] ? profile[@"display_name"] : @"";
+        NSString *description = [profile[@"description"] isKindOfClass:[NSString class]] ? profile[@"description"] : @"";
+        NSString *login = [profile[@"login"] isKindOfClass:[NSString class]] ? profile[@"login"] : @"";
+        strongSelf.profileNameLabel.text = displayName.length > 0 ? displayName : (login.length > 0 ? [NSString stringWithFormat:@"@%@", login] : @"Аккаунт Twitch");
+        NSString *detail = description.length > 0 ? description : (login.length > 0 ? [NSString stringWithFormat:@"Twitch · @%@", login] : @"Аккаунт Twitch подключён");
+        strongSelf.profileDetailLabel.text = detail;
+
+        NSString *avatarURLString = [profile[@"profile_image_url"] isKindOfClass:[NSString class]] ? profile[@"profile_image_url"] : @"";
+        NSURL *avatarURL = [NSURL URLWithString:avatarURLString];
+        if (avatarURL && ([avatarURL.scheme isEqualToString:@"https"] || [avatarURL.scheme isEqualToString:@"http"])) {
+            [[[NSURLSession sharedSession] dataTaskWithURL:avatarURL completionHandler:^(NSData *data, NSURLResponse *response, NSError *downloadError) {
+                if (downloadError || data.length == 0) return;
+                UIImage *avatar = [UIImage imageWithData:data];
+                if (!avatar) return;
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (strongSelf.profileRequestGeneration == generation && strongSelf.profileAvatarView) {
+                        strongSelf.profileAvatarView.image = avatar;
+                    }
+                });
+            }] resume];
+        }
+    }];
 }
 
 - (void)buildSettingsScreen {
