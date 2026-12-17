@@ -3,11 +3,14 @@
 #import "TWINOAuthManager.h"
 #import "TWINTheme.h"
 
-@interface TWINChatViewController () <TWINChatManagerDelegate>
+@interface TWINChatViewController () <TWINChatManagerDelegate, UITextFieldDelegate>
 @property (nonatomic, strong) TWINChatManager *chatManager;
 @property (nonatomic, strong) UITextView *messagesView;
 @property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UIButton *reconnectButton;
+@property (nonatomic, strong) UITextField *messageInput;
+@property (nonatomic, strong) UIButton *sendButton;
+@property (nonatomic, strong) NSLayoutConstraint *inputBottomConstraint;
 @property (nonatomic, strong) NSMutableArray<NSString *> *messages;
 @end
 
@@ -60,11 +63,34 @@
     self.messagesView.text = @"Сообщения появятся здесь.";
     self.messagesView.textContainerInset = UIEdgeInsetsMake(12.0, 10.0, 12.0, 10.0);
 
+    self.messageInput = [[UITextField alloc] initWithFrame:CGRectZero];
+    self.messageInput.translatesAutoresizingMaskIntoConstraints = NO;
+    self.messageInput.backgroundColor = TWINColorSurface();
+    self.messageInput.textColor = TWINColorTextPrimary();
+    self.messageInput.tintColor = TWINColorPurple();
+    self.messageInput.font = [UIFont systemFontOfSize:14.0];
+    self.messageInput.placeholder = @"Написать сообщение…";
+    self.messageInput.returnKeyType = UIReturnKeySend;
+    self.messageInput.delegate = self;
+    self.messageInput.layer.cornerRadius = 11.0;
+    self.messageInput.layer.masksToBounds = YES;
+    self.messageInput.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 10, 1)];
+    self.messageInput.leftViewMode = UITextFieldViewModeAlways;
+
+    self.sendButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.sendButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.sendButton setTitle:@"Отправить" forState:UIControlStateNormal];
+    [self.sendButton setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
+    self.sendButton.titleLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightSemibold];
+    [self.sendButton addTarget:self action:@selector(sendChatMessage) forControlEvents:UIControlEventTouchUpInside];
+
     [self.view addSubview:title];
     [self.view addSubview:close];
     [self.view addSubview:self.statusLabel];
     [self.view addSubview:self.reconnectButton];
     [self.view addSubview:self.messagesView];
+    [self.view addSubview:self.messageInput];
+    [self.view addSubview:self.sendButton];
 
     [NSLayoutConstraint activateConstraints:@[
         [title.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:12.0],
@@ -80,8 +106,18 @@
         [self.messagesView.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:10.0],
         [self.messagesView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:10.0],
         [self.messagesView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-10.0],
-        [self.messagesView.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-10.0]
+        [self.messagesView.bottomAnchor constraintEqualToAnchor:self.messageInput.topAnchor constant:-10.0],
+        [self.messageInput.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:10.0],
+        [self.messageInput.trailingAnchor constraintEqualToAnchor:self.sendButton.leadingAnchor constant:-8.0],
+        [self.messageInput.heightAnchor constraintEqualToConstant:42.0],
+        [self.sendButton.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-12.0],
+        [self.sendButton.centerYAnchor constraintEqualToAnchor:self.messageInput.centerYAnchor],
+        [self.sendButton.widthAnchor constraintEqualToConstant:86.0]
     ]];
+    self.inputBottomConstraint = [self.messageInput.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-10.0];
+    self.inputBottomConstraint.active = YES;
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(keyboardWillChangeFrame:) name:UIKeyboardWillChangeFrameNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(keyboardWillHide:) name:UIKeyboardWillHideNotification object:nil];
 
     BOOL enabled = [[NSUserDefaults standardUserDefaults] boolForKey:@"TWINChatEnabled"];
     if (!enabled) {
@@ -94,6 +130,11 @@
         self.statusLabel.text = @"У аккаунта нет разрешения chat:read. Выйди из Twitch и войди снова, чтобы выдать разрешение чату.";
         self.reconnectButton.hidden = YES;
         return;
+    }
+    if (grantedScopes && ![grantedScopes containsObject:@"chat:edit"]) {
+        self.statusLabel.text = @"Чтение чата доступно, но отправка требует chat:edit. Выйди из Twitch и войди снова, чтобы выдать разрешение.";
+        self.messageInput.enabled = NO;
+        self.sendButton.enabled = NO;
     }
     [self startChatConnection];
 }
@@ -108,6 +149,46 @@
     }
     self.reconnectButton.hidden = YES;
     [self.chatManager startWithChannel:self.channelLogin username:username accessToken:token];
+}
+
+
+- (void)sendChatMessage {
+    NSString *message = self.messageInput.text ?: @"";
+    if (message.length == 0) return;
+    self.sendButton.enabled = NO;
+    __weak typeof(self) weakSelf = self;
+    [self.chatManager sendMessage:message completion:^(NSError * _Nullable error) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        strongSelf.sendButton.enabled = YES;
+        if (error) {
+            strongSelf.statusLabel.text = error.localizedDescription;
+            return;
+        }
+        strongSelf.messageInput.text = @"";
+        [strongSelf.messageInput resignFirstResponder];
+    }];
+}
+
+- (BOOL)textFieldShouldReturn:(UITextField *)textField {
+    [self sendChatMessage];
+    return YES;
+}
+
+- (void)keyboardWillChangeFrame:(NSNotification *)notification {
+    CGRect endFrame = [notification.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
+    CGRect localFrame = [self.view convertRect:endFrame fromView:nil];
+    CGFloat overlap = MAX(0.0, CGRectGetMaxY(self.view.bounds) - CGRectGetMinY(localFrame));
+    CGFloat safeBottom = self.view.safeAreaInsets.bottom;
+    self.inputBottomConstraint.constant = -(MAX(0.0, overlap - safeBottom) + 10.0);
+    NSTimeInterval duration = [notification.userInfo[UIKeyboardAnimationDurationUserInfoKey] doubleValue];
+    [UIView animateWithDuration:duration animations:^{ [self.view layoutIfNeeded]; }];
+}
+
+- (void)keyboardWillHide:(NSNotification *)notification {
+    self.inputBottomConstraint.constant = -10.0;
+    NSTimeInterval duration = [notification.userInfo[UIKeyboardAnimationDurationUserInfoKey] doubleValue];
+    [UIView animateWithDuration:duration animations:^{ [self.view layoutIfNeeded]; }];
 }
 
 - (void)reconnectChat {
@@ -134,6 +215,10 @@
 - (void)closeChat {
     [self.chatManager stop];
     [self dismissViewControllerAnimated:YES completion:nil];
+}
+
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
 
 - (void)viewWillDisappear:(BOOL)animated {
