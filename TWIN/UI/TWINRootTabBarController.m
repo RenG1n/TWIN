@@ -1,6 +1,15 @@
 #import "TWINRootTabBarController.h"
 #import "TWINScreenViewController.h"
 #import "TWINTheme.h"
+#import "TWINPlayerViewController.h"
+#import <WebKit/WebKit.h>
+
+@interface TWINRootTabBarController ()
+@property (nonatomic, strong) UIView *miniPlayerContainer;
+@property (nonatomic, strong) WKWebView *miniPlayerWebView;
+@property (nonatomic, copy) NSString *miniPlayerChannelName;
+@property (nonatomic, copy) NSString *miniPlayerChannelLogin;
+@end
 
 @implementation TWINRootTabBarController
 
@@ -39,6 +48,122 @@
     }
 
     self.viewControllers = controllers;
+}
+
+- (void)showMiniPlayerWithWebView:(WKWebView *)webView channelName:(NSString *)channelName channelLogin:(NSString *)channelLogin {
+    if (!webView) return;
+    if (self.miniPlayerWebView && self.miniPlayerWebView != webView) {
+        [self.miniPlayerWebView stopLoading];
+        [self.miniPlayerWebView removeFromSuperview];
+    }
+    self.miniPlayerWebView = webView;
+    self.miniPlayerChannelName = [channelName copy] ?: @"Twitch";
+    self.miniPlayerChannelLogin = [channelLogin copy] ?: @"";
+
+    [self.miniPlayerContainer removeFromSuperview];
+    self.miniPlayerContainer = [[UIView alloc] initWithFrame:CGRectZero];
+    self.miniPlayerContainer.translatesAutoresizingMaskIntoConstraints = NO;
+    self.miniPlayerContainer.backgroundColor = TWINColorSurface();
+    self.miniPlayerContainer.layer.cornerRadius = 13.0;
+    self.miniPlayerContainer.layer.masksToBounds = YES;
+
+    UIView *preview = [[UIView alloc] initWithFrame:CGRectZero];
+    preview.translatesAutoresizingMaskIntoConstraints = NO;
+    preview.backgroundColor = [UIColor blackColor];
+    [self.miniPlayerContainer addSubview:preview];
+    webView.translatesAutoresizingMaskIntoConstraints = NO;
+    webView.scrollView.scrollEnabled = NO;
+    webView.userInteractionEnabled = NO;
+    [preview addSubview:webView];
+
+    UILabel *name = [[UILabel alloc] initWithFrame:CGRectZero];
+    name.translatesAutoresizingMaskIntoConstraints = NO;
+    name.text = self.miniPlayerChannelName;
+    name.textColor = TWINColorTextPrimary();
+    name.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold];
+    name.numberOfLines = 1;
+
+    UILabel *subtitle = [[UILabel alloc] initWithFrame:CGRectZero];
+    subtitle.translatesAutoresizingMaskIntoConstraints = NO;
+    subtitle.text = @"Продолжить просмотр";
+    subtitle.textColor = TWINColorTextSecondary();
+    subtitle.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightRegular];
+
+    UIButton *expand = [UIButton buttonWithType:UIButtonTypeSystem];
+    expand.translatesAutoresizingMaskIntoConstraints = NO;
+    [expand setTitle:@"Развернуть" forState:UIControlStateNormal];
+    [expand setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
+    expand.titleLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightSemibold];
+    [expand addTarget:self action:@selector(openMiniPlayer) forControlEvents:UIControlEventTouchUpInside];
+
+    UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
+    close.translatesAutoresizingMaskIntoConstraints = NO;
+    [close setTitle:@"×" forState:UIControlStateNormal];
+    [close setTitleColor:TWINColorTextSecondary() forState:UIControlStateNormal];
+    close.titleLabel.font = [UIFont systemFontOfSize:23.0 weight:UIFontWeightRegular];
+    [close addTarget:self action:@selector(closeMiniPlayer) forControlEvents:UIControlEventTouchUpInside];
+
+    [self.miniPlayerContainer addSubview:name];
+    [self.miniPlayerContainer addSubview:subtitle];
+    [self.miniPlayerContainer addSubview:expand];
+    [self.miniPlayerContainer addSubview:close];
+    [self.view addSubview:self.miniPlayerContainer];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [self.miniPlayerContainer.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:10.0],
+        [self.miniPlayerContainer.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-10.0],
+        [self.miniPlayerContainer.bottomAnchor constraintEqualToAnchor:self.tabBar.topAnchor constant:-7.0],
+        [self.miniPlayerContainer.heightAnchor constraintEqualToConstant:78.0],
+        [preview.leadingAnchor constraintEqualToAnchor:self.miniPlayerContainer.leadingAnchor constant:8.0],
+        [preview.centerYAnchor constraintEqualToAnchor:self.miniPlayerContainer.centerYAnchor],
+        [preview.widthAnchor constraintEqualToConstant:110.0],
+        [preview.heightAnchor constraintEqualToConstant:62.0],
+        [webView.topAnchor constraintEqualToAnchor:preview.topAnchor],
+        [webView.leadingAnchor constraintEqualToAnchor:preview.leadingAnchor],
+        [webView.trailingAnchor constraintEqualToAnchor:preview.trailingAnchor],
+        [webView.bottomAnchor constraintEqualToAnchor:preview.bottomAnchor],
+        [name.leadingAnchor constraintEqualToAnchor:preview.trailingAnchor constant:10.0],
+        [name.trailingAnchor constraintLessThanOrEqualToAnchor:close.leadingAnchor constant:-6.0],
+        [name.topAnchor constraintEqualToAnchor:preview.topAnchor constant:2.0],
+        [subtitle.leadingAnchor constraintEqualToAnchor:name.leadingAnchor],
+        [subtitle.topAnchor constraintEqualToAnchor:name.bottomAnchor constant:4.0],
+        [expand.leadingAnchor constraintEqualToAnchor:name.leadingAnchor],
+        [expand.bottomAnchor constraintEqualToAnchor:preview.bottomAnchor],
+        [close.trailingAnchor constraintEqualToAnchor:self.miniPlayerContainer.trailingAnchor constant:-8.0],
+        [close.topAnchor constraintEqualToAnchor:self.miniPlayerContainer.topAnchor constant:4.0],
+        [close.widthAnchor constraintEqualToConstant:30.0],
+        [close.heightAnchor constraintEqualToConstant:30.0]
+    ]];
+}
+
+- (void)openMiniPlayer {
+    if (!self.miniPlayerWebView) return;
+    UINavigationController *navigation = [self.selectedViewController isKindOfClass:[UINavigationController class]] ? (UINavigationController *)self.selectedViewController : nil;
+    if (!navigation) return;
+
+    TWINPlayerViewController *player = [[TWINPlayerViewController alloc] init];
+    player.channelName = self.miniPlayerChannelName;
+    player.channelLogin = self.miniPlayerChannelLogin;
+    [player adoptWebView:self.miniPlayerWebView];
+
+    [self.miniPlayerContainer removeFromSuperview];
+    self.miniPlayerContainer = nil;
+    self.miniPlayerWebView = nil;
+    self.miniPlayerChannelName = nil;
+    self.miniPlayerChannelLogin = nil;
+    [navigation pushViewController:player animated:YES];
+}
+
+- (void)closeMiniPlayer {
+    [self.miniPlayerWebView stopLoading];
+    self.miniPlayerWebView.navigationDelegate = nil;
+    self.miniPlayerWebView.UIDelegate = nil;
+    [self.miniPlayerWebView removeFromSuperview];
+    self.miniPlayerWebView = nil;
+    self.miniPlayerChannelName = nil;
+    self.miniPlayerChannelLogin = nil;
+    [self.miniPlayerContainer removeFromSuperview];
+    self.miniPlayerContainer = nil;
 }
 
 - (UIImage *)imageForGlyph:(NSString *)glyph {
