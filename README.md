@@ -13,7 +13,7 @@ Native Twitch companion client prototype for **iPhone 6 / iOS 12.5.8**.
 **Current development stage — native client foundation**
 - Native tab navigation: Home, Following, Search, Profile, Settings.
 - Dark graphite / Twitch-purple visual theme.
-- Twitch PKCE sign-in, Keychain token storage, validation and refresh flow.
+- Twitch sign-in using both PKCE and Device Code Flow (QR code + short code for devices where Twitch login pages are difficult to use), Keychain token storage, validation and rotating refresh-token flow.
 - Helix search for channels/categories, top live streams, followed live streams, and the complete followed-channel list (including offline channels, with cursor pagination; requires a configured Twitch Client ID and `user:read:follows` authorization).
 - Guest channel opening by login, local favorites stored in NSUserDefaults, and an on-demand player screen that opens the official Twitch mobile web experience inside WKWebView. The player has a reusable fullscreen layout, retry handling, and an external Safari fallback.
 - GitHub Actions build for an unsigned iOS app package.
