@@ -11,6 +11,10 @@
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *streamItems;
 @property (nonatomic, strong) NSMutableArray<UIView *> *liveStreamViews;
 @property (nonatomic, assign) NSUInteger streamRequestGeneration;
+@property (nonatomic, assign) NSUInteger searchRequestGeneration;
+@property (nonatomic, strong) UISearchBar *channelSearchBar;
+@property (nonatomic, strong) NSMutableArray<NSDictionary *> *searchItems;
+@property (nonatomic, strong) NSMutableArray<UIView *> *searchResultViews;
 @end
 
 @implementation TWINScreenViewController
@@ -301,20 +305,101 @@
 }
 
 - (void)buildSearchScreen {
-    [self addHeader:@"Поиск" subtitle:@"Без Client ID можно сразу открыть канал по его Twitch-логину."];
-    UISearchBar *searchBar = [[UISearchBar alloc] initWithFrame:CGRectZero];
-    searchBar.delegate = self;
-    searchBar.placeholder = @"Введи логин канала";
-    searchBar.searchBarStyle = UISearchBarStyleMinimal;
-    searchBar.barStyle = UIBarStyleBlack;
-    searchBar.tintColor = TWINColorPurple();
-    searchBar.backgroundColor = TWINColorSurface();
-    searchBar.layer.cornerRadius = 12.0;
-    searchBar.clipsToBounds = YES;
-    [self.contentStack addArrangedSubview:searchBar];
-    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Как это работает"
-        detail:@"Нажми «Поиск» на клавиатуре — TWIN откроет официальный мобильный Twitch. Результаты поиска и категории через API добавим после настройки Client ID."]];
-    [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Ввести логин вручную" action:@selector(promptForChannel)]];
+    [self addHeader:@"Поиск" subtitle:@"Ищи Twitch-каналы по имени или логину."];
+    self.channelSearchBar = [[UISearchBar alloc] initWithFrame:CGRectZero];
+    self.channelSearchBar.delegate = self;
+    self.channelSearchBar.placeholder = @"Название или логин канала";
+    self.channelSearchBar.searchBarStyle = UISearchBarStyleMinimal;
+    self.channelSearchBar.barStyle = UIBarStyleBlack;
+    self.channelSearchBar.tintColor = TWINColorPurple();
+    self.channelSearchBar.backgroundColor = TWINColorSurface();
+    self.channelSearchBar.layer.cornerRadius = 12.0;
+    self.channelSearchBar.clipsToBounds = YES;
+    [self.contentStack addArrangedSubview:self.channelSearchBar];
+    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Поиск Twitch"
+        detail:@"С Client ID и авторизацией результаты загружаются из Twitch API. Без них можно открыть канал напрямую по логину."]];
+    [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Открыть канал по логину" action:@selector(promptForChannel)]];
+    self.searchItems = [NSMutableArray array];
+    self.searchResultViews = [NSMutableArray array];
+}
+
+- (void)removeSearchResultViews {
+    self.searchRequestGeneration += 1;
+    for (UIView *view in self.searchResultViews) {
+        [self.contentStack removeArrangedSubview:view];
+        [view removeFromSuperview];
+    }
+    [self.searchResultViews removeAllObjects];
+    [self.searchItems removeAllObjects];
+}
+
+- (void)performChannelSearch:(NSString *)query {
+    NSString *cleanQuery = [query stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (cleanQuery.length == 0) return;
+
+    NSString *clientID = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"TwitchClientID"];
+    NSString *token = [[TWINOAuthManager sharedManager] storedAccessToken];
+    if (clientID.length == 0 || token.length == 0) {
+        [self openChannelLogin:cleanQuery];
+        return;
+    }
+
+    if (!self.searchResultViews) self.searchResultViews = [NSMutableArray array];
+    if (!self.searchItems) self.searchItems = [NSMutableArray array];
+    [self removeSearchResultViews];
+    NSUInteger requestGeneration = self.searchRequestGeneration;
+    UIView *loadingCard = [self cardWithTitle:@"Ищем каналы…" detail:@"Запрос отправлен в Twitch."];
+    [self.contentStack addArrangedSubview:loadingCard];
+    [self.searchResultViews addObject:loadingCard];
+
+    __weak typeof(self) weakSelf = self;
+    [[TWINTwitchAPIClient sharedClient] searchChannelsWithQuery:cleanQuery completion:^(NSArray<NSDictionary *> * _Nullable items, NSError * _Nullable error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf || !strongSelf.isViewLoaded || strongSelf.screenType != TWINScreenTypeSearch ||
+                strongSelf.searchRequestGeneration != requestGeneration) return;
+            [strongSelf removeSearchResultViews];
+            if (error) {
+                UIView *errorCard = [strongSelf cardWithTitle:@"Ошибка поиска" detail:error.localizedDescription ?: @"Не удалось получить ответ Twitch."];
+                [strongSelf.contentStack addArrangedSubview:errorCard];
+                [strongSelf.searchResultViews addObject:errorCard];
+                return;
+            }
+            if (items.count == 0) {
+                UIView *emptyCard = [strongSelf cardWithTitle:@"Ничего не найдено" detail:@"Проверь написание или попробуй другой запрос."];
+                [strongSelf.contentStack addArrangedSubview:emptyCard];
+                [strongSelf.searchResultViews addObject:emptyCard];
+                return;
+            }
+            for (NSDictionary *item in items) {
+                NSString *login = [item[@"broadcaster_login"] isKindOfClass:[NSString class]] ? item[@"broadcaster_login"] : @"";
+                NSString *name = [item[@"display_name"] isKindOfClass:[NSString class]] ? item[@"display_name"] : login;
+                if (login.length == 0 || ![strongSelf isValidChannelLogin:login]) continue;
+                NSString *game = [item[@"game_name"] isKindOfClass:[NSString class]] && [item[@"game_name"] length] > 0 ? item[@"game_name"] : @"Категория не указана";
+                NSString *detail = [NSString stringWithFormat:@"%@%@", game, [item[@"is_live"] boolValue] ? @" · В ЭФИРЕ" : @""];
+                UIButton *resultButton = [strongSelf primaryButtonWithTitle:[NSString stringWithFormat:@"▶  %@\n%@", name, detail] action:@selector(openSelectedSearchResult:)];
+                resultButton.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+                resultButton.titleLabel.numberOfLines = 2;
+                resultButton.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+                resultButton.tag = (NSInteger)strongSelf.searchItems.count;
+                [strongSelf.searchItems addObject:item];
+                [strongSelf.contentStack addArrangedSubview:resultButton];
+                [strongSelf.searchResultViews addObject:resultButton];
+            }
+            if (strongSelf.searchItems.count == 0) {
+                UIView *emptyCard = [strongSelf cardWithTitle:@"Нет доступных каналов" detail:@"Twitch вернул результаты без корректных логинов."];
+                [strongSelf.contentStack addArrangedSubview:emptyCard];
+                [strongSelf.searchResultViews addObject:emptyCard];
+            }
+        });
+    }];
+}
+
+- (void)openSelectedSearchResult:(UIButton *)sender {
+    if (sender.tag < 0 || sender.tag >= (NSInteger)self.searchItems.count) return;
+    NSDictionary *item = self.searchItems[(NSUInteger)sender.tag];
+    NSString *login = item[@"broadcaster_login"];
+    [self openChannelLogin:login];
 }
 
 - (void)buildProfileScreen {
@@ -565,9 +650,7 @@
 
 - (void)searchBarSearchButtonClicked:(UISearchBar *)searchBar {
     [searchBar resignFirstResponder];
-    NSString *query = [searchBar.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    if (query.length == 0) return;
-    [self openChannelLogin:query];
+    [self performChannelSearch:searchBar.text ?: @""];
 }
 
 @end
