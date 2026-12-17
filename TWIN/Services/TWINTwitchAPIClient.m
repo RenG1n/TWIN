@@ -328,6 +328,56 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
     [userTask resume];
 }
 
+- (void)getCurrentUserProfileWithCompletion:(TWINAPICompletion)completion {
+    NSString *userID = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINUserID"] ?: @"";
+    NSString *login = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINUserLogin"] ?: @"";
+    if (self.clientID.length == 0 || self.accessToken.length == 0 || (userID.length == 0 && login.length == 0)) {
+        if (completion) completion(nil, [NSError errorWithDomain:@"TWIN.API" code:19 userInfo:@{NSLocalizedDescriptionKey:@"Twitch login and Client ID are required to load the profile."}]);
+        return;
+    }
+
+    NSURLComponents *components = [NSURLComponents componentsWithString:[TWINHelixBaseURL stringByAppendingString:@"/users"]];
+    components.queryItems = userID.length > 0
+        ? @[[NSURLQueryItem queryItemWithName:@"id" value:userID]]
+        : @[[NSURLQueryItem queryItemWithName:@"login" value:login]];
+    if (!components.URL) {
+        if (completion) completion(nil, [NSError errorWithDomain:@"TWIN.API" code:20 userInfo:@{NSLocalizedDescriptionKey:@"Could not create Twitch profile request URL."}]);
+        return;
+    }
+
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:components.URL cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:20.0];
+    request.HTTPMethod = @"GET";
+    [request setValue:self.clientID forHTTPHeaderField:@"Client-Id"];
+    [request setValue:[NSString stringWithFormat:@"Bearer %@", self.accessToken] forHTTPHeaderField:@"Authorization"];
+    [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
+
+    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
+        if (error) {
+            if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, error); });
+            return;
+        }
+        if (![response isKindOfClass:[NSHTTPURLResponse class]]) {
+            NSError *responseError = [NSError errorWithDomain:@"TWIN.API" code:21 userInfo:@{NSLocalizedDescriptionKey:@"Twitch returned an invalid profile response."}];
+            if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, responseError); });
+            return;
+        }
+
+        NSHTTPURLResponse *http = (NSHTTPURLResponse *)response;
+        NSError *parseError = nil;
+        id payload = data.length > 0 ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&parseError] : nil;
+        NSArray *users = [payload isKindOfClass:[NSDictionary class]] && [payload[@"data"] isKindOfClass:[NSArray class]] ? payload[@"data"] : nil;
+        NSError *resultError = nil;
+        if (http.statusCode < 200 || http.statusCode >= 300) {
+            NSString *message = [payload isKindOfClass:[NSDictionary class]] ? payload[@"message"] : nil;
+            resultError = [NSError errorWithDomain:@"TWIN.API" code:http.statusCode userInfo:@{NSLocalizedDescriptionKey:message ?: [NSString stringWithFormat:@"Twitch profile request failed (HTTP %ld).", (long)http.statusCode]}];
+        } else if (users.count == 0) {
+            resultError = parseError ?: [NSError errorWithDomain:@"TWIN.API" code:22 userInfo:@{NSLocalizedDescriptionKey:@"Twitch did not return the signed-in user profile."}];
+        }
+        if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(users, resultError); });
+    }];
+    [task resume];
+}
+
 - (void)performSearchAtPath:(NSString *)path query:(NSString *)query completion:(TWINAPICompletion)completion {
     NSString *cleanQuery = [query stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (cleanQuery.length == 0) {
