@@ -349,8 +349,8 @@
                 NSDateFormatter *isoFormatter = [[NSDateFormatter alloc] init];
                 isoFormatter.locale = [[NSLocale alloc] initWithLocaleIdentifier:@"en_US_POSIX"];
                 isoFormatter.timeZone = [NSTimeZone timeZoneForSecondsFromGMT:0];
-                isoFormatter.dateFormat = @"yyyy-MM-dd'T'HH:mm:ss'Z'";
-                NSDate *publishedDate = [isoFormatter dateFromString:[publishedAt substringToIndex:20]];
+                isoFormatter.dateFormat = @"yyyy-MM-dd'T'HH:mm:ss";
+                NSDate *publishedDate = [isoFormatter dateFromString:[publishedAt substringToIndex:19]];
                 if (publishedDate) {
                     NSDateFormatter *displayFormatter = [[NSDateFormatter alloc] init];
                     displayFormatter.locale = [NSLocale currentLocale];
