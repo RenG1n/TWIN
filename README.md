@@ -10,13 +10,15 @@ Native Twitch companion client prototype for **iPhone 6 / iOS 12.5.8**.
 - Guest browsing and official Twitch OAuth are planned; no Twitch password is collected or stored.
 
 ## Current development stage
-**Stage 1 — application shell**
+**Current development stage — native client foundation**
 - Native tab navigation: Home, Following, Search, Profile, Settings.
 - Dark graphite / Twitch-purple visual theme.
-- Initial player-layout preview.
+- Twitch PKCE sign-in, Keychain token storage, validation and refresh flow.
+- Helix search for channels/categories, top live streams, and followed live streams.
+- On-demand player screen that opens the official Twitch mobile web experience inside WKWebView.
 - GitHub Actions build for an unsigned iOS app package.
 
-This stage is a UI and build foundation. It does not yet authenticate with Twitch or play real streams. Demo UI is labelled accordingly.
+This is an early development build. Device playback compatibility on iOS 12 still needs hands-on validation. Mini-player, native HLS playback, chat, VODs, notifications and full guest browsing are not implemented yet.
 
 ## Build with Xcode
 Open `TWIN.xcodeproj`, select the `TWIN` scheme, choose an iOS device destination and build.
@@ -34,7 +36,7 @@ Pushes to `main` run the iOS build workflow. The workflow uploads:
 An unsigned IPA is **not** installable on an ordinary non-jailbroken iPhone. A signed installation requires a valid Apple signing certificate and provisioning profile.
 
 ## Twitch integration
-The app will use Twitch's documented APIs and the PKCE-enhanced Authorization Code Grant flow for a native client. A Twitch developer application and its public Client ID / registered redirect URI are required before real account features can be enabled. A client secret must never be embedded in the app.
+The app uses Twitch's documented Helix endpoints and PKCE-enhanced Authorization Code Grant flow for a public native client. Set the Twitch public Client ID in TWIN/Info.plist and register com.rengin.twin://oauth as the redirect URI in the Twitch Developer Console. A client secret must never be embedded in the app.
 
 ## Privacy and security
 - No password collection.
