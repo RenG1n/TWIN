@@ -171,6 +171,7 @@
             strongSelf.statusLabel.text = error.localizedDescription;
             return;
         }
+        [strongSelf appendLocalMessage:message];
         strongSelf.messageInput.text = @"";
         [strongSelf.messageInput resignFirstResponder];
     }];
@@ -234,11 +235,24 @@
     }
     [line appendAttributedString:[[NSAttributedString alloc] initWithString:[NSString stringWithFormat:@"%@: ", displayName.length ? displayName : username] attributes:nameAttributes]];
     [line appendAttributedString:[[NSAttributedString alloc] initWithString:text attributes:@{NSForegroundColorAttributeName:TWINColorTextPrimary(), NSFontAttributeName:[UIFont systemFontOfSize:13.0]}]];
+    [self appendChatLine:line];
+}
+
+- (void)appendLocalMessage:(NSString *)message {
+    NSString *login = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINUserLogin"] ?: @"Вы";
+    NSMutableAttributedString *line = [[NSMutableAttributedString alloc] init];
+    [line appendAttributedString:[[NSAttributedString alloc] initWithString:[NSString stringWithFormat:@"Вы (%@): ", login]
+        attributes:@{NSForegroundColorAttributeName:TWINColorPurple(), NSFontAttributeName:[UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold]}]];
+    [line appendAttributedString:[[NSAttributedString alloc] initWithString:message
+        attributes:@{NSForegroundColorAttributeName:TWINColorTextPrimary(), NSFontAttributeName:[UIFont systemFontOfSize:13.0]}]];
+    [self appendChatLine:line];
+}
+
+- (void)appendChatLine:(NSAttributedString *)line {
     [self.messages addObject:line];
     if (self.messages.count > 25) {
         [self.messages removeObjectsInRange:NSMakeRange(0, self.messages.count - 25)];
     }
-
     NSMutableAttributedString *history = [[NSMutableAttributedString alloc] init];
     for (NSAttributedString *message in self.messages) {
         if (history.length > 0) [history appendAttributedString:[[NSAttributedString alloc] initWithString:@"\n"]];
