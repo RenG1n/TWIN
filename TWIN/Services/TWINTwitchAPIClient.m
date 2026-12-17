@@ -81,7 +81,7 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
 
         NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)response;
         NSError *jsonError = nil;
-        NSDictionary *payload = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError] : nil;
+        NSDictionary *payload = data.length > 0 ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError] : nil;
         NSArray *items = [payload isKindOfClass:[NSDictionary class]] && [payload[@"data"] isKindOfClass:[NSArray class]] ? payload[@"data"] : nil;
 
         if (httpResponse.statusCode < 200 || httpResponse.statusCode >= 300) {
@@ -91,6 +91,11 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
                 dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, apiError); });
             }
             return;
+        }
+        if (!items && !jsonError) {
+            jsonError = [NSError errorWithDomain:@"TWIN.API"
+                                             code:10
+                                         userInfo:@{NSLocalizedDescriptionKey: @"Twitch returned an empty or unexpected streams response."}];
         }
         if (completion) {
             dispatch_async(dispatch_get_main_queue(), ^{ completion(items, jsonError); });
@@ -148,6 +153,11 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
                 dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, apiError); });
             }
             return;
+        }
+        if (!items && !jsonError) {
+            jsonError = [NSError errorWithDomain:@"TWIN.API"
+                                             code:10
+                                         userInfo:@{NSLocalizedDescriptionKey: @"Twitch returned an empty or unexpected streams response."}];
         }
         if (completion) {
             dispatch_async(dispatch_get_main_queue(), ^{ completion(items, jsonError); });
@@ -214,6 +224,11 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
                 dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, apiError); });
             }
             return;
+        }
+        if (!items && !jsonError) {
+            jsonError = [NSError errorWithDomain:@"TWIN.API"
+                                             code:10
+                                         userInfo:@{NSLocalizedDescriptionKey: @"Twitch returned an empty or unexpected streams response."}];
         }
         if (completion) {
             dispatch_async(dispatch_get_main_queue(), ^{ completion(items, jsonError); });
