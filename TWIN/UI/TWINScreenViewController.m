@@ -11,6 +11,7 @@
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *streamItems;
 @property (nonatomic, strong) NSMutableArray<UIView *> *liveStreamViews;
 @property (nonatomic, assign) NSUInteger streamRequestGeneration;
+@property (nonatomic, assign) BOOL streamRequestInProgress;
 @property (nonatomic, assign) NSUInteger searchRequestGeneration;
 @property (nonatomic, strong) UISearchBar *channelSearchBar;
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *searchItems;
@@ -646,8 +647,8 @@
 - (void)buildSettingsScreen {
     [self addHeader:@"Настройки" subtitle:@"Управляй качеством и расходом ресурсов."];
     [self addSettingRow:@"Чат трансляций" detail:@"Выключен по умолчанию; разрешения Twitch для чата запрашиваются только при включённой настройке." key:@"TWINChatEnabled" defaultValue:NO];
-    [self addSettingRow:@"Автоматическое качество" detail:@"Выбор доступного качества будет учитывать соединение." key:@"TWINAutoQuality" defaultValue:YES];
-    [self addSettingRow:@"Экономия памяти" detail:@"Минимизирует фоновые задачи и лишние обновления." key:@"TWINMemorySaver" defaultValue:YES];
+    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Воспроизведение и ресурсы"
+        detail:@"Сейчас TWIN использует официальную мобильную страницу Twitch. Качество регулируется внутри плеера Twitch; отдельные переключатели автоуправления качеством и экономии памяти появятся после перехода на нативный видеоплеер."]];
     [self.contentStack addArrangedSubview:[self buildAppIconPicker]];
     [self.contentStack addArrangedSubview:[self buildTwitchClientIDCard]];
     [self.contentStack addArrangedSubview:[self cardWithTitle:@"Версия 0.1.1"
@@ -873,7 +874,7 @@
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     toggle.on = [defaults objectForKey:key] ? [defaults boolForKey:key] : defaultValue;
     toggle.accessibilityLabel = title;
-    NSArray<NSString *> *keys = @[@"TWINChatEnabled", @"TWINAutoQuality", @"TWINMemorySaver"];
+    NSArray<NSString *> *keys = @[@"TWINChatEnabled"];
     toggle.tag = (NSInteger)[keys indexOfObject:key] + 1;
     [toggle addTarget:self action:@selector(settingChanged:) forControlEvents:UIControlEventValueChanged];
 
@@ -942,6 +943,16 @@
     [self.streamItems removeAllObjects];
 }
 
+- (void)refreshVisibleStreams {
+    if (self.streamRequestInProgress) return;
+
+    if (self.screenType == TWINScreenTypeHome) {
+        [self loadTopStreams];
+    } else if (self.screenType == TWINScreenTypeFollowing) {
+        [self loadFollowedStreams];
+    }
+}
+
 - (void)loadTopStreams {
     if ([[TWINOAuthManager sharedManager] storedAccessToken].length == 0) {
         return;
@@ -953,6 +964,7 @@
         self.streamItems = [NSMutableArray array];
     }
     [self removeLiveStreamViews];
+    self.streamRequestInProgress = YES;
     NSUInteger requestGeneration = self.streamRequestGeneration;
 
     __weak typeof(self) weakSelf = self;
@@ -960,6 +972,7 @@
         dispatch_async(dispatch_get_main_queue(), ^{
             __strong typeof(weakSelf) strongSelf = weakSelf;
             if (!strongSelf || strongSelf.screenType != TWINScreenTypeHome || !strongSelf.isViewLoaded || strongSelf.streamRequestGeneration != requestGeneration) return;
+            strongSelf.streamRequestInProgress = NO;
             if (error) {
                 UIView *card = [strongSelf cardWithTitle:@"Не удалось загрузить эфиры" detail:error.localizedDescription];
                 [strongSelf.contentStack addArrangedSubview:card];
@@ -1012,6 +1025,7 @@
         dispatch_async(dispatch_get_main_queue(), ^{
             __strong typeof(weakSelf) strongSelf = weakSelf;
             if (!strongSelf || !strongSelf.isViewLoaded || strongSelf.screenType != TWINScreenTypeFollowing || strongSelf.streamRequestGeneration != requestGeneration) return;
+            strongSelf.streamRequestInProgress = NO;
             [strongSelf removeLiveStreamViews];
             if (error) {
                 UIView *errorCard = [strongSelf cardWithTitle:@"Не удалось загрузить эфиры" detail:error.localizedDescription];

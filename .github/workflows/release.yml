@@ -26,6 +26,7 @@ jobs:
         run: |
           plutil -lint TWIN/Info.plist
           plutil -lint TWIN.xcodeproj/project.pbxproj
+          python3 scripts/validate-project.py
 
       - name: Build release app
         run: |

@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Fast source-level checks for TWIN before invoking Xcode."""
+from pathlib import Path
+import plistlib
+import re
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = ROOT / "TWIN"
+INFO_PATH = APP / "Info.plist"
+PROJECT_PATH = ROOT / "TWIN.xcodeproj" / "project.pbxproj"
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise SystemExit(f"FAIL: {message}")
+
+with INFO_PATH.open("rb") as stream:
+    info = plistlib.load(stream)
+
+require(info.get("CFBundleDisplayName") == "TWIN", "app display name must be TWIN")
+require(info.get("CFBundleIdentifier") == "$(PRODUCT_BUNDLE_IDENTIFIER)", "bundle identifier must remain build-configured")
+require(info.get("TWINOAuthRedirectURI") == "com.rengin.twin://oauth", "OAuth redirect URI changed unexpectedly")
+
+url_schemes = {
+    scheme
+    for item in info.get("CFBundleURLTypes", [])
+    for scheme in item.get("CFBundleURLSchemes", [])
+}
+require("com.rengin.twin" in url_schemes, "OAuth URL scheme is not registered")
+
+project = PROJECT_PATH.read_text(encoding="utf-8")
+require("IPHONEOS_DEPLOYMENT_TARGET = 12.0" in project, "minimum iOS deployment target must stay at 12.0")
+require("PRODUCT_BUNDLE_IDENTIFIER = com.rengin.twin" in project, "bundle identifier must stay com.rengin.twin")
+
+objc_files = sorted(APP.rglob("*.m"))
+require(bool(objc_files), "no Objective-C implementation files found")
+sources = {path: path.read_text(encoding="utf-8") for path in objc_files}
+
+# Catch misspelled or forgotten action selectors before they crash at runtime.
+method_pattern = re.compile(r"(?m)^\s*[-+]\s*\([^)]*\)\s*([A-Za-z_][A-Za-z0-9_]*)")
+methods = {match.group(1) for source in sources.values() for match in method_pattern.finditer(source)}
+selectors = {match.group(1) for source in sources.values() for match in re.finditer(r"@selector\(\s*([A-Za-z_][A-Za-z0-9_]*)", source)}
+inherited_selectors = {"removeFromSuperview"}
+missing = sorted(selectors - methods - inherited_selectors)
+require(not missing, "unresolved Objective-C action selectors: " + ", ".join(missing))
+
+screen = sources.get(APP / "UI" / "TWINScreenViewController.m", "")
+chat_view = sources.get(APP / "UI" / "TWINChatViewController.m", "")
+chat_manager = sources.get(APP / "Services" / "TWINChatManager.m", "")
+oauth = sources.get(APP / "Services" / "TWINOAuthManager.m", "")
+keychain = sources.get(APP / "Services" / "TWINKeychainStore.m", "")
+
+require("refreshVisibleStreams" in screen, "stream refresh action is missing")
+require("streamRequestInProgress" in screen, "stream refresh overlap guard is missing")
+require("messages.count > 25" in chat_view and "removeObjectsInRange" in chat_view, "chat history must remain capped at 25 messages")
+require("newLength > 500" in chat_view, "chat composer must enforce the 500-character limit")
+require("UIDataDetectorTypeLink" in chat_view, "chat links are not enabled")
+require("TWINChatEnabled" in screen and "defaultValue:NO" in screen, "chat must remain opt-in")
+require("irc.chat.twitch.tv" in chat_manager and "kCFStreamSSLPeerName" in chat_manager, "chat must use TLS to Twitch IRC")
+require("RECONNECT" in chat_manager and "ircCommandFromLine" in chat_manager, "IRC server reconnect handling is missing")
+require("code_challenge_method" in oauth and "S256" in oauth and 'parameters[@"state"]' in oauth, "OAuth PKCE/state validation is incomplete")
+require("SecItemAdd" in keychain and "kSecClassGenericPassword" in keychain, "OAuth tokens must remain in the Keychain")
+require("TWINAutoQuality" not in screen and "TWINMemorySaver" not in screen, "do not expose settings switches that are not wired to real behavior")
+
+print(f"PASS: validated Info.plist, iOS 12 target, {len(objc_files)} Objective-C files, {len(selectors)} selector references, and core OAuth/chat invariants.")

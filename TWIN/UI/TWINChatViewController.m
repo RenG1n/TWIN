@@ -60,6 +60,11 @@
     self.messagesView.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightRegular];
     self.messagesView.editable = NO;
     self.messagesView.selectable = YES;
+    self.messagesView.dataDetectorTypes = UIDataDetectorTypeLink;
+    self.messagesView.linkTextAttributes = @{
+        NSForegroundColorAttributeName: TWINColorPurple(),
+        NSUnderlineStyleAttributeName: @(NSUnderlineStyleSingle)
+    };
     self.messagesView.layer.cornerRadius = 13.0;
     self.messagesView.text = @"Сообщения появятся здесь.";
     self.messagesView.textContainerInset = UIEdgeInsetsMake(12.0, 10.0, 12.0, 10.0);
@@ -187,6 +192,17 @@
             [strongSelf.messageInput resignFirstResponder];
         }
     }];
+}
+
+- (BOOL)textField:(UITextField *)textField shouldChangeCharactersInRange:(NSRange)range replacementString:(NSString *)string {
+    NSString *current = textField.text ?: @"";
+    if (range.location > current.length || NSMaxRange(range) > current.length) return NO;
+
+    NSUInteger newLength = current.length - range.length + string.length;
+    if (newLength > 500) return NO;
+
+    NSCharacterSet *lineBreaks = [NSCharacterSet characterSetWithCharactersInString:@"\r\n"];
+    return [string rangeOfCharacterFromSet:lineBreaks].location == NSNotFound;
 }
 
 - (BOOL)textFieldShouldReturn:(UITextField *)textField {
