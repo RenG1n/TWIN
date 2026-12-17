@@ -614,9 +614,9 @@
             [[NSUserDefaults standardUserDefaults] setObject:value forKey:@"TWINTwitchClientID"];
         }
         NSString *token = [[TWINOAuthManager sharedManager] storedAccessToken] ?: @"";
-        [[TWINTwitchAPIClient sharedClient] configureWithClientID:[strongSelf configuredTwitchClientID] accessToken:token];
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (strongSelf) {
+            [[TWINTwitchAPIClient sharedClient] configureWithClientID:[strongSelf configuredTwitchClientID] accessToken:token];
             NSArray<UIView *> *oldSettingsViews = [strongSelf.contentStack.arrangedSubviews copy];
             for (UIView *view in oldSettingsViews) {
                 [strongSelf.contentStack removeArrangedSubview:view];
