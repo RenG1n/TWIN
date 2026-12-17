@@ -1,6 +1,8 @@
 #import "TWINScreenViewController.h"
 #import "TWINTheme.h"
 #import "TWINPlayerViewController.h"
+#import "../Services/TWINOAuthManager.h"
+#import "../Services/TWINTwitchAPIClient.h"
 
 @interface TWINScreenViewController ()
 @property (nonatomic, strong) UIStackView *contentStack;
@@ -142,8 +144,8 @@
     searchBar.layer.cornerRadius = 12.0;
     searchBar.clipsToBounds = YES;
     [self.contentStack addArrangedSubview:searchBar];
-    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Поиск подключим следующим этапом"
-                                                       detail:@"Экран уже готов. Для реальных результатов нужно добавить Client ID Twitch и подключить безопасную авторизацию OAuth PKCE."]];
+    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Поиск по Twitch"
+                                                       detail:@"Введи название канала. Для реальных результатов сначала подключи аккаунт Twitch."]];
 }
 
 - (void)buildProfileScreen {
@@ -213,20 +215,44 @@
 }
 
 - (void)showOAuthNotice {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Авторизация Twitch"
-                                                                   message:@"Подключение OAuth PKCE будет добавлено после настройки приложения в Twitch Developer Console. Пароль Twitch приложение запрашивать не будет."
-                                                            preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Понятно" style:UIAlertActionStyleDefault handler:nil]];
-    [self presentViewController:alert animated:YES completion:nil];
+    [[TWINOAuthManager sharedManager] authorizeFromViewController:self completion:^(BOOL success, NSError * _Nullable error) {
+        NSString *title = success ? @"Twitch подключён" : @"Не удалось войти";
+        NSString *message = success ? @"Авторизация завершена. Токены сохранены в Keychain." : (error.localizedDescription ?: @"Авторизация отменена.");
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:alert animated:YES completion:nil];
+    }];
 }
 
 - (void)searchBarSearchButtonClicked:(UISearchBar *)searchBar {
     [searchBar resignFirstResponder];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Поиск пока не подключён"
-                                                                   message:@"Нативный экран готов. Реальные результаты появятся после настройки Twitch Client ID и OAuth."
-                                                            preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-    [self presentViewController:alert animated:YES completion:nil];
+    NSString *query = [searchBar.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (query.length == 0) {
+        return;
+    }
+
+    [[TWINTwitchAPIClient sharedClient] searchChannelsWithQuery:query completion:^(NSArray<NSDictionary *> * _Nullable items, NSError * _Nullable error) {
+        NSString *message = nil;
+        if (error) {
+            message = error.localizedDescription;
+        } else if (items.count == 0) {
+            message = @"Каналы по этому запросу не найдены.";
+        } else {
+            NSMutableArray<NSString *> *lines = [NSMutableArray array];
+            NSUInteger limit = MIN(items.count, 6);
+            for (NSUInteger index = 0; index < limit; index++) {
+                NSDictionary *item = items[index];
+                NSString *name = item[@"display_name"] ?: item[@"broadcaster_login"] ?: @"Канал";
+                NSString *title = item[@"title"] ?: @"";
+                [lines addObject:title.length > 0 ? [NSString stringWithFormat:@"%@ — %@", name, title] : name];
+            }
+            message = [lines componentsJoinedByString:@"\n"];
+        }
+
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Результаты Twitch" message:message preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Закрыть" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:alert animated:YES completion:nil];
+    }];
 }
 
 @end
