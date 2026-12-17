@@ -73,6 +73,7 @@ jobs:
           cp -R "$APP_PATH" "$RUNNER_TEMP/TWINPackage/Payload/TWIN.app"
           cd "$RUNNER_TEMP/TWINPackage"
           /usr/bin/zip -qry "$GITHUB_WORKSPACE/TWIN-unsigned.ipa" Payload
+          python3 scripts/verify-ipa.py "$GITHUB_WORKSPACE/TWIN-unsigned.ipa"
           cp -R "$APP_PATH" "$GITHUB_WORKSPACE/TWIN.app"
 
       - name: Upload build artifacts

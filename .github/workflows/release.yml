@@ -66,6 +66,7 @@ jobs:
           cd "$RUNNER_TEMP/TWINPackage"
           /usr/bin/zip -qry "$GITHUB_WORKSPACE/TWIN-unsigned.ipa" Payload
           test -s "$GITHUB_WORKSPACE/TWIN-unsigned.ipa"
+          python3 scripts/verify-ipa.py "$GITHUB_WORKSPACE/TWIN-unsigned.ipa"
 
       - name: Publish GitHub Release with IPA
         env:

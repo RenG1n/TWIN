@@ -100,4 +100,8 @@ require("seenFollowedChannelCursors" in screen and "containsObject:nextCursor" i
 require("followedChannelTransientViews" in screen, "pagination retry UI must clean up after retry")
 require("hasAnotherPage" in screen and "seenFollowedChannelCursors" in screen, "pagination must guard against repeated cursors")
 
+require((ROOT / "scripts" / "verify-ipa.py").is_file(), "IPA verification script is missing")
+require("verify-ipa.py" in (ROOT / ".github" / "workflows" / "ios-build.yml").read_text(encoding="utf-8"), "normal build must verify the packaged IPA")
+require("verify-ipa.py" in (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"), "release workflow must verify the packaged IPA")
+
 print(f"PASS: validated Info.plist, iOS 12 target, {len(objc_files)} Objective-C files, {len(selectors)} selector references, and core OAuth/chat invariants.")
