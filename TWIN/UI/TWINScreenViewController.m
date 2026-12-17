@@ -12,6 +12,7 @@
 @property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, copy) NSString *verificationURL;
 @property (nonatomic, copy) void (^cancelHandler)(void);
+- (void)setAuthorizationURL:(NSString *)url userCode:(NSString *)userCode;
 @end
 
 @implementation TWINDeviceCodeViewController
@@ -43,7 +44,7 @@
     self.codeLabel = [[UILabel alloc] init];
     self.codeLabel.text = @"Готовим QR-код…";
     self.codeLabel.textColor = TWINColorTextPrimary();
-    self.codeLabel.font = [UIFont monospacedSystemFontOfSize:25 weight:UIFontWeightBold];
+    self.codeLabel.font = [UIFont fontWithName:@"Menlo-Bold" size:25] ?: [UIFont boldSystemFontOfSize:25];
     self.codeLabel.textAlignment = NSTextAlignmentCenter;
 
     self.statusLabel = [[UILabel alloc] init];
