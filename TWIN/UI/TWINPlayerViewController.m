@@ -1,6 +1,7 @@
 #import "TWINPlayerViewController.h"
 #import "TWINTheme.h"
 #import "TWINRootTabBarController.h"
+#import "TWINChatViewController.h"
 #import <WebKit/WebKit.h>
 
 @interface TWINPlayerViewController () <WKNavigationDelegate, WKUIDelegate>
@@ -13,6 +14,7 @@
 @property (nonatomic, strong) UIView *fullscreenSurface;
 @property (nonatomic, strong) UIButton *fullscreenButton;
 @property (nonatomic, strong) UIButton *miniPlayerButton;
+@property (nonatomic, strong) UIButton *chatButton;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *webViewConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenButtonConstraints;
@@ -87,6 +89,17 @@
     self.fullscreenButton.accessibilityLabel = @"Полноэкранный режим";
     [self.fullscreenButton addTarget:self action:@selector(toggleFullscreen) forControlEvents:UIControlEventTouchUpInside];
     [self.videoSurface addSubview:self.fullscreenButton];
+
+    self.chatButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.chatButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.chatButton setTitle:@"Чат" forState:UIControlStateNormal];
+    [self.chatButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    self.chatButton.titleLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightSemibold];
+    self.chatButton.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.58];
+    self.chatButton.layer.cornerRadius = 11.0;
+    self.chatButton.accessibilityLabel = @"Открыть чат трансляции";
+    [self.chatButton addTarget:self action:@selector(openChat) forControlEvents:UIControlEventTouchUpInside];
+    [self.videoSurface addSubview:self.chatButton];
 
     self.miniPlayerButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.miniPlayerButton.translatesAutoresizingMaskIntoConstraints = NO;
@@ -174,7 +187,11 @@
         [self.fullscreenButton.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor constant:-10.0],
         [self.fullscreenButton.bottomAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor constant:-10.0],
         [self.fullscreenButton.widthAnchor constraintEqualToConstant:38.0],
-        [self.fullscreenButton.heightAnchor constraintEqualToConstant:38.0]
+        [self.fullscreenButton.heightAnchor constraintEqualToConstant:38.0],
+        [self.chatButton.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor constant:10.0],
+        [self.chatButton.topAnchor constraintEqualToAnchor:self.videoSurface.topAnchor constant:10.0],
+        [self.chatButton.widthAnchor constraintEqualToConstant:54.0],
+        [self.chatButton.heightAnchor constraintEqualToConstant:34.0]
     ];
     [NSLayoutConstraint activateConstraints:self.fullscreenButtonConstraints];
 }
@@ -218,6 +235,7 @@
         self.view.backgroundColor = [UIColor blackColor];
         self.statusLabel.hidden = YES;
         self.miniPlayerButton.hidden = YES;
+        self.chatButton.hidden = YES;
         self.externalButton.hidden = YES;
         self.retryButton.hidden = YES;
         self.loadingIndicator.hidden = YES;
@@ -239,6 +257,7 @@
         self.view.backgroundColor = TWINColorBackground();
         self.statusLabel.hidden = NO;
         self.miniPlayerButton.hidden = NO;
+        self.chatButton.hidden = NO;
         self.externalButton.hidden = self.externalButtonWasHidden;
         self.retryButton.hidden = self.retryButtonWasHidden;
         self.loadingIndicator.hidden = self.loadingIndicatorWasHidden;
@@ -267,6 +286,25 @@
     self.statusLabel.text = @"Загрузка официальной мобильной страницы Twitch. Нажми Play на видео, чтобы начать эфир.";
     [self.loadingIndicator startAnimating];
     [self.webView loadRequest:[NSURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:30.0]];
+}
+
+- (void)openChat {
+    BOOL enabled = [[NSUserDefaults standardUserDefaults] boolForKey:@"TWINChatEnabled"];
+    if (!enabled) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Чат выключен"
+            message:@"Включи «Чат трансляций» в настройках. Подключение будет создаваться только при открытии чата."
+            preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Понятно" style:UIAlertActionStyleDefault handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Настройки" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+            self.tabBarController.selectedIndex = 4;
+        }]];
+        [self presentViewController:alert animated:YES completion:nil];
+        return;
+    }
+    TWINChatViewController *chat = [[TWINChatViewController alloc] init];
+    chat.channelLogin = self.channelLogin ?: @"";
+    chat.modalPresentationStyle = UIModalPresentationFullScreen;
+    [self presentViewController:chat animated:YES completion:nil];
 }
 
 - (void)retryLoading {
