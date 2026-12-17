@@ -61,7 +61,8 @@
     self.videoSurface.layer.masksToBounds = YES;
 
     WKWebViewConfiguration *configuration = [[WKWebViewConfiguration alloc] init];
-    configuration.allowsInlineMediaPlayback = YES;
+    // Let iOS present its native fullscreen media player instead of an inline HTML video.
+    configuration.allowsInlineMediaPlayback = NO;
     configuration.allowsAirPlayForMediaPlayback = YES;
     configuration.allowsPictureInPictureMediaPlayback = YES;
     // Keep playback user-initiated on iOS 12 and avoid surprise audio on launch.
@@ -128,7 +129,7 @@
     self.statusLabel = [[UILabel alloc] initWithFrame:CGRectZero];
     self.statusLabel.translatesAutoresizingMaskIntoConstraints = NO;
     self.statusLabel.numberOfLines = 0;
-    self.statusLabel.text = @"Открой эфир. Воспроизведение запускается вручную на странице Twitch.";
+    self.statusLabel.text = @"Открой эфир. Нажми Play — полноэкранное видео откроется в системном плеере iOS.";
     self.statusLabel.textColor = TWINColorTextSecondary();
     self.statusLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightRegular];
 
@@ -293,7 +294,11 @@
         return;
     }
 
-    NSString *urlString = [NSString stringWithFormat:@"https://m.twitch.tv/%@", login];
+    // Load Twitch's official video player directly. The old mobile channel page relies on
+    // newer web features that are unreliable in the iOS 12 WebKit shipped with iPhone 6.
+    // Inline playback is disabled above so iOS uses its native fullscreen media UI.
+    NSString *encodedLogin = [login stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet URLPathAllowedCharacterSet]];
+    NSString *urlString = [NSString stringWithFormat:@"https://player.twitch.tv/?channel=%@&autoplay=false&muted=false", encodedLogin];
     NSURL *url = [NSURL URLWithString:urlString];
     if (!url) {
         self.statusLabel.text = @"Некорректная ссылка на канал Twitch.";
@@ -302,7 +307,7 @@
 
     self.externalButton.hidden = NO;
     self.retryButton.hidden = YES;
-    self.statusLabel.text = @"Загрузка официальной мобильной страницы Twitch. Нажми Play на видео, чтобы начать эфир.";
+    self.statusLabel.text = @"Загружаем официальный видеоплеер Twitch. Нажми Play для просмотра эфира.";
     [self.loadingIndicator startAnimating];
     [self.webView loadRequest:[NSURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:30.0]];
 }
@@ -443,13 +448,13 @@
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
     [self.loadingIndicator stopAnimating];
     self.retryButton.hidden = YES;
-    self.statusLabel.text = @"Страница Twitch загружена. Запусти эфир вручную внутри плеера.";
+    self.statusLabel.text = @"Видеоплеер Twitch готов. Нажми Play; для полноэкранного просмотра iOS откроет системный медиаплеер.";
 }
 
 - (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
     if (error.code == NSURLErrorCancelled) return;
     [self.loadingIndicator stopAnimating];
-    self.statusLabel.text = [NSString stringWithFormat:@"Не удалось открыть Twitch: %@", error.localizedDescription ?: @"ошибка сети"];
+    self.statusLabel.text = [NSString stringWithFormat:@"Не удалось загрузить видеоплеер Twitch: %@. Проверь подключение или открой канал в Safari.", error.localizedDescription ?: @"ошибка сети"];
     self.externalButton.hidden = NO;
     self.retryButton.hidden = NO;
 }
