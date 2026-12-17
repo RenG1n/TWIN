@@ -364,7 +364,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         return;
     }
     dispatch_async(self.ioQueue, ^{
-        if (!self.authenticated || !self.joinedChannel || !self.writeStream || !CFWriteStreamCanAcceptBytes(self.writeStream)) {
+        if (!self.authenticated || !self.joinedChannel || !self.writeStream) {
             NSError *stateError = [NSError errorWithDomain:@"TWIN.Chat" code:2 userInfo:@{NSLocalizedDescriptionKey:@"Чат ещё не подключён. Дождись подключения и попробуй снова."}];
             if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(stateError); });
             return;
