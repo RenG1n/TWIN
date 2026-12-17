@@ -249,6 +249,13 @@
 }
 
 - (void)appendChatLine:(NSAttributedString *)line {
+    BOOL wasAtBottom = (self.messages.count == 0 || self.messagesView.contentSize.height <= self.messagesView.bounds.size.height + 16.0);
+    if (!wasAtBottom) {
+        CGFloat bottomDistance = self.messagesView.contentSize.height -
+            (self.messagesView.contentOffset.y + self.messagesView.bounds.size.height - self.messagesView.contentInset.bottom);
+        wasAtBottom = (bottomDistance <= 36.0);
+    }
+
     [self.messages addObject:line];
     if (self.messages.count > 25) {
         [self.messages removeObjectsInRange:NSMakeRange(0, self.messages.count - 25)];
@@ -259,7 +266,9 @@
         [history appendAttributedString:message];
     }
     self.messagesView.attributedText = history;
-    [self.messagesView scrollRangeToVisible:NSMakeRange(self.messagesView.text.length, 0)];
+    if (wasAtBottom) {
+        [self.messagesView scrollRangeToVisible:NSMakeRange(self.messagesView.text.length, 0)];
+    }
 }
 
 - (void)chatManager:(TWINChatManager *)manager didUpdateStatus:(NSString *)status {
