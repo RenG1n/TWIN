@@ -83,8 +83,9 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         CFWriteStreamSetProperty(self.writeStream, kCFStreamPropertySSLSettings, (__bridge CFTypeRef)sslSettings);
 
         CFStreamEventType events = kCFStreamEventOpenCompleted | kCFStreamEventHasBytesAvailable | kCFStreamEventErrorOccurred | kCFStreamEventEndEncountered;
-        CFReadStreamSetClient(self.readStream, events, TWINChatReadCallback, (__bridge void *)self);
-        CFWriteStreamSetClient(self.writeStream, kCFStreamEventOpenCompleted | kCFStreamEventErrorOccurred | kCFStreamEventEndEncountered, TWINChatWriteCallback, (__bridge void *)self);
+        CFStreamClientContext streamContext = {0, (__bridge void *)self, NULL, NULL, NULL};
+        CFReadStreamSetClient(self.readStream, events, TWINChatReadCallback, &streamContext);
+        CFWriteStreamSetClient(self.writeStream, kCFStreamEventOpenCompleted | kCFStreamEventErrorOccurred | kCFStreamEventEndEncountered, TWINChatWriteCallback, &streamContext);
         CFReadStreamSetDispatchQueue(self.readStream, self.ioQueue);
         CFWriteStreamSetDispatchQueue(self.writeStream, self.ioQueue);
         CFReadStreamOpen(self.readStream);
