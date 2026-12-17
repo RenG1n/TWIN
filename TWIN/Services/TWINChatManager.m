@@ -184,6 +184,10 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     NSRange commandRange = [line rangeOfString:@" PRIVMSG #"];
     if (commandRange.location == NSNotFound) return;
     NSString *prefix = [line substringToIndex:commandRange.location];
+    NSRange taggedPrefix = [prefix rangeOfString:@" :" options:NSBackwardsSearch];
+    if (taggedPrefix.location != NSNotFound) {
+        prefix = [prefix substringFromIndex:NSMaxRange(taggedPrefix)];
+    }
     if ([prefix hasPrefix:@":"]) prefix = [prefix substringFromIndex:1];
     NSRange bang = [prefix rangeOfString:@"!"];
     NSString *sender = bang.location == NSNotFound ? prefix : [prefix substringToIndex:bang.location];
