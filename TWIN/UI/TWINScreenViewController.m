@@ -1,0 +1,232 @@
+#import "TWINScreenViewController.h"
+#import "TWINTheme.h"
+#import "TWINPlayerViewController.h"
+
+@interface TWINScreenViewController ()
+@property (nonatomic, strong) UIStackView *contentStack;
+@end
+
+@implementation TWINScreenViewController
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = TWINColorBackground();
+    [self buildBaseLayout];
+    [self buildScreenContent];
+}
+
+- (void)buildBaseLayout {
+    UIScrollView *scrollView = [[UIScrollView alloc] initWithFrame:CGRectZero];
+    scrollView.translatesAutoresizingMaskIntoConstraints = NO;
+    scrollView.alwaysBounceVertical = YES;
+    scrollView.showsVerticalScrollIndicator = NO;
+    [self.view addSubview:scrollView];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [scrollView.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
+        [scrollView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [scrollView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [scrollView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]
+    ]];
+
+    self.contentStack = [[UIStackView alloc] initWithFrame:CGRectZero];
+    self.contentStack.translatesAutoresizingMaskIntoConstraints = NO;
+    self.contentStack.axis = UILayoutConstraintAxisVertical;
+    self.contentStack.spacing = 16.0;
+    self.contentStack.alignment = UIStackViewAlignmentFill;
+    [scrollView addSubview:self.contentStack];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [self.contentStack.topAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.topAnchor constant:22.0],
+        [self.contentStack.leadingAnchor constraintEqualToAnchor:scrollView.frameLayoutGuide.leadingAnchor constant:18.0],
+        [self.contentStack.trailingAnchor constraintEqualToAnchor:scrollView.frameLayoutGuide.trailingAnchor constant:-18.0],
+        [self.contentStack.bottomAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.bottomAnchor constant:-28.0]
+    ]];
+}
+
+- (void)buildScreenContent {
+    switch (self.screenType) {
+        case TWINScreenTypeHome: [self buildHomeScreen]; break;
+        case TWINScreenTypeFollowing: [self buildFollowingScreen]; break;
+        case TWINScreenTypeSearch: [self buildSearchScreen]; break;
+        case TWINScreenTypeProfile: [self buildProfileScreen]; break;
+        case TWINScreenTypeSettings: [self buildSettingsScreen]; break;
+    }
+}
+
+- (UILabel *)labelWithText:(NSString *)text size:(CGFloat)size weight:(UIFontWeight)weight color:(UIColor *)color {
+    UILabel *label = [[UILabel alloc] initWithFrame:CGRectZero];
+    label.text = text;
+    label.font = [UIFont systemFontOfSize:size weight:weight];
+    label.textColor = color;
+    label.numberOfLines = 0;
+    return label;
+}
+
+- (void)addHeader:(NSString *)title subtitle:(NSString *)subtitle {
+    UILabel *brand = [self labelWithText:@"TWIN" size:29.0 weight:UIFontWeightBold color:TWINColorTextPrimary()];
+    [self.contentStack addArrangedSubview:brand];
+    [self.contentStack addArrangedSubview:[self labelWithText:title size:23.0 weight:UIFontWeightBold color:TWINColorTextPrimary()]];
+    if (subtitle.length > 0) {
+        [self.contentStack addArrangedSubview:[self labelWithText:subtitle size:13.0 weight:UIFontWeightRegular color:TWINColorTextSecondary()]];
+    }
+}
+
+- (UIView *)cardWithTitle:(NSString *)title detail:(NSString *)detail {
+    UIView *card = [[UIView alloc] initWithFrame:CGRectZero];
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    card.backgroundColor = TWINColorSurface();
+    card.layer.cornerRadius = 16.0;
+    card.layer.masksToBounds = YES;
+
+    UILabel *titleLabel = [self labelWithText:title size:16.0 weight:UIFontWeightSemibold color:TWINColorTextPrimary()];
+    UILabel *detailLabel = [self labelWithText:detail size:13.0 weight:UIFontWeightRegular color:TWINColorTextSecondary()];
+    UIStackView *labels = [[UIStackView alloc] initWithArrangedSubviews:@[titleLabel, detailLabel]];
+    labels.translatesAutoresizingMaskIntoConstraints = NO;
+    labels.axis = UILayoutConstraintAxisVertical;
+    labels.spacing = 6.0;
+    [card addSubview:labels];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [labels.topAnchor constraintEqualToAnchor:card.topAnchor constant:16.0],
+        [labels.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16.0],
+        [labels.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16.0],
+        [labels.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-16.0]
+    ]];
+    return card;
+}
+
+- (UIButton *)primaryButtonWithTitle:(NSString *)title action:(SEL)action {
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    button.translatesAutoresizingMaskIntoConstraints = NO;
+    button.backgroundColor = TWINColorPurple();
+    button.layer.cornerRadius = 13.0;
+    button.titleLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
+    [button setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    [button setTitle:title forState:UIControlStateNormal];
+    button.contentEdgeInsets = UIEdgeInsetsMake(13.0, 18.0, 13.0, 18.0);
+    [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    return button;
+}
+
+- (void)buildHomeScreen {
+    [self addHeader:@"Трансляции для тебя" subtitle:@"Следи за любимыми каналами без лишнего шума."];
+    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Твой Twitch — в одном месте"
+                                                       detail:@"Подключение Twitch API появится на следующем этапе. Сейчас это предварительный макет нативного приложения."]];
+    [self.contentStack addArrangedSubview:[self labelWithText:@"БЫСТРЫЙ ДОСТУП" size:11.0 weight:UIFontWeightBold color:TWINColorTextSecondary()]];
+    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Предпросмотр плеера"
+                                                       detail:@"Открой экран будущего видеоплеера и посмотри его компоновку."]];
+    [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Открыть плеер" action:@selector(openPlayerPreview)]];
+    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Пока без реальных эфиров"
+                                                       detail:@"Список каналов появится после подключения официального Twitch API. Мы не показываем выдуманные трансляции как настоящие."]];
+}
+
+- (void)buildFollowingScreen {
+    [self addHeader:@"Подписки" subtitle:@"Каналы, на которые ты подписан в Twitch."];
+    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Подключи аккаунт Twitch"
+                                                       detail:@"После официальной авторизации здесь появятся отслеживаемые каналы и активные эфиры."]];
+    [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Войти через Twitch" action:@selector(showOAuthNotice)]];
+    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Гостевой режим"
+                                                       detail:@"В режиме гостя можно будет искать открытые каналы и категории. Для личных подписок потребуется разрешение аккаунта."]];
+}
+
+- (void)buildSearchScreen {
+    [self addHeader:@"Поиск" subtitle:@"Находи стримеров и категории Twitch."];
+    UISearchBar *searchBar = [[UISearchBar alloc] initWithFrame:CGRectZero];
+    searchBar.delegate = self;
+    searchBar.placeholder = @"Имя стримера или игра";
+    searchBar.searchBarStyle = UISearchBarStyleMinimal;
+    searchBar.barStyle = UIBarStyleBlack;
+    searchBar.tintColor = TWINColorPurple();
+    searchBar.backgroundColor = TWINColorSurface();
+    searchBar.layer.cornerRadius = 12.0;
+    searchBar.clipsToBounds = YES;
+    [self.contentStack addArrangedSubview:searchBar];
+    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Поиск подключим следующим этапом"
+                                                       detail:@"Экран уже готов. Для реальных результатов нужно добавить Client ID Twitch и подключить безопасную авторизацию OAuth PKCE."]];
+}
+
+- (void)buildProfileScreen {
+    [self addHeader:@"Профиль" subtitle:@"Твой аккаунт и настройки просмотра."];
+    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Гостевой режим"
+                                                       detail:@"Ты пока не вошёл в Twitch. Авторизация будет проходить на официальной странице Twitch."]];
+    [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Подключить Twitch" action:@selector(showOAuthNotice)]];
+}
+
+- (void)buildSettingsScreen {
+    [self addHeader:@"Настройки" subtitle:@"Управляй качеством и расходом ресурсов."];
+    [self addSettingRow:@"Чат трансляций" detail:@"Выключен по умолчанию, чтобы экономить память." key:@"TWINChatEnabled" defaultValue:NO];
+    [self addSettingRow:@"Автоматическое качество" detail:@"Выбор доступного качества будет учитывать соединение." key:@"TWINAutoQuality" defaultValue:YES];
+    [self addSettingRow:@"Экономия памяти" detail:@"Минимизирует фоновые задачи и лишние обновления." key:@"TWINMemorySaver" defaultValue:YES];
+    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Версия 0.1.0"
+                                                       detail:@"Ранняя сборка интерфейса. Авторизация и воспроизведение реальных трансляций ещё не подключены."]];
+}
+
+- (void)addSettingRow:(NSString *)title detail:(NSString *)detail key:(NSString *)key defaultValue:(BOOL)defaultValue {
+    UIView *row = [[UIView alloc] initWithFrame:CGRectZero];
+    row.backgroundColor = TWINColorSurface();
+    row.layer.cornerRadius = 14.0;
+
+    UILabel *titleLabel = [self labelWithText:title size:15.0 weight:UIFontWeightSemibold color:TWINColorTextPrimary()];
+    UILabel *detailLabel = [self labelWithText:detail size:12.0 weight:UIFontWeightRegular color:TWINColorTextSecondary()];
+    UIStackView *labels = [[UIStackView alloc] initWithArrangedSubviews:@[titleLabel, detailLabel]];
+    labels.translatesAutoresizingMaskIntoConstraints = NO;
+    labels.axis = UILayoutConstraintAxisVertical;
+    labels.spacing = 5.0;
+
+    UISwitch *toggle = [[UISwitch alloc] initWithFrame:CGRectZero];
+    toggle.onTintColor = TWINColorPurple();
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    toggle.on = [defaults objectForKey:key] ? [defaults boolForKey:key] : defaultValue;
+    toggle.accessibilityLabel = title;
+    NSArray<NSString *> *keys = @[@"TWINChatEnabled", @"TWINAutoQuality", @"TWINMemorySaver"];
+    toggle.tag = (NSInteger)[keys indexOfObject:key] + 1;
+    [toggle addTarget:self action:@selector(settingChanged:) forControlEvents:UIControlEventValueChanged];
+
+    [row addSubview:labels];
+    [row addSubview:toggle];
+    toggle.translatesAutoresizingMaskIntoConstraints = NO;
+
+    [NSLayoutConstraint activateConstraints:@[
+        [labels.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:14.0],
+        [labels.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+        [labels.trailingAnchor constraintLessThanOrEqualToAnchor:toggle.leadingAnchor constant:-10.0],
+        [toggle.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-14.0],
+        [toggle.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+        [row.heightAnchor constraintGreaterThanOrEqualToConstant:76.0]
+    ]];
+    [self.contentStack addArrangedSubview:row];
+}
+
+- (void)settingChanged:(UISwitch *)sender {
+    NSArray<NSString *> *keys = @[@"TWINChatEnabled", @"TWINAutoQuality", @"TWINMemorySaver"];
+    NSInteger index = sender.tag - 1;
+    if (index >= 0 && index < (NSInteger)keys.count) {
+        [[NSUserDefaults standardUserDefaults] setBool:sender.isOn forKey:keys[(NSUInteger)index]];
+    }
+}
+
+- (void)openPlayerPreview {
+    TWINPlayerViewController *player = [[TWINPlayerViewController alloc] init];
+    player.channelName = @"Предпросмотр TWIN";
+    [self.navigationController pushViewController:player animated:YES];
+}
+
+- (void)showOAuthNotice {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Авторизация Twitch"
+                                                                   message:@"Подключение OAuth PKCE будет добавлено после настройки приложения в Twitch Developer Console. Пароль Twitch приложение запрашивать не будет."
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Понятно" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)searchBarSearchButtonClicked:(UISearchBar *)searchBar {
+    [searchBar resignFirstResponder];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Поиск пока не подключён"
+                                                                   message:@"Нативный экран готов. Реальные результаты появятся после настройки Twitch Client ID и OAuth."
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+@end
