@@ -263,9 +263,20 @@
 }
 
 - (void)chatManager:(TWINChatManager *)manager didUpdateStatus:(NSString *)status {
-    self.statusLabel.text = status;
-    BOOL connecting = [status hasPrefix:@"Подключение"] || [status hasPrefix:@"Чат подключён"];
-    self.reconnectButton.hidden = connecting || [status isEqualToString:@"Чат остановлен."];
+    self.statusLabel.text = status ?: @"";
+    NSArray<NSString *> *recoverableFailures = @[
+        @"закрыто", @"Ошибка", @"Не удалось", @"завершил соединение",
+        @"слишком большой пакет", @"ещё не подключён", @"очередь отправки",
+        @"отклонил вход"
+    ];
+    BOOL canReconnect = NO;
+    for (NSString *fragment in recoverableFailures) {
+        if ([status localizedCaseInsensitiveContainsString:fragment]) {
+            canReconnect = YES;
+            break;
+        }
+    }
+    self.reconnectButton.hidden = !canReconnect;
 }
 
 - (void)closeChat {
