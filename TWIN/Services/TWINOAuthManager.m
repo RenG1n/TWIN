@@ -189,6 +189,7 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
         }
 
         [[TWINTwitchAPIClient sharedClient] configureWithClientID:strongSelf.clientID accessToken:accessToken];
+        [strongSelf validateStoredSessionIfNeeded];
         dispatch_async(dispatch_get_main_queue(), ^{
             [strongSelf finishWithSuccess:YES error:nil];
         });
@@ -238,6 +239,12 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
                 return;
             }
 
+            NSString *userID = payload[@"user_id"];
+            if (userID.length == 0) {
+                [strongSelf signOut];
+                return;
+            }
+            [[NSUserDefaults standardUserDefaults] setObject:userID forKey:@"TWINUserID"];
             [[TWINTwitchAPIClient sharedClient] configureWithClientID:strongSelf.clientID accessToken:accessToken];
             NSString *login = payload[@"login"];
             if (login.length > 0) {
@@ -342,6 +349,9 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
 - (void)signOut {
     [TWINKeychainStore deleteValueForKey:TWINAccessTokenKey];
     [TWINKeychainStore deleteValueForKey:TWINRefreshTokenKey];
+    [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"TWINUserID"];
+    [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"TWINUserLogin"];
+    [[NSUserDefaults standardUserDefaults] setDouble:0 forKey:@"TWINLastOAuthValidation"];
     [[TWINTwitchAPIClient sharedClient] configureWithClientID:self.clientID accessToken:@""];
 }
 
