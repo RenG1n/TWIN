@@ -316,11 +316,117 @@
     self.channelSearchBar.layer.cornerRadius = 12.0;
     self.channelSearchBar.clipsToBounds = YES;
     [self.contentStack addArrangedSubview:self.channelSearchBar];
+    self.searchTypeControl = [[UISegmentedControl alloc] initWithItems:@[@"Каналы", @"Категории"]];
+    self.searchTypeControl.selectedSegmentIndex = 0;
+    self.searchTypeControl.tintColor = TWINColorPurple();
+    [self.searchTypeControl addTarget:self action:@selector(searchTypeChanged:) forControlEvents:UIControlEventValueChanged];
+    [self.contentStack addArrangedSubview:self.searchTypeControl];
     [self.contentStack addArrangedSubview:[self cardWithTitle:@"Поиск Twitch"
         detail:@"С Client ID и авторизацией результаты загружаются из Twitch API. Без них можно открыть канал напрямую по логину."]];
     [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Открыть канал по логину" action:@selector(promptForChannel)]];
     self.searchItems = [NSMutableArray array];
     self.searchResultViews = [NSMutableArray array];
+}
+
+- (void)searchTypeChanged:(UISegmentedControl *)sender {
+    self.channelSearchBar.placeholder = sender.selectedSegmentIndex == 1 ? @"Название игры или категории" : @"Название или логин канала";
+    [self.channelSearchBar resignFirstResponder];
+    [self removeSearchResultViews];
+}
+
+- (void)performCategorySearch:(NSString *)query {
+    NSString *cleanQuery = [query stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (cleanQuery.length == 0) return;
+    NSString *clientID = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"TwitchClientID"];
+    NSString *token = [[TWINOAuthManager sharedManager] storedAccessToken];
+    if (clientID.length == 0 || token.length == 0) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Нужен Twitch API"
+            message:@"Поиск категорий требует Client ID и входа через Twitch. Открытие канала по логину доступно в режиме гостя."
+            preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Понятно" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:alert animated:YES completion:nil];
+        return;
+    }
+
+    [self removeSearchResultViews];
+    NSUInteger requestGeneration = self.searchRequestGeneration;
+    UIView *loadingCard = [self cardWithTitle:@"Ищем категории…" detail:@"Запрос отправлен в Twitch."];
+    [self.contentStack addArrangedSubview:loadingCard];
+    [self.searchResultViews addObject:loadingCard];
+    __weak typeof(self) weakSelf = self;
+    [[TWINTwitchAPIClient sharedClient] searchCategoriesWithQuery:cleanQuery completion:^(NSArray<NSDictionary *> * _Nullable items, NSError * _Nullable error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf || !strongSelf.isViewLoaded || strongSelf.screenType != TWINScreenTypeSearch ||
+                strongSelf.searchRequestGeneration != requestGeneration || strongSelf.searchTypeControl.selectedSegmentIndex != 1) return;
+            [strongSelf removeSearchResultViews];
+            if (error || items.count == 0) {
+                NSString *message = error.localizedDescription ?: @"Подходящие категории не найдены.";
+                UIView *card = [strongSelf cardWithTitle:@"Нет результатов" detail:message];
+                [strongSelf.contentStack addArrangedSubview:card];
+                [strongSelf.searchResultViews addObject:card];
+                return;
+            }
+            for (NSDictionary *item in items) {
+                NSString *gameID = [item[@"id"] isKindOfClass:[NSString class]] ? item[@"id"] : @"";
+                NSString *name = [item[@"name"] isKindOfClass:[NSString class]] ? item[@"name"] : @"Категория";
+                if (gameID.length == 0) continue;
+                UIButton *button = [strongSelf primaryButtonWithTitle:[NSString stringWithFormat:@"▣  %@", name] action:@selector(openSelectedCategory:)];
+                button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+                button.tag = (NSInteger)strongSelf.searchItems.count;
+                [strongSelf.searchItems addObject:item];
+                [strongSelf.contentStack addArrangedSubview:button];
+                [strongSelf.searchResultViews addObject:button];
+            }
+        });
+    }];
+}
+
+- (void)openSelectedCategory:(UIButton *)sender {
+    if (sender.tag < 0 || sender.tag >= (NSInteger)self.searchItems.count) return;
+    NSDictionary *category = self.searchItems[(NSUInteger)sender.tag];
+    NSString *gameID = category[@"id"];
+    NSString *categoryName = category[@"name"] ?: @"Категория";
+    [self removeSearchResultViews];
+    NSUInteger requestGeneration = self.searchRequestGeneration;
+    UIView *loadingCard = [self cardWithTitle:@"Загружаем эфиры" detail:categoryName];
+    [self.contentStack addArrangedSubview:loadingCard];
+    [self.searchResultViews addObject:loadingCard];
+    __weak typeof(self) weakSelf = self;
+    [[TWINTwitchAPIClient sharedClient] getStreamsForGameID:gameID completion:^(NSArray<NSDictionary *> * _Nullable items, NSError * _Nullable error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf || !strongSelf.isViewLoaded || strongSelf.screenType != TWINScreenTypeSearch ||
+                strongSelf.searchRequestGeneration != requestGeneration) return;
+            [strongSelf removeSearchResultViews];
+            if (error || items.count == 0) {
+                UIView *card = [strongSelf cardWithTitle:@"Эфиров пока нет" detail:error.localizedDescription ?: [NSString stringWithFormat:@"В категории «%@» сейчас нет активных трансляций.", categoryName]];
+                [strongSelf.contentStack addArrangedSubview:card];
+                [strongSelf.searchResultViews addObject:card];
+                return;
+            }
+            for (NSDictionary *item in items) {
+                NSString *login = item[@"user_login"] ?: @"";
+                NSString *name = item[@"user_name"] ?: login;
+                if (login.length == 0 || ![strongSelf isValidChannelLogin:login]) continue;
+                NSString *title = item[@"title"] ?: @"Прямой эфир";
+                NSNumber *viewers = [item[@"viewer_count"] isKindOfClass:[NSNumber class]] ? item[@"viewer_count"] : @0;
+                UIButton *button = [strongSelf primaryButtonWithTitle:[NSString stringWithFormat:@"● LIVE  %@\n%@ · %@ зрителей", name, title, viewers] action:@selector(openCategoryStream:)];
+                button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+                button.titleLabel.numberOfLines = 2;
+                button.tag = (NSInteger)strongSelf.searchItems.count;
+                [strongSelf.searchItems addObject:item];
+                [strongSelf.contentStack addArrangedSubview:button];
+                [strongSelf.searchResultViews addObject:button];
+            }
+        });
+    }];
+}
+
+- (void)openCategoryStream:(UIButton *)sender {
+    if (sender.tag < 0 || sender.tag >= (NSInteger)self.searchItems.count) return;
+    NSDictionary *item = self.searchItems[(NSUInteger)sender.tag];
+    [self openChannelLogin:item[@"user_login"] ?: @""];
 }
 
 - (void)removeSearchResultViews {
@@ -336,6 +442,10 @@
 - (void)performChannelSearch:(NSString *)query {
     NSString *cleanQuery = [query stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (cleanQuery.length == 0) return;
+    if (self.searchTypeControl.selectedSegmentIndex == 1) {
+        [self performCategorySearch:cleanQuery];
+        return;
+    }
 
     NSString *clientID = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"TwitchClientID"];
     NSString *token = [[TWINOAuthManager sharedManager] storedAccessToken];
