@@ -21,6 +21,8 @@
 @property (nonatomic, strong) UILabel *profileNameLabel;
 @property (nonatomic, strong) UILabel *profileDetailLabel;
 @property (nonatomic, assign) NSUInteger profileRequestGeneration;
+- (void)loadTopStreams;
+- (void)loadFollowedStreams;
 @end
 
 @implementation TWINScreenViewController
@@ -894,7 +896,7 @@
 }
 
 - (void)settingChanged:(UISwitch *)sender {
-    NSArray<NSString *> *keys = @[@"TWINChatEnabled", @"TWINAutoQuality", @"TWINMemorySaver"];
+    NSArray<NSString *> *keys = @[@"TWINChatEnabled"];
     NSInteger index = sender.tag - 1;
     if (index >= 0 && index < (NSInteger)keys.count) {
         [[NSUserDefaults standardUserDefaults] setBool:sender.isOn forKey:keys[(NSUInteger)index]];
