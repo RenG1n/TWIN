@@ -645,7 +645,7 @@
 
 - (void)buildSettingsScreen {
     [self addHeader:@"Настройки" subtitle:@"Управляй качеством и расходом ресурсов."];
-    [self addSettingRow:@"Чат трансляций" detail:@"Выключен по умолчанию, чтобы экономить память." key:@"TWINChatEnabled" defaultValue:NO];
+    [self addSettingRow:@"Чат трансляций" detail:@"Выключен по умолчанию; разрешения Twitch для чата запрашиваются только при включённой настройке." key:@"TWINChatEnabled" defaultValue:NO];
     [self addSettingRow:@"Автоматическое качество" detail:@"Выбор доступного качества будет учитывать соединение." key:@"TWINAutoQuality" defaultValue:YES];
     [self addSettingRow:@"Экономия памяти" detail:@"Минимизирует фоновые задачи и лишние обновления." key:@"TWINMemorySaver" defaultValue:YES];
     [self.contentStack addArrangedSubview:[self buildAppIconPicker]];
