@@ -40,7 +40,7 @@ The app uses Twitch's documented Helix endpoints and PKCE-enhanced Authorization
 
 ## Privacy and security
 - No password collection.
-- OAuth tokens will be stored in the iOS Keychain.
+- OAuth tokens are stored in the iOS Keychain.
 - API scopes will be limited to features the user enables.
 - Chat will be opt-in and off by default.
 
