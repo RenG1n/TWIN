@@ -12,6 +12,12 @@
 @property (nonatomic, strong) NSMutableArray<UIView *> *liveStreamViews;
 @property (nonatomic, assign) NSUInteger streamRequestGeneration;
 @property (nonatomic, assign) BOOL streamRequestInProgress;
+@property (nonatomic, strong) NSMutableArray<NSDictionary *> *followedChannelItems;
+@property (nonatomic, strong) UIStackView *followedChannelStack;
+@property (nonatomic, strong) UIButton *loadMoreFollowedChannelsButton;
+@property (nonatomic, copy) NSString *followedChannelsCursor;
+@property (nonatomic, assign) NSUInteger followedChannelRequestGeneration;
+@property (nonatomic, assign) BOOL followedChannelRequestInProgress;
 @property (nonatomic, assign) NSUInteger searchRequestGeneration;
 @property (nonatomic, strong) UISearchBar *channelSearchBar;
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *searchItems;
@@ -24,6 +30,10 @@
 @property (nonatomic, copy) NSString *screenStateSignature;
 - (void)loadTopStreams;
 - (void)loadFollowedStreams;
+- (void)loadFollowedChannels;
+- (void)loadMoreFollowedChannels;
+- (void)requestFollowedChannelsAfterCursor:(nullable NSString *)cursor;
+- (void)openSelectedFollowedChannel:(UIButton *)sender;
 @end
 
 @implementation TWINScreenViewController
@@ -306,15 +316,24 @@
 
     BOOL signedIn = [[TWINOAuthManager sharedManager] storedAccessToken].length > 0;
     NSString *clientID = [self configuredTwitchClientID];
-    [self.contentStack addArrangedSubview:[self labelWithText:@"ЭФИРЫ ИЗ ПОДПИСОК" size:11.0 weight:UIFontWeightBold color:TWINColorTextSecondary()]];
+
+    [self.contentStack addArrangedSubview:[self labelWithText:@"КАНАЛЫ, НА КОТОРЫЕ ТЫ ПОДПИСАН" size:11.0 weight:UIFontWeightBold color:TWINColorTextSecondary()]];
     if (signedIn && clientID.length > 0) {
-        [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Обновить эфиры" action:@selector(refreshVisibleStreams)]];
+        self.followedChannelStack = [[UIStackView alloc] initWithFrame:CGRectZero];
+        self.followedChannelStack.axis = UILayoutConstraintAxisVertical;
+        self.followedChannelStack.spacing = 9.0;
+        self.followedChannelStack.alignment = UIStackViewAlignmentFill;
+        [self.contentStack addArrangedSubview:self.followedChannelStack];
+        [self loadFollowedChannels];
+
+        [self.contentStack addArrangedSubview:[self labelWithText:@"СЕЙЧАС В ЭФИРЕ" size:11.0 weight:UIFontWeightBold color:TWINColorTextSecondary()]];
+        [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Обновить подписки и эфиры" action:@selector(refreshVisibleStreams)]];
         [self loadFollowedStreams];
     } else {
         NSString *detail = signedIn
-            ? @"Добавь Twitch Client ID в настройках приложения, чтобы загрузить эфиры."
-            : @"Войди через Twitch после настройки Client ID — TWIN покажет активные эфиры каналов, на которые ты подписан.";
-        [self.contentStack addArrangedSubview:[self cardWithTitle:@"Эфиры пока не подключены" detail:detail]];
+            ? @"Добавь Twitch Client ID в настройках приложения, чтобы загрузить список подписок и активные эфиры."
+            : @"Войди через Twitch после настройки Client ID — TWIN покажет все каналы, на которые ты подписан, и те, которые сейчас ведут эфир.";
+        [self.contentStack addArrangedSubview:[self cardWithTitle:@"Подписки Twitch не подключены" detail:detail]];
     }
 }
 
@@ -1020,16 +1039,16 @@
 }
 
 - (void)refreshVisibleStreams {
-    if (self.streamRequestInProgress) return;
-
     if (self.screenType == TWINScreenTypeHome) {
-        [self loadTopStreams];
+        if (!self.streamRequestInProgress) [self loadTopStreams];
     } else if (self.screenType == TWINScreenTypeFollowing) {
-        [self loadFollowedStreams];
+        if (!self.followedChannelRequestInProgress) [self loadFollowedChannels];
+        if (!self.streamRequestInProgress) [self loadFollowedStreams];
     }
 }
 
 - (void)loadTopStreams {
+    if (self.streamRequestInProgress) return;
     if ([[TWINOAuthManager sharedManager] storedAccessToken].length == 0) {
         return;
     }
@@ -1082,7 +1101,129 @@
     [self.navigationController pushViewController:player animated:YES];
 }
 
+- (void)clearFollowedChannelStack {
+    for (UIView *view in self.followedChannelStack.arrangedSubviews.copy) {
+        [self.followedChannelStack removeArrangedSubview:view];
+        [view removeFromSuperview];
+    }
+    self.loadMoreFollowedChannelsButton = nil;
+}
+
+- (void)loadFollowedChannels {
+    if (self.followedChannelRequestInProgress) return;
+    self.followedChannelItems = [NSMutableArray array];
+    self.followedChannelsCursor = nil;
+    [self clearFollowedChannelStack];
+    [self.followedChannelStack addArrangedSubview:[self cardWithTitle:@"Загружаем подписки…" detail:@"Получаем список каналов Twitch."]];
+    [self requestFollowedChannelsAfterCursor:nil];
+}
+
+- (void)loadMoreFollowedChannels {
+    if (self.followedChannelRequestInProgress || self.followedChannelsCursor.length == 0) return;
+    [self requestFollowedChannelsAfterCursor:self.followedChannelsCursor];
+}
+
+- (void)retryFollowedChannels {
+    if (self.followedChannelsCursor.length > 0) {
+        [self loadMoreFollowedChannels];
+    } else {
+        [self loadFollowedChannels];
+    }
+}
+
+- (void)requestFollowedChannelsAfterCursor:(NSString *)cursor {
+    if (self.followedChannelRequestInProgress || !self.followedChannelStack) return;
+    self.followedChannelRequestInProgress = YES;
+    NSUInteger generation = ++self.followedChannelRequestGeneration;
+
+    if (self.loadMoreFollowedChannelsButton) {
+        [self.followedChannelStack removeArrangedSubview:self.loadMoreFollowedChannelsButton];
+        [self.loadMoreFollowedChannelsButton removeFromSuperview];
+        self.loadMoreFollowedChannelsButton = nil;
+    }
+
+    __weak typeof(self) weakSelf = self;
+    [[TWINTwitchAPIClient sharedClient] getFollowedChannelsAfterCursor:cursor completion:^(NSArray<NSDictionary *> * _Nullable items, NSString * _Nullable nextCursor, NSError * _Nullable error) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || !strongSelf.isViewLoaded || strongSelf.screenType != TWINScreenTypeFollowing ||
+            strongSelf.followedChannelRequestGeneration != generation) return;
+
+        strongSelf.followedChannelRequestInProgress = NO;
+        if (error) {
+            NSString *detail = error.localizedDescription ?: @"Не удалось загрузить список подписок.";
+            [strongSelf.followedChannelStack addArrangedSubview:[strongSelf cardWithTitle:@"Ошибка загрузки подписок" detail:detail]];
+            UIButton *retry = [UIButton buttonWithType:UIButtonTypeSystem];
+            [retry setTitle:@"Повторить загрузку" forState:UIControlStateNormal];
+            [retry setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
+            retry.titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold];
+            [retry addTarget:strongSelf action:@selector(retryFollowedChannels) forControlEvents:UIControlEventTouchUpInside];
+            [strongSelf.followedChannelStack addArrangedSubview:retry];
+            return;
+        }
+
+        for (NSDictionary *item in items) {
+            if (![item isKindOfClass:[NSDictionary class]]) continue;
+            NSString *login = [item[@"broadcaster_login"] isKindOfClass:[NSString class]] ? item[@"broadcaster_login"] : @"";
+            if (![strongSelf isValidChannelLogin:login]) continue;
+            [strongSelf.followedChannelItems addObject:item];
+
+            NSString *name = [item[@"broadcaster_name"] isKindOfClass:[NSString class]] ? item[@"broadcaster_name"] : login;
+            NSString *followedAt = [item[@"followed_at"] isKindOfClass:[NSString class]] ? item[@"followed_at"] : @"";
+            NSString *dateLabel = @"Канал Twitch";
+            if (followedAt.length > 0) {
+                NSISO8601DateFormatter *isoFormatter = [[NSISO8601DateFormatter alloc] init];
+                NSDate *followDate = [isoFormatter dateFromString:followedAt];
+                if (followDate) {
+                    NSDateFormatter *displayFormatter = [[NSDateFormatter alloc] init];
+                    displayFormatter.dateStyle = NSDateFormatterMediumStyle;
+                    displayFormatter.timeStyle = NSDateFormatterNoStyle;
+                    dateLabel = [NSString stringWithFormat:@"Подписка с %@", [displayFormatter stringFromDate:followDate]];
+                }
+            }
+
+            UIButton *channelButton = [UIButton buttonWithType:UIButtonTypeSystem];
+            channelButton.translatesAutoresizingMaskIntoConstraints = NO;
+            channelButton.backgroundColor = TWINColorSurface();
+            channelButton.layer.cornerRadius = 13.0;
+            channelButton.contentEdgeInsets = UIEdgeInsetsMake(13.0, 15.0, 13.0, 15.0);
+            channelButton.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+            channelButton.titleLabel.numberOfLines = 0;
+            channelButton.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+            [channelButton setTitle:[NSString stringWithFormat:@"◉  %@\n@%@\n%@", name, login, dateLabel] forState:UIControlStateNormal];
+            [channelButton setTitleColor:TWINColorTextPrimary() forState:UIControlStateNormal];
+            channelButton.accessibilityLabel = [NSString stringWithFormat:@"Открыть канал %@, @%@", name, login];
+            channelButton.tag = (NSInteger)strongSelf.followedChannelItems.count - 1;
+            [channelButton addTarget:strongSelf action:@selector(openSelectedFollowedChannel:) forControlEvents:UIControlEventTouchUpInside];
+            [strongSelf.followedChannelStack addArrangedSubview:channelButton];
+        }
+
+        strongSelf.followedChannelsCursor = nextCursor;
+        if (strongSelf.followedChannelItems.count == 0) {
+            [strongSelf.followedChannelStack addArrangedSubview:[strongSelf cardWithTitle:@"Подписок пока нет" detail:@"Каналы, на которые ты подпишешься в Twitch, появятся здесь."]];
+        }
+        if (nextCursor.length > 0) {
+            UIButton *more = [UIButton buttonWithType:UIButtonTypeSystem];
+            [more setTitle:@"Загрузить ещё каналы" forState:UIControlStateNormal];
+            [more setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
+            more.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+            more.contentEdgeInsets = UIEdgeInsetsMake(10.0, 12.0, 10.0, 12.0);
+            [more addTarget:strongSelf action:@selector(loadMoreFollowedChannels) forControlEvents:UIControlEventTouchUpInside];
+            strongSelf.loadMoreFollowedChannelsButton = more;
+            [strongSelf.followedChannelStack addArrangedSubview:more];
+        }
+    }];
+}
+
+- (void)openSelectedFollowedChannel:(UIButton *)sender {
+    NSInteger index = sender.tag;
+    if (index < 0 || index >= (NSInteger)self.followedChannelItems.count) return;
+    NSDictionary *item = self.followedChannelItems[(NSUInteger)index];
+    NSString *login = [item[@"broadcaster_login"] isKindOfClass:[NSString class]] ? item[@"broadcaster_login"] : @"";
+    [self openChannelLogin:login];
+}
+
 - (void)loadFollowedStreams {
+    if (self.streamRequestInProgress) return;
     if ([[TWINOAuthManager sharedManager] storedAccessToken].length == 0) {
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Нужен вход в Twitch"
                                                                        message:@"Подключи аккаунт Twitch, чтобы получить список своих подписок."
@@ -1160,6 +1301,9 @@
     self.searchRequestGeneration += 1;
     self.profileRequestGeneration += 1;
     self.streamRequestInProgress = NO;
+    self.followedChannelRequestGeneration += 1;
+    self.followedChannelRequestInProgress = NO;
+    self.followedChannelsCursor = nil;
 
     for (UIView *view in self.contentStack.arrangedSubviews.copy) {
         [self.contentStack removeArrangedSubview:view];
@@ -1175,6 +1319,9 @@
     self.profileAvatarView = nil;
     self.profileNameLabel = nil;
     self.profileDetailLabel = nil;
+    self.followedChannelItems = nil;
+    self.followedChannelStack = nil;
+    self.loadMoreFollowedChannelsButton = nil;
 
     [self buildScreenContent];
     self.screenStateSignature = [self currentScreenStateSignature];

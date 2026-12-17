@@ -14,7 +14,7 @@ Native Twitch companion client prototype for **iPhone 6 / iOS 12.5.8**.
 - Native tab navigation: Home, Following, Search, Profile, Settings.
 - Dark graphite / Twitch-purple visual theme.
 - Twitch PKCE sign-in, Keychain token storage, validation and refresh flow.
-- Helix search for channels/categories, top live streams, and followed live streams (requires a configured Twitch Client ID and authorization).
+- Helix search for channels/categories, top live streams, followed live streams, and the complete followed-channel list (including offline channels, with cursor pagination; requires a configured Twitch Client ID and `user:read:follows` authorization).
 - Guest channel opening by login, local favorites stored in NSUserDefaults, and an on-demand player screen that opens the official Twitch mobile web experience inside WKWebView. The player has a reusable fullscreen layout, retry handling, and an external Safari fallback.
 - GitHub Actions build for an unsigned iOS app package.
 
@@ -51,4 +51,4 @@ TWIN includes two app icon variants based on the supplied artwork. The primary i
 The source icon pack is embedded in `scripts/prepare-app-icons.py`. Run `python3 scripts/prepare-app-icons.py` before building locally; GitHub Actions runs it automatically. The source images are prepared at 120 × 120 pixels for the iPhone 6's 2× icon scale.
 
 
-The profile screen now retrieves the signed-in Twitch account's display name, bio, and profile avatar from Helix when a Client ID and valid session are available. The Home and Following stream refresh buttons share a guarded refresh action. Tab screens now detect account, permission, Client ID, favorite-list, and chat-setting changes when they reappear, rebuilding only when needed and invalidating stale network callbacks first. The Twitch settings card displays and copies the exact OAuth Redirect URI. A repository validation script checks deployment settings, OAuth/chat invariants, and Objective-C selector references before CI builds.
+The profile screen now retrieves the signed-in Twitch account's display name, bio, and profile avatar from Helix when a Client ID and valid session are available. The Following screen now loads all followed channels separately from live streams, shows offline channels too, displays the follow date, and pages through lists of up to 100 channels per request. A manual refresh updates both the followed-channel list and live streams. The Home and Following stream refresh buttons share a guarded refresh action. Tab screens now detect account, permission, Client ID, favorite-list, and chat-setting changes when they reappear, rebuilding only when needed and invalidating stale network callbacks first. The Twitch settings card displays and copies the exact OAuth Redirect URI. A repository validation script checks deployment settings, OAuth/chat invariants, and Objective-C selector references before CI builds.

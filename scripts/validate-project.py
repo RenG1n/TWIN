@@ -48,6 +48,8 @@ chat_view = sources.get(APP / "UI" / "TWINChatViewController.m", "")
 chat_manager = sources.get(APP / "Services" / "TWINChatManager.m", "")
 oauth = sources.get(APP / "Services" / "TWINOAuthManager.m", "")
 keychain = sources.get(APP / "Services" / "TWINKeychainStore.m", "")
+api_client = sources.get(APP / "Services" / "TWINTwitchAPIClient.m", "")
+api_header = (APP / "Services" / "TWINTwitchAPIClient.h").read_text(encoding="utf-8")
 
 require("refreshVisibleStreams" in screen, "stream refresh action is missing")
 require("viewWillAppear:(BOOL)animated" in screen and "currentScreenStateSignature" in screen, "tabs must refresh when account state changes")
@@ -64,5 +66,9 @@ require("RECONNECT" in chat_manager and "ircCommandFromLine" in chat_manager, "I
 require("code_challenge_method" in oauth and "S256" in oauth and 'parameters[@"state"]' in oauth, "OAuth PKCE/state validation is incomplete")
 require("SecItemAdd" in keychain and "kSecClassGenericPassword" in keychain, "OAuth tokens must remain in the Keychain")
 require("TWINAutoQuality" not in screen and "TWINMemorySaver" not in screen, "do not expose settings switches that are not wired to real behavior")
+require("getFollowedChannelsAfterCursor" in api_header and "/channels/followed" in api_client, "offline followed-channels API integration is missing")
+require('value:@"100"' in api_client and 'queryItemWithName:@"after"' in api_client, "followed-channels cursor pagination is missing")
+require("loadFollowedChannels" in screen and "loadMoreFollowedChannels" in screen, "Following screen must show and paginate all followed channels")
+require("broadcaster_login" in screen and "broadcaster_name" in screen, "followed channel cards must use Twitch broadcaster fields")
 
 print(f"PASS: validated Info.plist, iOS 12 target, {len(objc_files)} Objective-C files, {len(selectors)} selector references, and core OAuth/chat invariants.")

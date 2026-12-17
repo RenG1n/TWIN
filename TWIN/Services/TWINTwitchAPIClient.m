@@ -105,6 +105,84 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
 }
 
 
+- (void)getFollowedChannelsAfterCursor:(NSString *)cursor completion:(TWINAPIPaginatedCompletion)completion {
+    NSString *userID = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINUserID"] ?: @"";
+    if (self.clientID.length == 0 || self.accessToken.length == 0 || userID.length == 0) {
+        NSError *error = [NSError errorWithDomain:@"TWIN.API" code:23
+            userInfo:@{NSLocalizedDescriptionKey:@"Для загрузки подписок нужен вход в Twitch и Client ID."}];
+        dispatch_async(dispatch_get_main_queue(), ^{ if (completion) completion(nil, nil, error); });
+        return;
+    }
+
+    NSURLComponents *components = [NSURLComponents componentsWithString:[TWINHelixBaseURL stringByAppendingString:@"/channels/followed"]];
+    NSMutableArray<NSURLQueryItem *> *queryItems = [NSMutableArray arrayWithArray:@[
+        [NSURLQueryItem queryItemWithName:@"user_id" value:userID],
+        [NSURLQueryItem queryItemWithName:@"first" value:@"100"]
+    ]];
+    if (cursor.length > 0) {
+        [queryItems addObject:[NSURLQueryItem queryItemWithName:@"after" value:cursor]];
+    }
+    components.queryItems = queryItems;
+    if (!components.URL) {
+        NSError *error = [NSError errorWithDomain:@"TWIN.API" code:24
+            userInfo:@{NSLocalizedDescriptionKey:@"Не удалось создать запрос списка подписок Twitch."}];
+        dispatch_async(dispatch_get_main_queue(), ^{ if (completion) completion(nil, nil, error); });
+        return;
+    }
+
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:components.URL
+        cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:20.0];
+    request.HTTPMethod = @"GET";
+    [request setValue:self.clientID forHTTPHeaderField:@"Client-Id"];
+    [request setValue:[NSString stringWithFormat:@"Bearer %@", self.accessToken] forHTTPHeaderField:@"Authorization"];
+    [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
+
+    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request
+        completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable networkError) {
+        if (networkError) {
+            dispatch_async(dispatch_get_main_queue(), ^{ if (completion) completion(nil, nil, networkError); });
+            return;
+        }
+        if (![response isKindOfClass:[NSHTTPURLResponse class]]) {
+            NSError *error = [NSError errorWithDomain:@"TWIN.API" code:25
+                userInfo:@{NSLocalizedDescriptionKey:@"Twitch вернул некорректный ответ списка подписок."}];
+            dispatch_async(dispatch_get_main_queue(), ^{ if (completion) completion(nil, nil, error); });
+            return;
+        }
+
+        NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)response;
+        NSError *jsonError = nil;
+        id payload = data.length > 0 ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError] : nil;
+        NSArray *items = [payload isKindOfClass:[NSDictionary class]] &&
+            [payload[@"data"] isKindOfClass:[NSArray class]] ? payload[@"data"] : nil;
+
+        if (httpResponse.statusCode < 200 || httpResponse.statusCode >= 300) {
+            NSString *message = [payload isKindOfClass:[NSDictionary class]] ? payload[@"message"] : nil;
+            if (message.length == 0) {
+                message = [NSString stringWithFormat:@"Twitch API вернул HTTP %ld при загрузке подписок.", (long)httpResponse.statusCode];
+            }
+            NSError *error = [NSError errorWithDomain:@"TWIN.API" code:httpResponse.statusCode
+                userInfo:@{NSLocalizedDescriptionKey:message}];
+            dispatch_async(dispatch_get_main_queue(), ^{ if (completion) completion(nil, nil, error); });
+            return;
+        }
+
+        if (!items) {
+            NSError *error = jsonError ?: [NSError errorWithDomain:@"TWIN.API" code:26
+                userInfo:@{NSLocalizedDescriptionKey:@"Twitch вернул неожиданный формат списка подписок."}];
+            dispatch_async(dispatch_get_main_queue(), ^{ if (completion) completion(nil, nil, error); });
+            return;
+        }
+
+        NSDictionary *pagination = [payload[@"pagination"] isKindOfClass:[NSDictionary class]] ? payload[@"pagination"] : nil;
+        NSString *nextCursor = [pagination[@"cursor"] isKindOfClass:[NSString class]] ? pagination[@"cursor"] : nil;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (completion) completion(items, nextCursor, nil);
+        });
+    }];
+    [task resume];
+}
+
 - (void)getTopStreamsWithCompletion:(TWINAPICompletion)completion {
     if (self.clientID.length == 0 || self.accessToken.length == 0) {
         if (completion) {
