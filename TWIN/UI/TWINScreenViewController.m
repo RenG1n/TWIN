@@ -10,6 +10,7 @@
 @property (nonatomic, strong) UISegmentedControl *searchTypeControl;
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *streamItems;
 @property (nonatomic, strong) NSMutableArray<UIView *> *liveStreamViews;
+@property (nonatomic, assign) NSUInteger streamRequestGeneration;
 @end
 
 @implementation TWINScreenViewController
@@ -422,6 +423,7 @@
 }
 
 - (void)removeLiveStreamViews {
+    self.streamRequestGeneration += 1;
     for (UIView *view in self.liveStreamViews) {
         [self.contentStack removeArrangedSubview:view];
         [view removeFromSuperview];
@@ -441,12 +443,13 @@
         self.streamItems = [NSMutableArray array];
     }
     [self removeLiveStreamViews];
+    NSUInteger requestGeneration = self.streamRequestGeneration;
 
     __weak typeof(self) weakSelf = self;
     [[TWINTwitchAPIClient sharedClient] getTopStreamsWithCompletion:^(NSArray<NSDictionary *> * _Nullable items, NSError * _Nullable error) {
         dispatch_async(dispatch_get_main_queue(), ^{
             __strong typeof(weakSelf) strongSelf = weakSelf;
-            if (!strongSelf || strongSelf.screenType != TWINScreenTypeHome || !strongSelf.isViewLoaded) return;
+            if (!strongSelf || strongSelf.screenType != TWINScreenTypeHome || !strongSelf.isViewLoaded || strongSelf.streamRequestGeneration != requestGeneration) return;
             if (error) {
                 UIView *card = [strongSelf cardWithTitle:@"Не удалось загрузить эфиры" detail:error.localizedDescription];
                 [strongSelf.contentStack addArrangedSubview:card];
@@ -493,11 +496,12 @@
     if (!self.liveStreamViews) self.liveStreamViews = [NSMutableArray array];
     if (!self.streamItems) self.streamItems = [NSMutableArray array];
     [self removeLiveStreamViews];
+    NSUInteger requestGeneration = self.streamRequestGeneration;
     __weak typeof(self) weakSelf = self;
     [[TWINTwitchAPIClient sharedClient] getFollowedStreamsWithCompletion:^(NSArray<NSDictionary *> * _Nullable items, NSError * _Nullable error) {
         dispatch_async(dispatch_get_main_queue(), ^{
             __strong typeof(weakSelf) strongSelf = weakSelf;
-            if (!strongSelf || !strongSelf.isViewLoaded || strongSelf.screenType != TWINScreenTypeFollowing) return;
+            if (!strongSelf || !strongSelf.isViewLoaded || strongSelf.screenType != TWINScreenTypeFollowing || strongSelf.streamRequestGeneration != requestGeneration) return;
             [strongSelf removeLiveStreamViews];
             if (error) {
                 UIView *errorCard = [strongSelf cardWithTitle:@"Не удалось загрузить эфиры" detail:error.localizedDescription];
