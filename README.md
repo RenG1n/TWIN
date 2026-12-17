@@ -1,6 +1,21 @@
 # TWIN
 
+## Current build
+- App version: **0.2.0 beta** (iPhone 6 / iOS 12.5.8).
+- The release candidate includes QR-based Twitch Device Code login and the official Twitch embedded video player. Real-device playback validation is still required.
+
+
 Native Twitch companion client prototype for **iPhone 6 / iOS 12.5.8**.
+
+
+## Project links
+
+- [GitHub repository](https://github.com/RenG1n/TWIN)
+- [Latest source changes / QR login pull request](https://github.com/RenG1n/TWIN/pull/1)
+- [iOS build workflow](https://github.com/RenG1n/TWIN/actions/workflows/ios-build.yml)
+- [Latest unsigned IPA artifact](https://github.com/RenG1n/TWIN/actions) — open the newest successful **TWIN iOS Build** run and download `TWIN-iOS-unsigned`.
+- [Published releases](https://github.com/RenG1n/TWIN/releases)
+- [Current v0.1.1 release](https://github.com/RenG1n/TWIN/releases/tag/v0.1.1)
 
 ## Target
 - Objective-C + UIKit (no Swift runtime requirement).
@@ -10,15 +25,15 @@ Native Twitch companion client prototype for **iPhone 6 / iOS 12.5.8**.
 - Guest mode supports opening a channel by Twitch login and keeping a local favorites list; no Twitch password is collected or stored.
 
 ## Current development stage
-**Current development stage — native client foundation**
+**Current development stage — native client, QR sign-in and Twitch video embed**
 - Native tab navigation: Home, Following, Search, Profile, Settings.
 - Dark graphite / Twitch-purple visual theme.
-- Twitch PKCE sign-in, Keychain token storage, validation and refresh flow.
+- Twitch sign-in using both PKCE and Device Code Flow (QR code + short code for devices where Twitch login pages are difficult to use), Keychain token storage, validation and rotating refresh-token flow.
 - Helix search for channels/categories, top live streams, followed live streams, and the complete followed-channel list (including offline channels, with cursor pagination; requires a configured Twitch Client ID and `user:read:follows` authorization).
-- Guest channel opening by login, local favorites stored in NSUserDefaults, and an on-demand player screen that opens the official Twitch mobile web experience inside WKWebView. The player has a reusable fullscreen layout, retry handling, and an external Safari fallback.
+- Guest channel opening by login, local favorites stored in NSUserDefaults, and an on-demand player screen that loads Twitch's official video player in WKWebView. Inline playback is disabled so iOS can present its native fullscreen media controls. The player has retry handling and an external Safari fallback; playback compatibility must still be checked on a physical iPhone 6 running iOS 12.5.8.
 - GitHub Actions build for an unsigned iOS app package.
 
-This is an early development build. Device playback compatibility on iOS 12 still needs hands-on validation. The in-app mini-player can keep the same WKWebView alive above the tab bar while switching between tabs, and restore it without reloading the stream. Native HLS playback, notifications, and in-app live search without API credentials are not implemented yet. The Settings screen only exposes active controls; automatic quality switching and a dedicated memory-saver toggle are not presented as working features while playback is delegated to Twitch's mobile web player. The player now includes a first VOD browser backed by Twitch Helix: it looks up a channel, fetches up to 20 archived broadcasts, and opens a selected recording in the existing lightweight web player. The VOD picker now shows view count, duration, and publication date, validates video IDs before navigation, and supports popover presentation where needed. Player navigation is HTTPS-only. It requires a configured Twitch Client ID and sign-in; playback still depends on Twitch's mobile web page. Optional Twitch IRC chat supports reading and sending messages. It is off by default, connects only when opened, and keeps at most 25 messages in memory. Outgoing lines are buffered so partial socket writes do not truncate messages; the app adds a local echo only after the complete IRC line is written. It parses documented NOTICE rejection codes, reconnects automatically when Twitch sends the IRC `RECONNECT` command, and uses USERSTATE as a post-send status signal (not a message-body delivery receipt). The chat composer enforces a 500-character limit, opens detected links, prevents duplicate in-flight sends, and preserves a new draft typed while a previous message is being sent. A local rate guard allows at most one message per second per channel and 20 messages per 30 seconds per signed-in account on this device. It keeps separate histories when accounts are switched and cannot account for messages sent through other Twitch clients or devices. The socket stops when chat closes. Reading requires `chat:read`; sending requires `chat:edit`. OAuth requests `chat:read` and `chat:edit` only when chat is enabled in Settings; with chat disabled, those extra permissions are not requested. Granted scopes are recorded during token validation, and the composer is disabled when `chat:edit` is missing. Guest playback depends on Twitch's mobile web page and must be tested on iOS 12 hardware.
+This is an early development build. Device playback compatibility on iOS 12 still needs hands-on validation. The in-app mini-player can keep the same WKWebView alive above the tab bar while switching between tabs, and restore it without reloading the stream. Direct native AVPlayer/HLS playback is not implemented: Twitch does not expose a supported direct stream URL through the public Helix API. Notifications and in-app live search without API credentials are not implemented yet. The Settings screen only exposes active controls; automatic quality switching and a dedicated memory-saver toggle are not presented as working features while playback is delegated to Twitch's official video player. The player now includes a first VOD browser backed by Twitch Helix: it looks up a channel, fetches up to 20 archived broadcasts, and opens a selected recording in the existing lightweight web player. The VOD picker now shows view count, duration, and publication date, validates video IDs before navigation, and supports popover presentation where needed. Player navigation is HTTPS-only. API-backed discovery requires a configured Twitch Client ID; guest channel opening remains available. Actual stream playback depends on Twitch's official video player and network compatibility. Optional Twitch IRC chat supports reading and sending messages. It is off by default, connects only when opened, and keeps at most 25 messages in memory. Outgoing lines are buffered so partial socket writes do not truncate messages; the app adds a local echo only after the complete IRC line is written. It parses documented NOTICE rejection codes, reconnects automatically when Twitch sends the IRC `RECONNECT` command, and uses USERSTATE as a post-send status signal (not a message-body delivery receipt). The chat composer enforces a 500-character limit, opens detected links, prevents duplicate in-flight sends, and preserves a new draft typed while a previous message is being sent. A local rate guard allows at most one message per second per channel and 20 messages per 30 seconds per signed-in account on this device. It keeps separate histories when accounts are switched and cannot account for messages sent through other Twitch clients or devices. The socket stops when chat closes. Reading requires `chat:read`; sending requires `chat:edit`. OAuth requests `chat:read` and `chat:edit` only when chat is enabled in Settings; with chat disabled, those extra permissions are not requested. Granted scopes are recorded during token validation, and the composer is disabled when `chat:edit` is missing. Guest playback depends on Twitch's official video player and must be tested on iOS 12 hardware.
 
 ## Build with Xcode
 Open `TWIN.xcodeproj`, select the `TWIN` scheme, choose an iOS device destination and build.
@@ -38,7 +53,32 @@ A tagged version release is published through the separate GitHub Release workfl
 An unsigned IPA is **not** installable on an ordinary non-jailbroken iPhone. A signed installation requires a valid Apple signing certificate and provisioning profile.
 
 ## Twitch integration
-The app uses Twitch's documented Helix endpoints and PKCE-enhanced Authorization Code Grant flow for a public native client. Guest mode does not require a Client ID. To enable Helix search, followed streams, and OAuth, enter the Twitch public Client ID in the in-app Settings screen or set it in TWIN/Info.plist, then register the displayed Redirect URI in the Twitch Developer Console (the Settings card includes a copy button). The app reads the saved setting consistently across search, profile, and account setup. A client secret must never be embedded in the app.
+The app uses Twitch's documented Helix endpoints, PKCE-enhanced Authorization Code Grant fallback, and Device Code Grant Flow for a public native client. The Profile tab offers QR sign-in: scan the activation QR code with another device, approve access on Twitch, and TWIN polls until authorization completes. Guest mode does not require a Client ID. To enable Helix search, followed streams, QR sign-in, and PKCE fallback, enter the Twitch public Client ID in Settings or set it in `TWIN/Info.plist`; register `com.rengin.twin://oauth` as the Redirect URL for PKCE fallback. The Settings card displays and copies the exact Redirect URI. A client secret must never be embedded in the app.
+
+
+## Useful Twitch links
+
+These are the official pages needed to configure and troubleshoot TWIN:
+
+| Purpose | Link |
+|---|---|
+| Create/manage the TWIN_IOS12 app and copy its Client ID | [Twitch Developer Console — Applications](https://dev.twitch.tv/console/apps) |
+| Register a new Twitch developer application | [Twitch Developer Console](https://dev.twitch.tv/console) |
+| OAuth overview and supported authorization flows | [Twitch OAuth documentation](https://dev.twitch.tv/docs/authentication/) |
+| Device Code Flow (QR / activation-code login) | [Twitch Device Code Grant](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/#device-code-grant-flow) |
+| Helix API reference for channel/category search and streams | [Twitch API Reference](https://dev.twitch.tv/docs/api/reference/) |
+| Followed channels and required permission | [Get Followed Channels](https://dev.twitch.tv/docs/api/reference/#get-followed-channels) |
+| Twitch IRC chat protocol | [Twitch Chat & IRC](https://dev.twitch.tv/docs/chat/irc/) |
+| Twitch embedded video player parameters | [Embedded Video & Clips](https://dev.twitch.tv/docs/embed/video-and-clips/) |
+
+### Client ID setup
+1. Open [Twitch Developer Console — Applications](https://dev.twitch.tv/console/apps).
+2. Sign in to the Twitch developer account and select **TWIN_IOS12 → Manage**.
+3. Copy **Client ID** (the public identifier). The project currently configures the supplied public Client ID in `TWIN/Info.plist`.
+4. Register the redirect URL `com.rengin.twin://oauth` for the PKCE browser-login fallback.
+5. Set the application type to **Public** for Device Code Flow. TWIN must not contain a Client Secret; never add one to source code, Info.plist, GitHub Actions logs, or the IPA.
+
+The QR login displays Twitch's verification URL and user code on the iPhone. Scan the QR code with another device, open the official Twitch page, and approve access. The app polls Twitch until authorization succeeds or the code expires. The QR flow requires a Twitch application configured as **Public** and a Client ID. Twitch embed playback uses the official `player.twitch.tv` URL with the required `parent` host. Twitch documents a minimum embedded player size of 400 × 300 pixels; rotate the iPhone 6 to landscape for a viewport that meets this size. The iOS native fullscreen video presentation still requires confirmation on physical iOS 12 hardware.
 
 ## Privacy and security
 - No password collection.

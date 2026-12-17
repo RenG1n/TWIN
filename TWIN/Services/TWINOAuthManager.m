@@ -21,6 +21,7 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
 @property (nonatomic, assign) BOOL refreshInProgress;
 @property (nonatomic, assign) BOOL validationInProgress;
 @property (nonatomic, assign) NSUInteger sessionGeneration;
+@property (nonatomic, assign) NSUInteger deviceFlowGeneration;
 @end
 
 @implementation TWINOAuthManager
@@ -465,6 +466,160 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
     [task resume];
 }
 
+
+- (NSData *)formURLEncodedBodyWithFields:(NSDictionary<NSString *, NSString *> *)fields {
+    NSMutableArray<NSURLQueryItem *> *items = [NSMutableArray arrayWithCapacity:fields.count];
+    for (NSString *key in fields) {
+        [items addObject:[NSURLQueryItem queryItemWithName:key value:(fields[key] ?: @"")]];
+    }
+    NSURLComponents *components = [[NSURLComponents alloc] init];
+    components.queryItems = items;
+    return [components.percentEncodedQuery dataUsingEncoding:NSUTF8StringEncoding];
+}
+
+- (void)authorizeWithDeviceCode:(TWINOAuthDeviceCodeHandler)deviceCodeHandler completion:(TWINOAuthCompletion)completion {
+    self.clientID = [self configuredClientID];
+    self.pendingCompletion = completion;
+    if (self.clientID.length == 0) {
+        [self finishWithSuccess:NO error:[NSError errorWithDomain:@"TWIN.OAuth" code:20 userInfo:@{NSLocalizedDescriptionKey: @"Сначала укажи Twitch Client ID в настройках TWIN."}]];
+        return;
+    }
+
+    NSUInteger generation = ++self.deviceFlowGeneration;
+    NSString *scopes = [[NSUserDefaults standardUserDefaults] boolForKey:@"TWINChatEnabled"]
+        ? @"user:read:follows chat:read chat:edit" : @"user:read:follows";
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"https://id.twitch.tv/oauth2/device"]
+                                                           cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
+                                                       timeoutInterval:25.0];
+    request.HTTPMethod = @"POST";
+    [request setValue:@"application/x-www-form-urlencoded" forHTTPHeaderField:@"Content-Type"];
+    request.HTTPBody = [self formURLEncodedBodyWithFields:@{@"client_id": self.clientID, @"scopes": scopes}];
+
+    __weak typeof(self) weakSelf = self;
+    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || generation != strongSelf.deviceFlowGeneration) return;
+        NSHTTPURLResponse *http = (NSHTTPURLResponse *)response;
+        NSDictionary *payload = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+        NSString *deviceCode = [payload isKindOfClass:[NSDictionary class]] ? payload[@"device_code"] : nil;
+        NSString *userCode = [payload isKindOfClass:[NSDictionary class]] ? payload[@"user_code"] : nil;
+        NSString *verificationURL = [payload isKindOfClass:[NSDictionary class]] ? payload[@"verification_uri"] : nil;
+        NSTimeInterval expiresIn = [payload[@"expires_in"] isKindOfClass:[NSNumber class]] ? [payload[@"expires_in"] doubleValue] : 0;
+        NSTimeInterval interval = [payload[@"interval"] isKindOfClass:[NSNumber class]] ? [payload[@"interval"] doubleValue] : 5.0;
+
+        if (error || http.statusCode < 200 || http.statusCode >= 300 || deviceCode.length == 0 || userCode.length == 0 || verificationURL.length == 0 || expiresIn <= 0) {
+            NSString *message = [payload isKindOfClass:[NSDictionary class]] ? (payload[@"message"] ?: payload[@"error"]) : nil;
+            if (message.length == 0) message = error.localizedDescription ?: [NSString stringWithFormat:@"Twitch не выдал код авторизации (HTTP %ld).", (long)http.statusCode];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [strongSelf finishWithSuccess:NO error:[NSError errorWithDomain:@"TWIN.OAuth" code:http.statusCode userInfo:@{NSLocalizedDescriptionKey: message}]];
+            });
+            return;
+        }
+
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (deviceCodeHandler) deviceCodeHandler(verificationURL, userCode, expiresIn);
+        });
+        [strongSelf pollDeviceCode:deviceCode scopes:scopes interval:MAX(1.0, interval) expiresAt:[NSDate dateWithTimeIntervalSinceNow:expiresIn] generation:generation];
+    }];
+    [task resume];
+}
+
+- (void)pollDeviceCode:(NSString *)deviceCode
+                scopes:(NSString *)scopes
+              interval:(NSTimeInterval)interval
+             expiresAt:(NSDate *)expiresAt
+            generation:(NSUInteger)generation {
+    if (generation != self.deviceFlowGeneration || !self.pendingCompletion) return;
+    if ([[NSDate date] compare:expiresAt] != NSOrderedAscending) {
+        [self finishWithSuccess:NO error:[NSError errorWithDomain:@"TWIN.OAuth" code:21 userInfo:@{NSLocalizedDescriptionKey: @"Время действия QR-кода истекло. Запроси новый код и попробуй ещё раз."}]];
+        return;
+    }
+
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(interval * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        if (generation != self.deviceFlowGeneration || !self.pendingCompletion) return;
+        NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:TWINOAuthTokenURL]
+                                                               cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
+                                                           timeoutInterval:20.0];
+        request.HTTPMethod = @"POST";
+        [request setValue:@"application/x-www-form-urlencoded" forHTTPHeaderField:@"Content-Type"];
+        request.HTTPBody = [self formURLEncodedBodyWithFields:@{
+            @"client_id": self.clientID,
+            @"scopes": scopes,
+            @"device_code": deviceCode,
+            @"grant_type": @"urn:ietf:params:oauth:grant-type:device_code"
+        }];
+
+        NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+            if (generation != self.deviceFlowGeneration || !self.pendingCompletion) return;
+            NSHTTPURLResponse *http = (NSHTTPURLResponse *)response;
+            NSDictionary *payload = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+            NSString *accessToken = [payload isKindOfClass:[NSDictionary class]] ? payload[@"access_token"] : nil;
+            NSString *refreshToken = [payload isKindOfClass:[NSDictionary class]] ? payload[@"refresh_token"] : nil;
+
+            if (!error && http.statusCode >= 200 && http.statusCode < 300 && accessToken.length > 0 && refreshToken.length > 0) {
+                NSError *keychainError = nil;
+                BOOL savedAccess = [TWINKeychainStore saveString:accessToken forKey:TWINAccessTokenKey error:&keychainError];
+                BOOL savedRefresh = savedAccess && [TWINKeychainStore saveString:refreshToken forKey:TWINRefreshTokenKey error:&keychainError];
+                BOOL saved = savedAccess && savedRefresh;
+                if (!saved) {
+                    if (savedAccess) [TWINKeychainStore deleteValueForKey:TWINAccessTokenKey];
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        [self finishWithSuccess:NO error:(keychainError ?: [NSError errorWithDomain:@"TWIN.OAuth" code:22 userInfo:@{NSLocalizedDescriptionKey: @"Не удалось безопасно сохранить токены Twitch."}])];
+                    });
+                    return;
+                }
+                @synchronized (self) {
+                    self.sessionGeneration++;
+                    self.validationInProgress = NO;
+                    self.refreshInProgress = NO;
+                }
+                [[TWINTwitchAPIClient sharedClient] configureWithClientID:self.clientID accessToken:accessToken];
+                [self fetchCurrentUserWithAccessToken:accessToken completion:^{
+                    [self validateStoredSessionIfNeeded];
+                    [self finishWithSuccess:YES error:nil];
+                }];
+                return;
+            }
+
+            NSString *oauthError = [payload isKindOfClass:[NSDictionary class]] ? (payload[@"message"] ?: payload[@"error"]) : nil;
+            if ([oauthError isEqualToString:@"authorization_pending"]) {
+                [self pollDeviceCode:deviceCode scopes:scopes interval:interval expiresAt:expiresAt generation:generation];
+                return;
+            }
+            if ([oauthError isEqualToString:@"slow_down"]) {
+                [self pollDeviceCode:deviceCode scopes:scopes interval:(interval + 5.0) expiresAt:expiresAt generation:generation];
+                return;
+            }
+            if ([oauthError isEqualToString:@"expired_token"] || [oauthError isEqualToString:@"invalid device code"]) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [self finishWithSuccess:NO error:[NSError errorWithDomain:@"TWIN.OAuth" code:21 userInfo:@{NSLocalizedDescriptionKey: @"Срок действия QR-кода истёк. Запроси новый код и повтори вход."}]];
+                });
+                return;
+            }
+            if ([oauthError isEqualToString:@"access_denied"]) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [self finishWithSuccess:NO error:[NSError errorWithDomain:@"TWIN.OAuth" code:24 userInfo:@{NSLocalizedDescriptionKey: @"Вход отменён на странице Twitch."}]];
+                });
+                return;
+            }
+            if (error) {
+                [self pollDeviceCode:deviceCode scopes:scopes interval:interval expiresAt:expiresAt generation:generation];
+                return;
+            }
+            NSString *message = oauthError.length ? oauthError : [NSString stringWithFormat:@"Ошибка авторизации Twitch (HTTP %ld).", (long)http.statusCode];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [self finishWithSuccess:NO error:[NSError errorWithDomain:@"TWIN.OAuth" code:http.statusCode userInfo:@{NSLocalizedDescriptionKey: message}]];
+            });
+        }];
+        [task resume];
+    });
+}
+
+- (void)cancelDeviceAuthorization {
+    self.deviceFlowGeneration++;
+    [self finishWithSuccess:NO error:[NSError errorWithDomain:@"TWIN.OAuth" code:23 userInfo:@{NSLocalizedDescriptionKey: @"Вход отменён."}]];
+}
+
 - (NSString *)randomBase64URLStringWithByteCount:(NSUInteger)count {
     if (count == 0) {
         return nil;
@@ -494,6 +649,7 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
 }
 
 - (void)signOut {
+    self.deviceFlowGeneration++;
     @synchronized (self) {
         self.sessionGeneration++;
         self.refreshInProgress = NO;

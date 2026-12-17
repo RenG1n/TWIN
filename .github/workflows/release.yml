@@ -6,6 +6,7 @@ on:
       - main
     tags:
       - "v0.1.1"
+      - "v0.2.0"
 
 permissions:
   actions: read
@@ -27,7 +28,7 @@ jobs:
 
       - name: Confirm app source matches the verified macOS build
         env:
-          VERIFIED_BUILD_COMMIT: c06655ddb4e3f6849ea86385fe7817b0132b447e
+          VERIFIED_BUILD_COMMIT: 57c3a4326ab69547d29ff126ec038fdba4ae7e99
         run: |
           git diff --quiet "$VERIFIED_BUILD_COMMIT" "$GITHUB_SHA" -- TWIN/ TWIN.xcodeproj/ scripts/prepare-app-icons.py
           echo "App source and project configuration are identical to the successful macOS build."
@@ -35,7 +36,7 @@ jobs:
       - name: Download verified macOS build artifact
         env:
           GH_TOKEN: ${{ github.token }}
-          VERIFIED_BUILD_RUN: "50120612539"
+          VERIFIED_BUILD_RUN: "50132143763"
         run: |
           gh run download "$VERIFIED_BUILD_RUN" \
             --repo "$GITHUB_REPOSITORY" \
@@ -53,7 +54,7 @@ jobs:
         if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish-twin-release]')
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: v0.1.1
+          RELEASE_TAG: v0.2.0
         run: |
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             echo "Release $RELEASE_TAG already exists; leaving its asset unchanged."
@@ -61,8 +62,9 @@ jobs:
             gh release create "$RELEASE_TAG" \
               "$TWIN_IPA_PATH" \
               --target "$GITHUB_SHA" \
-              --title "TWIN $RELEASE_TAG" \
-              --notes "TWIN 0.1.1 for iPhone 6 / iOS 12.5.8. The IPA was built on a GitHub-hosted macOS runner and is unsigned; installation on a standard non-jailbroken iPhone requires valid Apple signing and provisioning."
+              --title "TWIN $RELEASE_TAG Beta" \
+              --prerelease \
+              --notes "TWIN 0.2.0 beta for iPhone 6 / iOS 12.5.8. Includes QR-based Twitch Device Code sign-in and the official embedded Twitch video player. Playback must still be checked on physical iOS 12 hardware. The IPA is unsigned; a standard non-jailbroken iPhone requires valid Apple signing and provisioning."
           fi
 
       - name: Publish GitHub Release from version tag
@@ -76,6 +78,7 @@ jobs:
             gh release create "$GITHUB_REF_NAME" \
               "$TWIN_IPA_PATH" \
               --target "$GITHUB_SHA" \
-              --title "TWIN $GITHUB_REF_NAME" \
-              --notes "TWIN iOS IPA build. The IPA was built on a GitHub-hosted macOS runner and is unsigned; installation on a standard non-jailbroken iPhone requires valid Apple signing and provisioning."
+              --title "TWIN $GITHUB_REF_NAME Beta" \
+              --prerelease \
+              --notes "TWIN 0.2.0 beta for iPhone 6 / iOS 12.5.8. Includes QR-based Twitch Device Code sign-in and the official embedded Twitch video player. Playback must still be checked on physical iOS 12 hardware. The IPA is unsigned; a standard non-jailbroken iPhone requires valid Apple signing and provisioning."
           fi
