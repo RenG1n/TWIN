@@ -129,7 +129,8 @@
         [self loadTopStreams];
     } else {
         [self.contentStack addArrangedSubview:[self cardWithTitle:@"Гостевой режим"
-                                                           detail:@"Для поиска и списка прямых эфиров Twitch API требует токен доступа. Подключи Twitch в профиле, чтобы загрузить реальные каналы."]];
+                                                           detail:@"Для поиска и списка прямых эфиров Twitch API требуется доступ к аккаунту. Войди через официальный Twitch, чтобы загрузить реальные каналы."]];
+        [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Войти через Twitch" action:@selector(showOAuthNotice)]];
     }
 }
 
