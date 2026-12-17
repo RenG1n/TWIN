@@ -13,6 +13,7 @@ typedef void (^TWINAPICompletion)(NSArray<NSDictionary *> * _Nullable items, NSE
 - (void)getTopStreamsWithCompletion:(TWINAPICompletion)completion;
 - (void)getStreamsForGameID:(NSString *)gameID completion:(TWINAPICompletion)completion;
 - (void)getVideosForChannelLogin:(NSString *)login completion:(TWINAPICompletion)completion;
+- (void)getCurrentUserProfileWithCompletion:(TWINAPICompletion)completion;
 @end
 
 NS_ASSUME_NONNULL_END
