@@ -13,6 +13,7 @@
 @property (nonatomic, strong) UIButton *fullscreenButton;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *webViewConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenConstraints;
+@property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenButtonConstraints;
 @property (nonatomic, assign, getter=isFullscreen) BOOL fullscreen;
 @property (nonatomic, assign) BOOL retryButtonWasHidden;
 @property (nonatomic, assign) BOOL externalButtonWasHidden;
@@ -145,12 +146,13 @@
         [self.webView.bottomAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor]
     ];
     [NSLayoutConstraint activateConstraints:self.webViewConstraints];
-    [NSLayoutConstraint activateConstraints:@[
+    self.fullscreenButtonConstraints = @[
         [self.fullscreenButton.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor constant:-10.0],
         [self.fullscreenButton.bottomAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor constant:-10.0],
         [self.fullscreenButton.widthAnchor constraintEqualToConstant:38.0],
         [self.fullscreenButton.heightAnchor constraintEqualToConstant:38.0]
-    ]];
+    ];
+    [NSLayoutConstraint activateConstraints:self.fullscreenButtonConstraints];
 }
 
 - (void)toggleFullscreen {
@@ -160,6 +162,7 @@
         self.loadingIndicatorWasHidden = self.loadingIndicator.hidden;
         self.fullscreen = YES;
         [NSLayoutConstraint deactivateConstraints:self.webViewConstraints];
+        [NSLayoutConstraint deactivateConstraints:self.fullscreenButtonConstraints];
         [self.webView removeFromSuperview];
 
         self.fullscreenSurface = [[UIView alloc] initWithFrame:CGRectZero];
@@ -204,12 +207,7 @@
         [self.videoSurface addSubview:self.webView];
         [self.videoSurface addSubview:self.fullscreenButton];
         [NSLayoutConstraint activateConstraints:self.webViewConstraints];
-        [NSLayoutConstraint activateConstraints:@[
-            [self.fullscreenButton.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor constant:-10.0],
-            [self.fullscreenButton.bottomAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor constant:-10.0],
-            [self.fullscreenButton.widthAnchor constraintEqualToConstant:38.0],
-            [self.fullscreenButton.heightAnchor constraintEqualToConstant:38.0]
-        ]];
+        [NSLayoutConstraint activateConstraints:self.fullscreenButtonConstraints];
         self.fullscreenButton.layer.cornerRadius = 17.0;
         [self.fullscreenButton setTitle:@"⛶" forState:UIControlStateNormal];
         self.fullscreenButton.accessibilityLabel = @"Полноэкранный режим";
