@@ -609,7 +609,8 @@
         [[TWINTwitchAPIClient sharedClient] configureWithClientID:value accessToken:token];
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (strongSelf) {
-            for (UIView *view in strongSelf.contentStack.arrangedSubviews) {
+            NSArray<UIView *> *oldSettingsViews = [strongSelf.contentStack.arrangedSubviews copy];
+            for (UIView *view in oldSettingsViews) {
                 [strongSelf.contentStack removeArrangedSubview:view];
                 [view removeFromSuperview];
             }
