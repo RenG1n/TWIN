@@ -9,6 +9,7 @@
 @property (nonatomic, strong) WKWebView *miniPlayerWebView;
 @property (nonatomic, copy) NSString *miniPlayerChannelName;
 @property (nonatomic, copy) NSString *miniPlayerChannelLogin;
+@property (nonatomic, copy) NSArray<NSLayoutConstraint *> *miniPlayerConstraints;
 @end
 
 @implementation TWINRootTabBarController
@@ -109,7 +110,7 @@
     [self.miniPlayerContainer addSubview:close];
     [self.view addSubview:self.miniPlayerContainer];
 
-    [NSLayoutConstraint activateConstraints:@[
+    self.miniPlayerConstraints = @[
         [self.miniPlayerContainer.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:10.0],
         [self.miniPlayerContainer.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-10.0],
         [self.miniPlayerContainer.bottomAnchor constraintEqualToAnchor:self.tabBar.topAnchor constant:-7.0],
@@ -133,7 +134,8 @@
         [close.topAnchor constraintEqualToAnchor:self.miniPlayerContainer.topAnchor constant:4.0],
         [close.widthAnchor constraintEqualToConstant:30.0],
         [close.heightAnchor constraintEqualToConstant:30.0]
-    ]];
+    ];
+    [NSLayoutConstraint activateConstraints:self.miniPlayerConstraints];
 }
 
 - (void)openMiniPlayer {
@@ -144,6 +146,7 @@
     TWINPlayerViewController *player = [[TWINPlayerViewController alloc] init];
     player.channelName = self.miniPlayerChannelName;
     player.channelLogin = self.miniPlayerChannelLogin;
+    [NSLayoutConstraint deactivateConstraints:self.miniPlayerConstraints];
     [player adoptWebView:self.miniPlayerWebView];
 
     [self.miniPlayerContainer removeFromSuperview];
@@ -155,6 +158,7 @@
 }
 
 - (void)closeMiniPlayer {
+    [NSLayoutConstraint deactivateConstraints:self.miniPlayerConstraints];
     [self.miniPlayerWebView stopLoading];
     self.miniPlayerWebView.navigationDelegate = nil;
     self.miniPlayerWebView.UIDelegate = nil;
