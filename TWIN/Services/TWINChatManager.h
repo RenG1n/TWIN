@@ -12,6 +12,7 @@ NS_ASSUME_NONNULL_BEGIN
 @interface TWINChatManager : NSObject
 @property (nonatomic, weak, nullable) id<TWINChatManagerDelegate> delegate;
 - (void)startWithChannel:(NSString *)channel username:(NSString *)username accessToken:(NSString *)accessToken;
+- (void)sendMessage:(NSString *)message completion:(void (^)(NSError * _Nullable error))completion;
 - (void)stop;
 @end
 
