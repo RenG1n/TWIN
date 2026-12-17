@@ -32,6 +32,63 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
     [self performSearchAtPath:@"/search/categories" query:query completion:completion];
 }
 
+
+- (void)getFollowedStreamsWithCompletion:(TWINAPICompletion)completion {
+    NSString *userID = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINUserID"] ?: @"";
+    if (self.clientID.length == 0 || self.accessToken.length == 0 || userID.length == 0) {
+        if (completion) {
+            completion(nil, [NSError errorWithDomain:@"TWIN.API" code:4 userInfo:@{NSLocalizedDescriptionKey: @"Sign in to Twitch to load followed streams."}]);
+        }
+        return;
+    }
+
+    NSURLComponents *components = [NSURLComponents componentsWithString:[TWINHelixBaseURL stringByAppendingString:@"/streams/followed"]];
+    components.queryItems = @[
+        [NSURLQueryItem queryItemWithName:@"user_id" value:userID],
+        [NSURLQueryItem queryItemWithName:@"first" value:@"50"]
+    ];
+    if (!components.URL) {
+        if (completion) {
+            completion(nil, [NSError errorWithDomain:@"TWIN.API" code:5 userInfo:@{NSLocalizedDescriptionKey: @"Could not create followed streams request URL."}]);
+        }
+        return;
+    }
+
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:components.URL
+                                                           cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
+                                                       timeoutInterval:20.0];
+    request.HTTPMethod = @"GET";
+    [request setValue:self.clientID forHTTPHeaderField:@"Client-Id"];
+    [request setValue:[NSString stringWithFormat:@"Bearer %@", self.accessToken] forHTTPHeaderField:@"Authorization"];
+
+    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
+        if (error) {
+            if (completion) {
+                dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, error); });
+            }
+            return;
+        }
+
+        NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)response;
+        NSError *jsonError = nil;
+        NSDictionary *payload = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError] : nil;
+        NSArray *items = [payload isKindOfClass:[NSDictionary class]] && [payload[@"data"] isKindOfClass:[NSArray class]] ? payload[@"data"] : nil;
+
+        if (httpResponse.statusCode < 200 || httpResponse.statusCode >= 300) {
+            NSString *message = [payload isKindOfClass:[NSDictionary class]] ? payload[@"message"] : nil;
+            NSError *apiError = [NSError errorWithDomain:@"TWIN.API" code:httpResponse.statusCode userInfo:@{NSLocalizedDescriptionKey: message ?: [NSString stringWithFormat:@"Twitch API returned HTTP %ld.", (long)httpResponse.statusCode]}];
+            if (completion) {
+                dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, apiError); });
+            }
+            return;
+        }
+        if (completion) {
+            dispatch_async(dispatch_get_main_queue(), ^{ completion(items, jsonError); });
+        }
+    }];
+    [task resume];
+}
+
 - (void)performSearchAtPath:(NSString *)path query:(NSString *)query completion:(TWINAPICompletion)completion {
     NSString *cleanQuery = [query stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (cleanQuery.length == 0) {
