@@ -69,6 +69,16 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
             return;
         }
 
+        if (![response isKindOfClass:[NSHTTPURLResponse class]]) {
+            NSError *responseError = [NSError errorWithDomain:@"TWIN.API"
+                                                          code:9
+                                                      userInfo:@{NSLocalizedDescriptionKey: @"Twitch returned an invalid network response."}];
+            if (completion) {
+                dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, responseError); });
+            }
+            return;
+        }
+
         NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)response;
         NSError *jsonError = nil;
         NSDictionary *payload = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError] : nil;
@@ -113,6 +123,16 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
         if (error) {
             if (completion) {
                 dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, error); });
+            }
+            return;
+        }
+
+        if (![response isKindOfClass:[NSHTTPURLResponse class]]) {
+            NSError *responseError = [NSError errorWithDomain:@"TWIN.API"
+                                                          code:9
+                                                      userInfo:@{NSLocalizedDescriptionKey: @"Twitch returned an invalid network response."}];
+            if (completion) {
+                dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, responseError); });
             }
             return;
         }
@@ -169,6 +189,16 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
         if (error) {
             if (completion) {
                 dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, error); });
+            }
+            return;
+        }
+
+        if (![response isKindOfClass:[NSHTTPURLResponse class]]) {
+            NSError *responseError = [NSError errorWithDomain:@"TWIN.API"
+                                                          code:9
+                                                      userInfo:@{NSLocalizedDescriptionKey: @"Twitch returned an invalid network response."}];
+            if (completion) {
+                dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, responseError); });
             }
             return;
         }
