@@ -116,7 +116,7 @@
 - (void)buildHomeScreen {
     [self addHeader:@"Трансляции для тебя" subtitle:@"Следи за любимыми каналами без лишнего шума."];
     [self.contentStack addArrangedSubview:[self cardWithTitle:@"Твой Twitch — в одном месте"
-                                                       detail:@"Подключение Twitch API появится на следующем этапе. Сейчас это предварительный макет нативного приложения."]];
+                                                       detail:@"Поиск и личные подписки подключаются через официальный Twitch API после входа."]];
     [self.contentStack addArrangedSubview:[self labelWithText:@"БЫСТРЫЙ ДОСТУП" size:11.0 weight:UIFontWeightBold color:TWINColorTextSecondary()]];
     [self.contentStack addArrangedSubview:[self cardWithTitle:@"Предпросмотр плеера"
                                                        detail:@"Открой экран будущего видеоплеера и посмотри его компоновку."]];
@@ -133,7 +133,13 @@
     [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Обновить эфиры" action:@selector(loadFollowedStreams)]];
     self.followedStreamCards = [NSMutableArray array];
     if ([[TWINOAuthManager sharedManager] storedAccessToken].length > 0) {
-        [self loadFollowedStreams];
+        NSString *userID = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINUserID"];
+        if (userID.length > 0) {
+            [self loadFollowedStreams];
+        } else {
+            [self.contentStack addArrangedSubview:[self cardWithTitle:@"Проверяем аккаунт"
+                                                               detail:@"Подтверждаем сессию Twitch. Через несколько секунд можно обновить список эфиров."]];
+        }
     }
 }
 
@@ -291,9 +297,23 @@
         NSString *title = success ? @"Twitch подключён" : @"Не удалось войти";
         NSString *message = success ? @"Авторизация завершена. Токены сохранены в Keychain." : (error.localizedDescription ?: @"Авторизация отменена.");
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+            if (success) {
+                [self rebuildCurrentScreen];
+            }
+        }]];
         [self presentViewController:alert animated:YES completion:nil];
     }];
+}
+
+- (void)rebuildCurrentScreen {
+    for (UIView *view in self.contentStack.arrangedSubviews.copy) {
+        [self.contentStack removeArrangedSubview:view];
+        [view removeFromSuperview];
+    }
+    self.followedStreamCards = nil;
+    self.searchTypeControl = nil;
+    [self buildScreenContent];
 }
 
 - (void)searchBarSearchButtonClicked:(UISearchBar *)searchBar {
