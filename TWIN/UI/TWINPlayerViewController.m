@@ -685,12 +685,13 @@
         return;
     }
     NSTimeInterval target = MIN(self.playbackDuration, MAX(0.0, slider.value));
+    NSUInteger seekGeneration = self.playerLoadGeneration;
     NSString *script = [NSString stringWithFormat:@"(function(){if(!window.twinPlayer||!window.twinPlayerReady)throw new Error('Twitch player is not ready');window.twinPlayer.seek(%.3f);return true;})()", target];
     __weak typeof(self) weakSelf = self;
     [self.webView evaluateJavaScript:script completionHandler:^(id result, NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
             __strong typeof(weakSelf) self = weakSelf;
-            if (!self) return;
+            if (!self || self.playerLoadGeneration != seekGeneration || !self.isViewLoaded || !self.view.window) return;
             self.isSeeking = NO;
             if (error) {
                 self.statusLabel.text = [NSString stringWithFormat:@"Не удалось перемотать запись: %@", error.localizedDescription ?: @"ошибка"];
