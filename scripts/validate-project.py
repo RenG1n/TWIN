@@ -301,6 +301,8 @@ require("NSUInteger batchSize = 30;" in screen and "self.visibleFollowedStreamCo
 require("self.followedLiveStreamItems = [items copy];" in screen and "appendNextFollowedStreamBatch" in screen, "Following must retain all fetched live streams while rendering them incrementally")
 require("showMoreFollowedStreams" in screen and '@"Показать ещё (%lu)"' in screen, "Following must let the user reveal later live-stream cards on demand")
 require("self.followedLiveStreamItems = @[];" in screen and "self.visibleFollowedStreamCount = 0;" in screen, "refreshing the live stream list must clear prior pagination state")
+rebuild_method = screen.split("- (void)rebuildCurrentScreen", 1)[1].split("- (void)searchBarSearchButtonClicked:", 1)[0]
+require("self.followedLiveStreamItems = @[];" in rebuild_method and "self.loadMoreFollowedStreamsButton = nil;" in rebuild_method, "rebuilding the screen after account or Client ID changes must release the previous followed-stream model and pagination button")
 followed_streams_method = api_client.split("- (void)getFollowedStreamsWithCompletion:", 1)[1].split("- (void)requestFollowedStreamsForUserID:", 1)[0]
 followed_streams_pager = api_client.split("- (void)requestFollowedStreamsForUserID:", 1)[1].split("- (void)getFollowedChannelsAfterCursor:", 1)[0]
 require('queryItemWithName:@"first" value:@"100"' in followed_streams_pager and 'queryItemWithName:@"after" value:cursor' in followed_streams_pager, "followed live streams must use the documented 100-item cursor pagination")

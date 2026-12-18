@@ -2138,6 +2138,9 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
     self.followedStreamCards = nil;
     self.streamItems = nil;
     self.liveStreamViews = nil;
+    self.followedLiveStreamItems = @[];
+    self.visibleFollowedStreamCount = 0;
+    self.loadMoreFollowedStreamsButton = nil;
     self.searchTypeControl = nil;
     self.searchItems = nil;
     self.searchResultViews = nil;
