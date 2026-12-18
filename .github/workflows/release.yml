@@ -1,12 +1,13 @@
 name: TWIN GitHub Release
 
 on:
-  push:
+  workflow_run:
+    workflows:
+      - TWIN iOS Build
+    types:
+      - completed
     branches:
       - main
-    tags:
-      - "v0.1.1"
-      - "v0.2.1"
 
 permissions:
   actions: read
@@ -14,71 +15,81 @@ permissions:
 
 jobs:
   release:
-    if: startsWith(github.ref, 'refs/tags/') || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish-twin-release]'))
-    name: Verify macOS-built IPA and publish GitHub Release
+    if: github.event.workflow_run.conclusion == 'success'
+    name: Verify and publish the exact successful TWIN IPA
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout source
+      - name: Checkout the exact source commit that was built
         uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
 
-      - name: Validate final source
+      - name: Validate source
         run: python3 scripts/validate-project.py
 
-      - name: Confirm app source matches the verified macOS build
-        env:
-          VERIFIED_BUILD_COMMIT: 57c3a4326ab69547d29ff126ec038fdba4ae7e99
-        run: |
-          git diff --quiet "$VERIFIED_BUILD_COMMIT" "$GITHUB_SHA" -- TWIN/ TWIN.xcodeproj/ scripts/prepare-app-icons.py
-          echo "App source and project configuration are identical to the successful macOS build."
-
-      - name: Download verified macOS build artifact
+      - name: Download IPA from the triggering successful build
         env:
           GH_TOKEN: ${{ github.token }}
-          VERIFIED_BUILD_RUN: "50132143763"
+          BUILD_RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
-          gh run download "$VERIFIED_BUILD_RUN" \
-            --repo "$GITHUB_REPOSITORY" \
-            --name TWIN-iOS-unsigned \
+          gh run download "$BUILD_RUN_ID" \\
+            --repo "$GITHUB_REPOSITORY" \\
+            --name TWIN-iOS-unsigned \\
             --dir "$RUNNER_TEMP/TWINVerifiedArtifact"
           IPA_PATH="$(find "$RUNNER_TEMP/TWINVerifiedArtifact" -type f -name 'TWIN-unsigned.ipa' -print -quit)"
           test -n "$IPA_PATH"
           test -s "$IPA_PATH"
           echo "TWIN_IPA_PATH=$IPA_PATH" >> "$GITHUB_ENV"
 
-      - name: Verify the exact IPA that will be released
-        run: python3 scripts/verify-ipa.py "$TWIN_IPA_PATH"
+      - name: Verify IPA archive and exact release version
+        run: |
+          python3 scripts/verify-ipa.py "$TWIN_IPA_PATH"
+          python3 - "$TWIN_IPA_PATH" <<'PY'
+          import plistlib
+          import sys
+          import zipfile
 
-      - name: Publish GitHub Release from verified main commit
-        if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish-twin-release]')
+          ipa_path = sys.argv[1]
+          with zipfile.ZipFile(ipa_path) as archive:
+              info = plistlib.loads(archive.read("Payload/TWIN.app/Info.plist"))
+
+          expected = {
+              "CFBundleIdentifier": "com.rengin.twin",
+              "CFBundleShortVersionString": "0.2.1",
+              "CFBundleVersion": "4",
+          }
+          for key, value in expected.items():
+              actual = info.get(key)
+              if actual != value:
+                  raise SystemExit(f"FAIL: {key}: expected {value!r}, got {actual!r}")
+          print("PASS: verified TWIN 0.2.1 (build 4) IPA.")
+          PY
+
+      - name: Publish or update TWIN fixed 2
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: v0.2.1
+          TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            echo "Release $RELEASE_TAG already exists; leaving its asset unchanged."
-          else
-            gh release create "$RELEASE_TAG" \
-              "$TWIN_IPA_PATH" \
-              --target "$GITHUB_SHA" \
-              --title "TWIN fixed 2" \
-              --prerelease \
-              --notes "TWIN fixed 2 (version 0.2.1, build 4) for iPhone 6 / iOS 12.5.8. Includes Twitch player startup diagnostics, local error history and staged account, stream, hosted player and read-only chat checks. A successful endpoint check does not guarantee video playback; verify on physical iOS 12 hardware. The IPA is unsigned; installation on a non-jailbroken iPhone requires valid Apple signing and provisioning."
-          fi
+          NOTES="TWIN fixed 2 (version 0.2.1, build 4) for iPhone 6 / iOS 12.5.8.
 
-      - name: Publish GitHub Release from version tag
-        if: startsWith(github.ref, 'refs/tags/')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "Release $GITHUB_REF_NAME already exists; leaving its published asset unchanged."
+          Includes Twitch player startup diagnostics, local error history, and staged account, stream, hosted player endpoint, and read-only chat checks.
+
+          Important: a successful endpoint check does not guarantee that video playback works on physical iOS 12 hardware. The IPA is unsigned; installation on a non-jailbroken iPhone requires valid Apple signing and provisioning."
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            TAG_SHA="$(git rev-list -n 1 "$RELEASE_TAG")"
+            if [ "$TAG_SHA" != "$TARGET_SHA" ]; then
+              echo "Refusing to attach a new IPA: $RELEASE_TAG points to $TAG_SHA, not built commit $TARGET_SHA."
+              exit 1
+            fi
+            gh release upload "$RELEASE_TAG" "$TWIN_IPA_PATH" --clobber
+            gh release edit "$RELEASE_TAG" --title "TWIN fixed 2" --notes "$NOTES" --prerelease
           else
-            gh release create "$GITHUB_REF_NAME" \
-              "$TWIN_IPA_PATH" \
-              --target "$GITHUB_SHA" \
-              --title "TWIN $GITHUB_REF_NAME Beta" \
-              --prerelease \
-              --notes "TWIN 0.2.0 beta for iPhone 6 / iOS 12.5.8. Includes QR-based Twitch Device Code sign-in and the official embedded Twitch video player. Playback must still be checked on physical iOS 12 hardware. The IPA is unsigned; a standard non-jailbroken iPhone requires valid Apple signing and provisioning."
+            gh release create "$RELEASE_TAG" "$TWIN_IPA_PATH" \\
+              --target "$TARGET_SHA" \\
+              --title "TWIN fixed 2" \\
+              --prerelease \\
+              --notes "$NOTES"
           fi
