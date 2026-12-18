@@ -1,7 +1,7 @@
 name: TWIN iOS Build
 
 concurrency:
-  group: twin-ios-build-${{ github.ref }}
+  group: twin-ios-build-v2-${{ github.ref }}
   cancel-in-progress: true
 
 on:
