@@ -9,6 +9,19 @@ static NSString * const TWINChatSendHistoryKey = @"TWINChatSendHistory";
 - (void)handleWriteStream:(CFWriteStreamRef)stream event:(CFStreamEventType)event;
 @end
 
+// CFStream callbacks may already be queued when the chat screen starts tearing down.
+ // Retain the Objective-C manager for as long as either stream owns this context;
+ // closeStreams removes both clients and releases their context references.
+static const void *TWINChatStreamContextRetain(const void *info) {
+    id object = (__bridge id)info;
+    return (__bridge_retained const void *)object;
+}
+
+static void TWINChatStreamContextRelease(const void *info) {
+    id object = (__bridge_transfer id)info;
+    (void)object;
+}
+
 static void TWINChatReadCallback(CFReadStreamRef stream, CFStreamEventType event, void *info) {
     TWINChatManager *manager = (__bridge TWINChatManager *)info;
     [manager handleReadStream:stream event:event];
@@ -123,7 +136,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         }
 
         CFStreamEventType events = kCFStreamEventOpenCompleted | kCFStreamEventHasBytesAvailable | kCFStreamEventErrorOccurred | kCFStreamEventEndEncountered;
-        CFStreamClientContext streamContext = {0, (__bridge void *)self, NULL, NULL, NULL};
+        CFStreamClientContext streamContext = {0, (__bridge void *)self, TWINChatStreamContextRetain, TWINChatStreamContextRelease, NULL};
         BOOL readClientConfigured = CFReadStreamSetClient(self.readStream, events, TWINChatReadCallback, &streamContext);
         BOOL writeClientConfigured = CFWriteStreamSetClient(self.writeStream, kCFStreamEventOpenCompleted | kCFStreamEventCanAcceptBytes | kCFStreamEventErrorOccurred | kCFStreamEventEndEncountered, TWINChatWriteCallback, &streamContext);
         CFReadStreamSetDispatchQueue(self.readStream, self.ioQueue);
