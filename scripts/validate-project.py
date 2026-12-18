@@ -138,6 +138,7 @@ require("startWithChannel:self.diagnosticChannelLogin" in screen and "chat:read"
 require("TWIN-D010" in screen and "TWIN-D010" in readme, "GitHub Pages diagnostic error code must be documented")
 require("TWIN-P003" in player and "TWIN-P004" in player and "TWIN-P005" in player, "WebKit player navigation and termination failures must be recorded")
 require("TWIN-P005" in readme and "TWIN-P004" in readme and "TWIN-P003" in readme, "WebKit player error codes must be documented")
+require("TWIN-P006" in player and "TWIN-P006" in readme, "blocked Twitch playback must be recorded and documented")
 require("TWINErrorHistory" in screen and "TWINErrorHistory" in player and "## Diagnostics and error history" in readme, "player and diagnostic errors must share the documented local error history")
 root_controller = sources.get(APP / "UI" / "TWINRootTabBarController.m", "")
 api_header = (APP / "Services" / "TWINTwitchAPIClient.h").read_text(encoding="utf-8")
