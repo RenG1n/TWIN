@@ -108,7 +108,7 @@
     self.controlPanel.translatesAutoresizingMaskIntoConstraints = NO;
     self.controlPanel.backgroundColor = [UIColor clearColor];
     self.controlPanel.userInteractionEnabled = YES;
-    [self.videoSurface addSubview:self.controlPanel];
+    [self.view addSubview:self.controlPanel];
 
     self.playButton = [UIButton buttonWithType:UIButtonTypeCustom];
     self.playButton.translatesAutoresizingMaskIntoConstraints = NO;
@@ -133,18 +133,6 @@
     self.settingsButton.accessibilityLabel = @"Настройки качества видео";
     [self.settingsButton addTarget:self action:@selector(showQualitySettings) forControlEvents:UIControlEventTouchUpInside];
     [self.controlPanel addSubview:self.settingsButton];
-
-    self.liveBadge = [[UILabel alloc] initWithFrame:CGRectZero];
-    self.liveBadge.translatesAutoresizingMaskIntoConstraints = NO;
-    self.liveBadge.text = @"LIVE";
-    self.liveBadge.textColor = [UIColor whiteColor];
-    self.liveBadge.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightBold];
-    self.liveBadge.textAlignment = NSTextAlignmentCenter;
-    self.liveBadge.backgroundColor = [UIColor colorWithRed:0.72 green:0.12 blue:0.25 alpha:0.95];
-    self.liveBadge.layer.cornerRadius = 6.0;
-    self.liveBadge.layer.masksToBounds = YES;
-    self.liveBadge.hidden = YES;
-    [self.controlPanel addSubview:self.liveBadge];
 
     self.stopButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.stopButton.translatesAutoresizingMaskIntoConstraints = NO;
@@ -240,6 +228,7 @@
     [self.view addSubview:heading];
     [self.view addSubview:backButton];
     [self.view addSubview:self.videoSurface];
+    [self.view addSubview:self.controlPanel];
     [self.view addSubview:self.statusLabel];
     [self.view addSubview:self.chatButton];
     [self.view addSubview:self.vodButton];
@@ -263,7 +252,7 @@
         [self.videoSurface.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:10.0],
         [self.videoSurface.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-10.0],
         [self.videoSurface.heightAnchor constraintEqualToAnchor:self.videoSurface.widthAnchor multiplier:9.0 / 16.0],
-        [self.statusLabel.topAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor constant:12.0],
+        [self.statusLabel.topAnchor constraintEqualToAnchor:self.controlPanel.bottomAnchor constant:10.0],
         [self.statusLabel.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
         [self.statusLabel.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor],
         [self.chatButton.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:8.0],
@@ -286,37 +275,33 @@
         [self.webView.bottomAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor]
     ];
     self.controlPanelConstraints = @[
-        [self.controlPanel.topAnchor constraintEqualToAnchor:self.videoSurface.topAnchor],
+        [self.controlPanel.topAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor constant:8.0],
         [self.controlPanel.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
         [self.controlPanel.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor],
-        [self.controlPanel.bottomAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor],
+        [self.controlPanel.heightAnchor constraintEqualToConstant:58.0]
     ];
     self.controlPanelInternalConstraints = @[
-        [self.playButton.centerXAnchor constraintEqualToAnchor:self.controlPanel.centerXAnchor],
-        [self.playButton.centerYAnchor constraintEqualToAnchor:self.controlPanel.centerYAnchor],
-        [self.playButton.widthAnchor constraintEqualToConstant:76.0],
-        [self.playButton.heightAnchor constraintEqualToConstant:76.0],
-        [self.settingsButton.topAnchor constraintEqualToAnchor:self.controlPanel.topAnchor constant:10.0],
-        [self.settingsButton.trailingAnchor constraintEqualToAnchor:self.controlPanel.trailingAnchor constant:-10.0],
-        [self.settingsButton.widthAnchor constraintEqualToConstant:38.0],
-        [self.settingsButton.heightAnchor constraintEqualToConstant:38.0],
-        [self.liveBadge.topAnchor constraintEqualToAnchor:self.controlPanel.topAnchor constant:14.0],
-        [self.liveBadge.leadingAnchor constraintEqualToAnchor:self.controlPanel.leadingAnchor constant:12.0],
-        [self.liveBadge.widthAnchor constraintEqualToConstant:42.0],
-        [self.liveBadge.heightAnchor constraintEqualToConstant:22.0],
-        [self.stopButton.leadingAnchor constraintEqualToAnchor:self.controlPanel.leadingAnchor constant:8.0],
-        [self.stopButton.bottomAnchor constraintEqualToAnchor:self.controlPanel.bottomAnchor constant:-5.0],
-        [self.stopButton.widthAnchor constraintEqualToConstant:32.0],
+        [self.stopButton.leadingAnchor constraintEqualToAnchor:self.controlPanel.leadingAnchor constant:4.0],
+        [self.stopButton.centerYAnchor constraintEqualToAnchor:self.controlPanel.centerYAnchor],
+        [self.stopButton.widthAnchor constraintEqualToConstant:28.0],
         [self.stopButton.heightAnchor constraintEqualToConstant:32.0],
         [self.timeLabel.leadingAnchor constraintEqualToAnchor:self.stopButton.trailingAnchor constant:2.0],
         [self.timeLabel.centerYAnchor constraintEqualToAnchor:self.stopButton.centerYAnchor],
-        [self.timeLabel.widthAnchor constraintEqualToConstant:82.0],
-        [self.timelineSlider.leadingAnchor constraintEqualToAnchor:self.timeLabel.trailingAnchor constant:4.0],
-        [self.timelineSlider.trailingAnchor constraintEqualToAnchor:self.fullscreenButton.leadingAnchor constant:-4.0],
+        [self.timeLabel.widthAnchor constraintEqualToConstant:68.0],
+        [self.playButton.centerXAnchor constraintEqualToAnchor:self.controlPanel.centerXAnchor],
+        [self.playButton.centerYAnchor constraintEqualToAnchor:self.controlPanel.centerYAnchor],
+        [self.playButton.widthAnchor constraintEqualToConstant:42.0],
+        [self.playButton.heightAnchor constraintEqualToConstant:42.0],
+        [self.timelineSlider.leadingAnchor constraintEqualToAnchor:self.playButton.trailingAnchor constant:6.0],
+        [self.timelineSlider.trailingAnchor constraintEqualToAnchor:self.settingsButton.leadingAnchor constant:-4.0],
         [self.timelineSlider.centerYAnchor constraintEqualToAnchor:self.stopButton.centerYAnchor],
-        [self.fullscreenButton.trailingAnchor constraintEqualToAnchor:self.controlPanel.trailingAnchor constant:-8.0],
+        [self.settingsButton.trailingAnchor constraintEqualToAnchor:self.fullscreenButton.leadingAnchor constant:-2.0],
+        [self.settingsButton.centerYAnchor constraintEqualToAnchor:self.stopButton.centerYAnchor],
+        [self.settingsButton.widthAnchor constraintEqualToConstant:30.0],
+        [self.settingsButton.heightAnchor constraintEqualToConstant:34.0],
+        [self.fullscreenButton.trailingAnchor constraintEqualToAnchor:self.controlPanel.trailingAnchor constant:-2.0],
         [self.fullscreenButton.centerYAnchor constraintEqualToAnchor:self.stopButton.centerYAnchor],
-        [self.fullscreenButton.widthAnchor constraintEqualToConstant:34.0],
+        [self.fullscreenButton.widthAnchor constraintEqualToConstant:30.0],
         [self.fullscreenButton.heightAnchor constraintEqualToConstant:34.0]
     ];
     [NSLayoutConstraint activateConstraints:self.webViewConstraints];
@@ -348,15 +333,15 @@
             [self.fullscreenSurface.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
             [self.fullscreenSurface.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
             [self.webView.topAnchor constraintEqualToAnchor:self.fullscreenSurface.topAnchor],
-            [self.webView.leadingAnchor constraintEqualToAnchor:self.fullscreenSurface.leadingAnchor],
-            [self.webView.trailingAnchor constraintEqualToAnchor:self.fullscreenSurface.trailingAnchor],
-            [self.webView.bottomAnchor constraintEqualToAnchor:self.fullscreenSurface.bottomAnchor]
+            [self.webView.centerXAnchor constraintEqualToAnchor:self.fullscreenSurface.centerXAnchor],
+            [self.webView.heightAnchor constraintEqualToConstant:300.0],
+            [self.webView.widthAnchor constraintEqualToAnchor:self.webView.heightAnchor multiplier:(16.0 / 9.0)]
         ];
         self.fullscreenControlConstraints = @[
-            [self.controlPanel.topAnchor constraintEqualToAnchor:self.fullscreenSurface.topAnchor],
-            [self.controlPanel.leadingAnchor constraintEqualToAnchor:self.fullscreenSurface.leadingAnchor],
-            [self.controlPanel.trailingAnchor constraintEqualToAnchor:self.fullscreenSurface.trailingAnchor],
-            [self.controlPanel.bottomAnchor constraintEqualToAnchor:self.fullscreenSurface.bottomAnchor]
+            [self.controlPanel.topAnchor constraintEqualToAnchor:self.webView.bottomAnchor constant:0.0],
+            [self.controlPanel.leadingAnchor constraintEqualToAnchor:self.fullscreenSurface.leadingAnchor constant:8.0],
+            [self.controlPanel.trailingAnchor constraintEqualToAnchor:self.fullscreenSurface.trailingAnchor constant:-8.0],
+            [self.controlPanel.heightAnchor constraintEqualToConstant:58.0]
         ];
         [NSLayoutConstraint activateConstraints:self.fullscreenConstraints];
         [NSLayoutConstraint activateConstraints:self.fullscreenControlConstraints];
@@ -433,7 +418,6 @@
         NSString *quality = [state[@"quality"] isKindOfClass:[NSString class]] ? state[@"quality"] : @"";
         [self.playButton setTitle:(self.isPlaying ? @"Ⅱ" : @"▶") forState:UIControlStateNormal];
         self.playButton.accessibilityLabel = self.isPlaying ? @"Пауза" : @"Воспроизвести";
-        self.liveBadge.hidden = self.isVOD;
         self.timelineSlider.enabled = self.isVOD && self.playbackDuration > 0.0;
         if (!self.isSeeking) {
             NSTimeInterval current = [state[@"current"] doubleValue];
@@ -549,7 +533,6 @@
     self.playbackDuration = 0.0;
     self.timelineSlider.value = 0.0;
     self.timelineSlider.enabled = NO;
-    self.liveBadge.hidden = self.isVOD;
     self.timeLabel.text = self.isVOD ? @"0:00 / --:--" : @"LIVE";
     self.statusLabel.text = self.isVOD ? @"Загружаем запись Twitch…" : @"Загружаем эфир Twitch…";
     [self.loadingIndicator startAnimating];
