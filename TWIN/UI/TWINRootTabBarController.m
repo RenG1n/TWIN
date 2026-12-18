@@ -26,7 +26,6 @@
     self.tabBar.unselectedItemTintColor = TWINColorTextSecondary();
 
     NSArray<NSString *> *titles = @[@"Главная", @"Подписки", @"Поиск", @"Профиль", @"Настройки"];
-    NSArray<NSString *> *glyphs = @[@"⌂", @"▣", @"⌕", @"◉", @"⚙"];
     NSMutableArray<UIViewController *> *controllers = [NSMutableArray array];
 
     for (NSInteger index = 0; index < titles.count; index++) {
@@ -38,8 +37,7 @@
         navigation.navigationBarHidden = YES;
         navigation.view.backgroundColor = TWINColorBackground();
 
-        UIImage *tabImage = [self imageForGlyph:glyphs[index]];
-        UITabBarItem *item = [[UITabBarItem alloc] initWithTitle:titles[index] image:tabImage selectedImage:tabImage];
+        UITabBarItem *item = [[UITabBarItem alloc] initWithTitle:titles[index] image:nil selectedImage:nil];
         item.titlePositionAdjustment = UIOffsetMake(0, -1);
         [item setTitleTextAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:9.0 weight:UIFontWeightMedium]} forState:UIControlStateNormal];
         [item setTitleTextAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:9.0 weight:UIFontWeightSemibold]} forState:UIControlStateSelected];
@@ -178,19 +176,6 @@
     self.miniPlayerChannelLogin = nil;
     [self.miniPlayerContainer removeFromSuperview];
     self.miniPlayerContainer = nil;
-}
-
-- (UIImage *)imageForGlyph:(NSString *)glyph {
-    CGSize size = CGSizeMake(26.0, 26.0);
-    UIGraphicsBeginImageContextWithOptions(size, NO, 0.0);
-    NSDictionary *attributes = @{
-        NSFontAttributeName: [UIFont systemFontOfSize:21.0 weight:UIFontWeightMedium],
-        NSForegroundColorAttributeName: [UIColor whiteColor]
-    };
-    [glyph drawAtPoint:CGPointMake(2.0, 0.0) withAttributes:attributes];
-    UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
-    UIGraphicsEndImageContext();
-    return [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
 }
 
 @end
