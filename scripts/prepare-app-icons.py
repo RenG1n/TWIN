@@ -54,15 +54,14 @@ def main() -> None:
             validate_png(data, dimensions)
             decoded[name] = data
 
-    # Prefer the new user-supplied primary icon. It must be opaque RGB/grayscale:
-    # iOS applies its own rounded-square mask, so pre-rounded transparent corners
-    # can otherwise show through as a thin dark border.
+    # Preserve the original Star and Frame variants. The new purple star is a
+    # third selectable alternate icon, never a replacement for the original Star.
     if CUSTOM_STAR_ICON.is_file():
-        custom_star_data = CUSTOM_STAR_ICON.read_bytes()
-        validate_png(custom_star_data, (120, 120))
-        if custom_star_data[25] not in (0, 2, 3) or b"tRNS" in custom_star_data:
-            raise ValueError("The primary TWIN icon must be an opaque PNG without an alpha channel.")
-        decoded["TWINIconStar-2x.png"] = custom_star_data
+        purple_star_data = CUSTOM_STAR_ICON.read_bytes()
+        validate_png(purple_star_data, (120, 120))
+        if purple_star_data[25] not in (0, 2, 3) or b"tRNS" in purple_star_data:
+            raise ValueError("The third TWIN icon must be an opaque PNG without an alpha channel.")
+        decoded["TWINIconPurpleStar-2x.png"] = purple_star_data
 
     ASSET_CATALOG.mkdir(parents=True, exist_ok=True)
     write_json(ASSET_CATALOG / "Contents.json", {"info": {"author": "xcode", "version": 1}})
@@ -70,6 +69,7 @@ def main() -> None:
     for variant, source_name, preview_name in (
         ("AppIconStar", "TWINIconStar-2x.png", "TWINIconStarPreview"),
         ("AppIconFrame", "TWINIconFrame-2x.png", "TWINIconFramePreview"),
+        ("AppIconPurpleStar", "TWINIconPurpleStar-2x.png", "TWINIconPurpleStarPreview"),
     ):
         icon_dir = ASSET_CATALOG / f"{variant}.appiconset"
         icon_dir.mkdir(parents=True, exist_ok=True)
@@ -122,7 +122,7 @@ def main() -> None:
             "info": {"author": "xcode", "version": 1}
         })
 
-    print("Prepared the opaque new Star app icon, the Frame alternate icon, marketing variants when supported, and settings previews.")
+    print("Prepared the original Star and Frame icons plus the new third Purple Star variant, marketing variants when supported, and settings previews.")
 
 
 if __name__ == "__main__":
