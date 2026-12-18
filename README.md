@@ -139,6 +139,8 @@ The Settings screen contains **Error history**. The app stores the latest 100 di
 | `TWIN-D008` | Chat diagnostics could not start or IRC reported a connection/authentication failure. | Check the account login, `chat:read` permission, network and TLS filtering. |
 | `TWIN-D009` | Twitch IRC did not confirm joining the test channel before the timeout. | Check network stability, Twitch IRC reachability and `chat:read`; retry later. |
 | `TWIN-D010` | The TWIN player page on GitHub Pages is unavailable or returned an empty response. | Enable GitHub Pages with Source set to GitHub Actions, then check `https://rengin.github.io/TWIN/`. |
+| `TWIN-C001` | The Twitch IRC connection failed or was closed unexpectedly. | Check internet/DNS, TLS filtering, Twitch IRC availability and the message recorded with this code. |
+| `TWIN-C002` | The chat connection was started without all required account/channel credentials or chat permission. | Sign in to Twitch, configure a valid channel and confirm the token has `chat:read`. |
 | `TWIN-P001` | A JavaScript error occurred in the hosted player page. | Check the saved message, GitHub Pages availability and WebKit/Twitch Embed compatibility. |
 | `TWIN-P002` | Twitch Embed failed to initialize or reported a player error. | Check Twitch availability, `player.twitch.tv`, the channel status, embed restrictions and iOS WebKit compatibility. |
 | `TWIN-P003` | The WebKit navigation to the hosted Twitch player page failed before it loaded. | Check network/DNS, GitHub Pages availability and the saved network error. |
