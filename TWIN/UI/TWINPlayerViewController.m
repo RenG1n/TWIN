@@ -13,17 +13,32 @@
 @property (nonatomic, strong) UIActivityIndicatorView *loadingIndicator;
 @property (nonatomic, strong) UIView *videoSurface;
 @property (nonatomic, strong) UIView *fullscreenSurface;
+@property (nonatomic, strong) UIView *controlPanel;
 @property (nonatomic, strong) UIButton *fullscreenButton;
 @property (nonatomic, strong) UIButton *miniPlayerButton;
 @property (nonatomic, strong) UIButton *chatButton;
 @property (nonatomic, strong) UIButton *vodButton;
+@property (nonatomic, strong) UIButton *playButton;
+@property (nonatomic, strong) UIButton *stopButton;
+@property (nonatomic, strong) UIButton *settingsButton;
+@property (nonatomic, strong) UISlider *timelineSlider;
+@property (nonatomic, strong) UILabel *timeLabel;
+@property (nonatomic, strong) UILabel *liveBadge;
+@property (nonatomic, strong) NSTimer *playbackTimer;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *webViewConstraints;
+@property (nonatomic, copy) NSArray<NSLayoutConstraint *> *controlPanelConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenConstraints;
-@property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenButtonConstraints;
+@property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenControlConstraints;
 @property (nonatomic, assign, getter=isFullscreen) BOOL fullscreen;
 @property (nonatomic, assign) BOOL retryButtonWasHidden;
 @property (nonatomic, assign) BOOL externalButtonWasHidden;
 @property (nonatomic, assign) BOOL loadingIndicatorWasHidden;
+@property (nonatomic, assign) BOOL isVOD;
+@property (nonatomic, assign) BOOL isPlaying;
+@property (nonatomic, assign) BOOL isSeeking;
+@property (nonatomic, assign) NSTimeInterval playbackDuration;
+@property (nonatomic, copy) NSString *videoID;
+@property (nonatomic, copy) NSArray<NSString *> *availableQualities;
 @end
 
 @implementation TWINPlayerViewController
@@ -61,20 +76,20 @@
     self.videoSurface.layer.masksToBounds = YES;
 
     WKWebViewConfiguration *configuration = [[WKWebViewConfiguration alloc] init];
-    // Let iOS present its native fullscreen media player instead of an inline HTML video.
-    configuration.allowsInlineMediaPlayback = NO;
+    // Inline playback is required for TWIN's own rectangular controls.
+    // The app presents its own immersive fullscreen layout on the fullscreen action.
+    configuration.allowsInlineMediaPlayback = YES;
     configuration.allowsAirPlayForMediaPlayback = YES;
     configuration.allowsPictureInPictureMediaPlayback = YES;
-    // Keep playback user-initiated on iOS 12 and avoid surprise audio on launch.
     configuration.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeAll;
 
     if (!self.webView) {
         self.webView = [[WKWebView alloc] initWithFrame:CGRectZero configuration:configuration];
     }
     self.webView.translatesAutoresizingMaskIntoConstraints = NO;
-    self.webView.scrollView.scrollEnabled = YES;
+    self.webView.scrollView.scrollEnabled = NO;
     self.webView.scrollView.showsHorizontalScrollIndicator = NO;
-    self.webView.scrollView.showsVerticalScrollIndicator = YES;
+    self.webView.scrollView.showsVerticalScrollIndicator = NO;
     self.webView.scrollView.bounces = NO;
     self.webView.allowsBackForwardNavigationGestures = NO;
     self.webView.userInteractionEnabled = YES;
@@ -86,27 +101,93 @@
     self.webView.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     [self.videoSurface addSubview:self.webView];
 
+    self.controlPanel = [[UIView alloc] initWithFrame:CGRectZero];
+    self.controlPanel.translatesAutoresizingMaskIntoConstraints = NO;
+    self.controlPanel.backgroundColor = [UIColor clearColor];
+    self.controlPanel.userInteractionEnabled = YES;
+    [self.videoSurface addSubview:self.controlPanel];
+
+    self.playButton = [UIButton buttonWithType:UIButtonTypeCustom];
+    self.playButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
+    [self.playButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    self.playButton.titleLabel.font = [UIFont systemFontOfSize:35.0 weight:UIFontWeightSemibold];
+    self.playButton.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.48];
+    self.playButton.layer.cornerRadius = 38.0;
+    self.playButton.layer.borderWidth = 1.0;
+    self.playButton.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.22].CGColor;
+    self.playButton.accessibilityLabel = @"Воспроизвести";
+    [self.playButton addTarget:self action:@selector(togglePlayback) forControlEvents:UIControlEventTouchUpInside];
+    [self.controlPanel addSubview:self.playButton];
+
+    self.settingsButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.settingsButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.settingsButton setTitle:@"⚙" forState:UIControlStateNormal];
+    [self.settingsButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    self.settingsButton.titleLabel.font = [UIFont systemFontOfSize:23.0 weight:UIFontWeightMedium];
+    self.settingsButton.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.48];
+    self.settingsButton.layer.cornerRadius = 18.0;
+    self.settingsButton.accessibilityLabel = @"Настройки качества видео";
+    [self.settingsButton addTarget:self action:@selector(showQualitySettings) forControlEvents:UIControlEventTouchUpInside];
+    [self.controlPanel addSubview:self.settingsButton];
+
+    self.liveBadge = [[UILabel alloc] initWithFrame:CGRectZero];
+    self.liveBadge.translatesAutoresizingMaskIntoConstraints = NO;
+    self.liveBadge.text = @"LIVE";
+    self.liveBadge.textColor = [UIColor whiteColor];
+    self.liveBadge.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightBold];
+    self.liveBadge.textAlignment = NSTextAlignmentCenter;
+    self.liveBadge.backgroundColor = [UIColor colorWithRed:0.72 green:0.12 blue:0.25 alpha:0.95];
+    self.liveBadge.layer.cornerRadius = 6.0;
+    self.liveBadge.layer.masksToBounds = YES;
+    self.liveBadge.hidden = YES;
+    [self.controlPanel addSubview:self.liveBadge];
+
+    self.stopButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.stopButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.stopButton setTitle:@"■" forState:UIControlStateNormal];
+    [self.stopButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    self.stopButton.titleLabel.font = [UIFont systemFontOfSize:18.0 weight:UIFontWeightBold];
+    self.stopButton.accessibilityLabel = @"Остановить";
+    [self.stopButton addTarget:self action:@selector(stopPlayback) forControlEvents:UIControlEventTouchUpInside];
+
+    self.timeLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+    self.timeLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    self.timeLabel.text = @"LIVE";
+    self.timeLabel.textColor = [UIColor whiteColor];
+    self.timeLabel.font = [UIFont monospacedDigitSystemFontOfSize:11.0 weight:UIFontWeightMedium];
+    self.timeLabel.textAlignment = NSTextAlignmentCenter;
+
+    self.timelineSlider = [[UISlider alloc] initWithFrame:CGRectZero];
+    self.timelineSlider.translatesAutoresizingMaskIntoConstraints = NO;
+    self.timelineSlider.minimumValue = 0.0;
+    self.timelineSlider.maximumValue = 1.0;
+    self.timelineSlider.value = 0.0;
+    self.timelineSlider.minimumTrackTintColor = TWINColorPurple();
+    self.timelineSlider.maximumTrackTintColor = [UIColor colorWithWhite:1.0 alpha:0.32];
+    self.timelineSlider.thumbTintColor = [UIColor whiteColor];
+    [self.timelineSlider addTarget:self action:@selector(timelineValueChanged:) forControlEvents:UIControlEventValueChanged];
+    [self.timelineSlider addTarget:self action:@selector(timelineTouchEnded:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
+
     self.fullscreenButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.fullscreenButton.translatesAutoresizingMaskIntoConstraints = NO;
     [self.fullscreenButton setTitle:@"⛶" forState:UIControlStateNormal];
     [self.fullscreenButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    self.fullscreenButton.titleLabel.font = [UIFont systemFontOfSize:25.0 weight:UIFontWeightMedium];
-    self.fullscreenButton.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.58];
-    self.fullscreenButton.layer.cornerRadius = 17.0;
+    self.fullscreenButton.titleLabel.font = [UIFont systemFontOfSize:24.0 weight:UIFontWeightMedium];
     self.fullscreenButton.accessibilityLabel = @"Полноэкранный режим";
     [self.fullscreenButton addTarget:self action:@selector(toggleFullscreen) forControlEvents:UIControlEventTouchUpInside];
-    [self.videoSurface addSubview:self.fullscreenButton];
+
+    [self.controlPanel addSubview:self.stopButton];
+    [self.controlPanel addSubview:self.timeLabel];
+    [self.controlPanel addSubview:self.timelineSlider];
+    [self.controlPanel addSubview:self.fullscreenButton];
 
     self.chatButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.chatButton.translatesAutoresizingMaskIntoConstraints = NO;
     [self.chatButton setTitle:@"Чат" forState:UIControlStateNormal];
-    [self.chatButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    self.chatButton.titleLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightSemibold];
-    self.chatButton.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.58];
-    self.chatButton.layer.cornerRadius = 11.0;
-    self.chatButton.accessibilityLabel = @"Открыть чат трансляции";
+    [self.chatButton setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
+    self.chatButton.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
     [self.chatButton addTarget:self action:@selector(openChat) forControlEvents:UIControlEventTouchUpInside];
-    [self.videoSurface addSubview:self.chatButton];
 
     self.vodButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.vodButton.translatesAutoresizingMaskIntoConstraints = NO;
@@ -129,7 +210,7 @@
     self.statusLabel = [[UILabel alloc] initWithFrame:CGRectZero];
     self.statusLabel.translatesAutoresizingMaskIntoConstraints = NO;
     self.statusLabel.numberOfLines = 0;
-    self.statusLabel.text = @"Открой эфир. Нажми Play — полноэкранное видео откроется в системном плеере iOS.";
+    self.statusLabel.text = @"Открой эфир и нажми Play. Качество настраивается через ⚙.";
     self.statusLabel.textColor = TWINColorTextSecondary();
     self.statusLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightRegular];
 
@@ -157,8 +238,9 @@
     [self.view addSubview:backButton];
     [self.view addSubview:self.videoSurface];
     [self.view addSubview:self.statusLabel];
-    [self.view addSubview:self.externalButton];
+    [self.view addSubview:self.chatButton];
     [self.view addSubview:self.vodButton];
+    [self.view addSubview:self.externalButton];
     [self.view addSubview:self.loadingIndicator];
     [self.view addSubview:self.retryButton];
 
@@ -177,21 +259,21 @@
         [self.videoSurface.topAnchor constraintEqualToAnchor:backButton.bottomAnchor constant:12.0],
         [self.videoSurface.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:10.0],
         [self.videoSurface.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-10.0],
-        [self.videoSurface.heightAnchor constraintGreaterThanOrEqualToConstant:300.0],
-        [self.statusLabel.topAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor constant:14.0],
+        [self.videoSurface.heightAnchor constraintEqualToAnchor:self.videoSurface.widthAnchor multiplier:9.0 / 16.0],
+        [self.statusLabel.topAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor constant:12.0],
         [self.statusLabel.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
         [self.statusLabel.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor],
-        [self.externalButton.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:8.0],
+        [self.chatButton.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:8.0],
+        [self.chatButton.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
+        [self.vodButton.centerYAnchor constraintEqualToAnchor:self.chatButton.centerYAnchor],
+        [self.vodButton.leadingAnchor constraintEqualToAnchor:self.chatButton.trailingAnchor constant:18.0],
+        [self.externalButton.topAnchor constraintEqualToAnchor:self.chatButton.bottomAnchor constant:6.0],
         [self.externalButton.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
-        [self.externalButton.bottomAnchor constraintLessThanOrEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8.0],
-        [self.vodButton.topAnchor constraintEqualToAnchor:self.externalButton.bottomAnchor constant:8.0],
-        [self.vodButton.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
-        [self.vodButton.bottomAnchor constraintLessThanOrEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8.0],
-        [self.loadingIndicator.centerYAnchor constraintEqualToAnchor:self.videoSurface.centerYAnchor],
-        [self.loadingIndicator.centerXAnchor constraintEqualToAnchor:self.videoSurface.centerXAnchor],
-        [self.retryButton.topAnchor constraintEqualToAnchor:self.vodButton.bottomAnchor constant:4.0],
+        [self.retryButton.topAnchor constraintEqualToAnchor:self.externalButton.bottomAnchor constant:4.0],
         [self.retryButton.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
-        [self.retryButton.bottomAnchor constraintLessThanOrEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8.0]
+        [self.retryButton.bottomAnchor constraintLessThanOrEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8.0],
+        [self.loadingIndicator.centerYAnchor constraintEqualToAnchor:self.videoSurface.centerYAnchor],
+        [self.loadingIndicator.centerXAnchor constraintEqualToAnchor:self.videoSurface.centerXAnchor]
     ]];
 
     self.webViewConstraints = @[
@@ -200,18 +282,40 @@
         [self.webView.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor],
         [self.webView.bottomAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor]
     ];
-    [NSLayoutConstraint activateConstraints:self.webViewConstraints];
-    self.fullscreenButtonConstraints = @[
-        [self.fullscreenButton.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor constant:-10.0],
-        [self.fullscreenButton.bottomAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor constant:-10.0],
-        [self.fullscreenButton.widthAnchor constraintEqualToConstant:38.0],
-        [self.fullscreenButton.heightAnchor constraintEqualToConstant:38.0],
-        [self.chatButton.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor constant:10.0],
-        [self.chatButton.topAnchor constraintEqualToAnchor:self.videoSurface.topAnchor constant:10.0],
-        [self.chatButton.widthAnchor constraintEqualToConstant:54.0],
-        [self.chatButton.heightAnchor constraintEqualToConstant:34.0]
+    self.controlPanelConstraints = @[
+        [self.controlPanel.topAnchor constraintEqualToAnchor:self.videoSurface.topAnchor],
+        [self.controlPanel.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
+        [self.controlPanel.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor],
+        [self.controlPanel.bottomAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor],
+        [self.playButton.centerXAnchor constraintEqualToAnchor:self.controlPanel.centerXAnchor],
+        [self.playButton.centerYAnchor constraintEqualToAnchor:self.controlPanel.centerYAnchor],
+        [self.playButton.widthAnchor constraintEqualToConstant:76.0],
+        [self.playButton.heightAnchor constraintEqualToConstant:76.0],
+        [self.settingsButton.topAnchor constraintEqualToAnchor:self.controlPanel.topAnchor constant:10.0],
+        [self.settingsButton.trailingAnchor constraintEqualToAnchor:self.controlPanel.trailingAnchor constant:-10.0],
+        [self.settingsButton.widthAnchor constraintEqualToConstant:38.0],
+        [self.settingsButton.heightAnchor constraintEqualToConstant:38.0],
+        [self.liveBadge.topAnchor constraintEqualToAnchor:self.controlPanel.topAnchor constant:14.0],
+        [self.liveBadge.leadingAnchor constraintEqualToAnchor:self.controlPanel.leadingAnchor constant:12.0],
+        [self.liveBadge.widthAnchor constraintEqualToConstant:42.0],
+        [self.liveBadge.heightAnchor constraintEqualToConstant:22.0],
+        [self.stopButton.leadingAnchor constraintEqualToAnchor:self.controlPanel.leadingAnchor constant:8.0],
+        [self.stopButton.bottomAnchor constraintEqualToAnchor:self.controlPanel.bottomAnchor constant:-5.0],
+        [self.stopButton.widthAnchor constraintEqualToConstant:32.0],
+        [self.stopButton.heightAnchor constraintEqualToConstant:32.0],
+        [self.timeLabel.leadingAnchor constraintEqualToAnchor:self.stopButton.trailingAnchor constant:2.0],
+        [self.timeLabel.centerYAnchor constraintEqualToAnchor:self.stopButton.centerYAnchor],
+        [self.timeLabel.widthAnchor constraintEqualToConstant:82.0],
+        [self.timelineSlider.leadingAnchor constraintEqualToAnchor:self.timeLabel.trailingAnchor constant:4.0],
+        [self.timelineSlider.trailingAnchor constraintEqualToAnchor:self.fullscreenButton.leadingAnchor constant:-4.0],
+        [self.timelineSlider.centerYAnchor constraintEqualToAnchor:self.stopButton.centerYAnchor],
+        [self.fullscreenButton.trailingAnchor constraintEqualToAnchor:self.controlPanel.trailingAnchor constant:-8.0],
+        [self.fullscreenButton.centerYAnchor constraintEqualToAnchor:self.stopButton.centerYAnchor],
+        [self.fullscreenButton.widthAnchor constraintEqualToConstant:34.0],
+        [self.fullscreenButton.heightAnchor constraintEqualToConstant:34.0]
     ];
-    [NSLayoutConstraint activateConstraints:self.fullscreenButtonConstraints];
+    [NSLayoutConstraint activateConstraints:self.webViewConstraints];
+    [NSLayoutConstraint activateConstraints:self.controlPanelConstraints];
 }
 
 - (void)toggleFullscreen {
@@ -221,16 +325,17 @@
         self.loadingIndicatorWasHidden = self.loadingIndicator.hidden;
         self.fullscreen = YES;
         [NSLayoutConstraint deactivateConstraints:self.webViewConstraints];
-        [NSLayoutConstraint deactivateConstraints:self.fullscreenButtonConstraints];
+        [NSLayoutConstraint deactivateConstraints:self.controlPanelConstraints];
         [self.webView removeFromSuperview];
+        [self.controlPanel removeFromSuperview];
 
         self.fullscreenSurface = [[UIView alloc] initWithFrame:CGRectZero];
         self.fullscreenSurface.translatesAutoresizingMaskIntoConstraints = NO;
         self.fullscreenSurface.backgroundColor = [UIColor blackColor];
         [self.view addSubview:self.fullscreenSurface];
-
         [self.fullscreenSurface addSubview:self.webView];
-        [self.fullscreenSurface addSubview:self.fullscreenButton];
+        [self.fullscreenSurface addSubview:self.controlPanel];
+
         self.fullscreenConstraints = @[
             [self.fullscreenSurface.topAnchor constraintEqualToAnchor:self.view.topAnchor],
             [self.fullscreenSurface.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
@@ -239,46 +344,44 @@
             [self.webView.topAnchor constraintEqualToAnchor:self.fullscreenSurface.topAnchor],
             [self.webView.leadingAnchor constraintEqualToAnchor:self.fullscreenSurface.leadingAnchor],
             [self.webView.trailingAnchor constraintEqualToAnchor:self.fullscreenSurface.trailingAnchor],
-            [self.webView.bottomAnchor constraintEqualToAnchor:self.fullscreenSurface.bottomAnchor],
-            [self.fullscreenButton.trailingAnchor constraintEqualToAnchor:self.fullscreenSurface.trailingAnchor constant:-14.0],
-            [self.fullscreenButton.bottomAnchor constraintEqualToAnchor:self.fullscreenSurface.bottomAnchor constant:-14.0],
-            [self.fullscreenButton.widthAnchor constraintEqualToConstant:42.0],
-            [self.fullscreenButton.heightAnchor constraintEqualToConstant:42.0]
+            [self.webView.bottomAnchor constraintEqualToAnchor:self.fullscreenSurface.bottomAnchor]
+        ];
+        self.fullscreenControlConstraints = @[
+            [self.controlPanel.topAnchor constraintEqualToAnchor:self.fullscreenSurface.topAnchor],
+            [self.controlPanel.leadingAnchor constraintEqualToAnchor:self.fullscreenSurface.leadingAnchor],
+            [self.controlPanel.trailingAnchor constraintEqualToAnchor:self.fullscreenSurface.trailingAnchor],
+            [self.controlPanel.bottomAnchor constraintEqualToAnchor:self.fullscreenSurface.bottomAnchor]
         ];
         [NSLayoutConstraint activateConstraints:self.fullscreenConstraints];
-        self.fullscreenButton.layer.cornerRadius = 21.0;
-        [self.fullscreenButton setTitle:@"×" forState:UIControlStateNormal];
-        self.fullscreenButton.accessibilityLabel = @"Выйти из полноэкранного режима";
+        [NSLayoutConstraint activateConstraints:self.fullscreenControlConstraints];
         self.fullscreenSurface.layer.zPosition = 1000.0;
         self.view.backgroundColor = [UIColor blackColor];
         self.statusLabel.hidden = YES;
         self.miniPlayerButton.hidden = YES;
         self.chatButton.hidden = YES;
-        self.externalButton.hidden = YES;
         self.vodButton.hidden = YES;
+        self.externalButton.hidden = YES;
         self.retryButton.hidden = YES;
         self.loadingIndicator.hidden = YES;
     } else {
         self.fullscreen = NO;
         [NSLayoutConstraint deactivateConstraints:self.fullscreenConstraints];
+        [NSLayoutConstraint deactivateConstraints:self.fullscreenControlConstraints];
         [self.webView removeFromSuperview];
-        [self.fullscreenButton removeFromSuperview];
+        [self.controlPanel removeFromSuperview];
         [self.fullscreenSurface removeFromSuperview];
         self.fullscreenSurface = nil;
 
         [self.videoSurface addSubview:self.webView];
-        [self.videoSurface addSubview:self.fullscreenButton];
+        [self.videoSurface addSubview:self.controlPanel];
         [NSLayoutConstraint activateConstraints:self.webViewConstraints];
-        [NSLayoutConstraint activateConstraints:self.fullscreenButtonConstraints];
-        self.fullscreenButton.layer.cornerRadius = 17.0;
-        [self.fullscreenButton setTitle:@"⛶" forState:UIControlStateNormal];
-        self.fullscreenButton.accessibilityLabel = @"Полноэкранный режим";
+        [NSLayoutConstraint activateConstraints:self.controlPanelConstraints];
         self.view.backgroundColor = TWINColorBackground();
         self.statusLabel.hidden = NO;
         self.miniPlayerButton.hidden = NO;
         self.chatButton.hidden = NO;
-        self.externalButton.hidden = self.externalButtonWasHidden;
         self.vodButton.hidden = NO;
+        self.externalButton.hidden = self.externalButtonWasHidden;
         self.retryButton.hidden = self.retryButtonWasHidden;
         self.loadingIndicator.hidden = self.loadingIndicatorWasHidden;
     }
@@ -286,40 +389,166 @@
     [self.view setNeedsLayout];
 }
 
+- (NSString *)formattedTime:(NSTimeInterval)time {
+    NSInteger total = MAX(0, (NSInteger)floor(time));
+    NSInteger hours = total / 3600;
+    NSInteger minutes = (total % 3600) / 60;
+    NSInteger seconds = total % 60;
+    if (hours > 0) return [NSString stringWithFormat:@"%ld:%02ld:%02ld", (long)hours, (long)minutes, (long)seconds];
+    return [NSString stringWithFormat:@"%ld:%02ld", (long)minutes, (long)seconds];
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    [self.playbackTimer invalidate];
+    self.playbackTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 target:self selector:@selector(refreshPlaybackState) userInfo:nil repeats:YES];
+    [self refreshPlaybackState];
+}
+
+- (void)viewWillDisappear:(BOOL)animated {
+    [super viewWillDisappear:animated];
+    [self.playbackTimer invalidate];
+    self.playbackTimer = nil;
+}
+
+- (void)refreshPlaybackState {
+    if (!self.webView || !self.isViewLoaded || !self.view.window) return;
+    NSString *script = @"(function(){var p=window.twinPlayer;if(!p||!window.twinPlayerReady)return null;var live=!!p.getChannel();var d=live?0:Number(p.getDuration()||0);return {paused:!!p.isPaused(),live:live,duration:d,current:live?0:Number(p.getCurrentTime()||0),qualities:p.getQualities()||[],quality:p.getQuality()||''};})()";
+    __weak typeof(self) weakSelf = self;
+    [self.webView evaluateJavaScript:script completionHandler:^(id result, NSError *error) {
+        __strong typeof(weakSelf) self = weakSelf;
+        if (!self || error || ![result isKindOfClass:[NSDictionary class]]) return;
+        NSDictionary *state = (NSDictionary *)result;
+        self.isPlaying = ![state[@"paused"] boolValue];
+        self.isVOD = ![state[@"live"] boolValue];
+        self.playbackDuration = [state[@"duration"] doubleValue];
+        NSArray *qualities = [state[@"qualities"] isKindOfClass:[NSArray class]] ? state[@"qualities"] : @[];
+        self.availableQualities = qualities;
+        NSString *quality = [state[@"quality"] isKindOfClass:[NSString class]] ? state[@"quality"] : @"";
+        [self.playButton setTitle:(self.isPlaying ? @"Ⅱ" : @"▶") forState:UIControlStateNormal];
+        self.playButton.accessibilityLabel = self.isPlaying ? @"Пауза" : @"Воспроизвести";
+        self.liveBadge.hidden = self.isVOD;
+        self.timelineSlider.enabled = self.isVOD && self.playbackDuration > 0.0;
+        if (!self.isSeeking) {
+            NSTimeInterval current = [state[@"current"] doubleValue];
+            self.timelineSlider.maximumValue = self.isVOD ? MAX(1.0, self.playbackDuration) : 1.0;
+            self.timelineSlider.value = self.isVOD ? MIN(self.playbackDuration, MAX(0.0, current)) : 0.0;
+            self.timeLabel.text = self.isVOD ? [NSString stringWithFormat:@"%@ / %@", [self formattedTime:current], [self formattedTime:self.playbackDuration]] : @"LIVE";
+        }
+        if (quality.length > 0) {
+            self.settingsButton.accessibilityValue = [self displayQuality:quality];
+        }
+    }];
+}
+
+- (NSString *)displayQuality:(NSString *)quality {
+    if ([quality isEqualToString:@"chunked"]) return @"Источник";
+    if ([quality isEqualToString:@"audio_only"]) return @"Только звук";
+    return quality;
+}
+
+- (void)togglePlayback {
+    NSString *method = self.isPlaying ? @"pause" : @"play";
+    [self.webView evaluateJavaScript:[NSString stringWithFormat:@"window.twinPlayer && window.twinPlayer.%@()", method] completionHandler:nil];
+    [self refreshPlaybackState];
+}
+
+- (void)stopPlayback {
+    NSString *script = self.isVOD
+        ? @"if(window.twinPlayer){window.twinPlayer.pause();window.twinPlayer.seek(0);}"
+        : @"if(window.twinPlayer){window.twinPlayer.pause();}";
+    [self.webView evaluateJavaScript:script completionHandler:nil];
+    [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
+    [self refreshPlaybackState];
+}
+
+- (void)timelineValueChanged:(UISlider *)slider {
+    self.isSeeking = YES;
+    NSTimeInterval current = slider.value;
+    self.timeLabel.text = [NSString stringWithFormat:@"%@ / %@", [self formattedTime:current], [self formattedTime:self.playbackDuration]];
+}
+
+- (void)timelineTouchEnded:(UISlider *)slider {
+    self.isSeeking = NO;
+    if (!self.isVOD || self.playbackDuration <= 0.0) return;
+    NSString *script = [NSString stringWithFormat:@"window.twinPlayer && window.twinPlayer.seek(%.3f)", slider.value];
+    [self.webView evaluateJavaScript:script completionHandler:nil];
+}
+
+- (void)showQualitySettings {
+    NSArray<NSString *> *qualities = self.availableQualities;
+    if (qualities.count == 0) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Качество пока недоступно" message:@"Подожди, пока Twitch загрузит варианты качества, затем открой настройки ещё раз." preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:alert animated:YES completion:nil];
+        return;
+    }
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Качество видео" message:@"Выбери доступное качество Twitch." preferredStyle:UIAlertControllerStyleActionSheet];
+    for (NSString *quality in qualities) {
+        if (![quality isKindOfClass:[NSString class]] || quality.length == 0) continue;
+        NSString *title = [self displayQuality:quality];
+        [sheet addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+            NSString *escaped = [quality stringByReplacingOccurrencesOfString:@"\\" withString:@"\\\\"];
+            escaped = [escaped stringByReplacingOccurrencesOfString:@"'" withString:@"\\'"];
+            NSString *script = [NSString stringWithFormat:@"window.twinPlayer && window.twinPlayer.setQuality('%@')", escaped];
+            [self.webView evaluateJavaScript:script completionHandler:^(id result, NSError *error) {
+                if (error) {
+                    UIAlertController *failure = [UIAlertController alertControllerWithTitle:@"Не удалось изменить качество" message:@"Twitch не принял выбранный вариант. Попробуй другое качество." preferredStyle:UIAlertControllerStyleAlert];
+                    [failure addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+                    [self presentViewController:failure animated:YES completion:nil];
+                }
+                [self refreshPlaybackState];
+            }];
+        }]];
+    }
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
+    if (sheet.popoverPresentationController) {
+        sheet.popoverPresentationController.sourceView = self.settingsButton;
+        sheet.popoverPresentationController.sourceRect = self.settingsButton.bounds;
+    }
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+
 - (void)loadChannelWhenAvailable {
     NSString *login = [self.channelLogin stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"];
-    if (login.length == 0 || [login rangeOfCharacterFromSet:[allowed invertedSet]].location != NSNotFound) {
-        self.statusLabel.text = @"Не удалось определить имя канала. Вернись к списку эфиров и выбери канал ещё раз.";
+    if (login.length == 0 && self.videoID.length == 0) {
+        self.statusLabel.text = @"Не удалось определить канал или запись Twitch.";
+        return;
+    }
+    if (login.length > 0 && [login rangeOfCharacterFromSet:[allowed invertedSet]].location != NSNotFound) {
+        self.statusLabel.text = @"Некорректное имя Twitch-канала.";
         return;
     }
 
-    // Load Twitch's official video player directly. The old mobile channel page relies on
-    // newer web features that are unreliable in the iOS 12 WebKit shipped with iPhone 6.
-    // Inline playback is disabled above so iOS uses its native fullscreen media UI.
-    NSURLComponents *playerComponents = [NSURLComponents componentsWithString:@"https://player.twitch.tv/"];
-    playerComponents.queryItems = @[
-        [NSURLQueryItem queryItemWithName:@"channel" value:login],
-        // Twitch requires the parent host to be declared for embedded playback.
-        // The player is loaded as the top-level WKWebView document.
-        [NSURLQueryItem queryItemWithName:@"parent" value:@"player.twitch.tv"],
-        [NSURLQueryItem queryItemWithName:@"autoplay" value:@"false"],
-        [NSURLQueryItem queryItemWithName:@"muted" value:@"false"],
-        [NSURLQueryItem queryItemWithName:@"theme" value:@"dark"]
-    ];
-    NSURL *url = playerComponents.URL;
-    if (!url) {
-        self.statusLabel.text = @"Некорректная ссылка на канал Twitch.";
+    NSString *contentValue = self.videoID.length > 0 ? self.videoID : login;
+    NSString *contentKey = self.videoID.length > 0 ? @"video" : @"channel";
+    NSError *jsonError = nil;
+    NSData *valueData = [NSJSONSerialization dataWithJSONObject:@[contentValue] options:0 error:&jsonError];
+    if (!valueData || jsonError) {
+        self.statusLabel.text = @"Не удалось подготовить Twitch-плеер.";
         return;
     }
+    NSString *safeValue = [[NSString alloc] initWithData:valueData encoding:NSUTF8StringEncoding];
+    safeValue = [safeValue substringWithRange:NSMakeRange(1, safeValue.length - 2)];
 
+    NSString *html = [NSString stringWithFormat:
+        @"<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'><style>html,body,#twin-player{margin:0;width:100%%;height:100%%;overflow:hidden;background:#000}iframe{position:absolute;inset:0;width:100%%;height:100%%;border:0}</style></head><body><div id='twin-player'></div><script src='https://player.twitch.tv/js/embed/v1.js'></script><script>window.twinPlayerReady=false;window.twinPlayer=null;window.onload=function(){try{var opts={width:'100%%',height:'100%%',parent:['localhost'],autoplay:false,muted:false,controls:false,theme:'dark'};opts['%@']=%@;window.twinPlayer=new Twitch.Player('twin-player',opts);window.twinPlayer.addEventListener(Twitch.Player.READY,function(){window.twinPlayerReady=true;});window.twinPlayer.addEventListener(Twitch.Player.PLAY,function(){window.twinPlayerReady=true;});}catch(e){window.twinPlayerError=String(e);}};</script></body></html>",
+        contentKey, safeValue];
     self.externalButton.hidden = NO;
     self.retryButton.hidden = YES;
-    self.statusLabel.text = @"Загружаем официальный видеоплеер Twitch. Нажми Play; для лучшего просмотра поверни iPhone горизонтально.";
+    self.isPlaying = NO;
+    self.isVOD = self.videoID.length > 0;
+    self.availableQualities = @[];
+    self.playbackDuration = 0.0;
+    self.timelineSlider.value = 0.0;
+    self.timelineSlider.enabled = NO;
+    self.liveBadge.hidden = self.isVOD;
+    self.timeLabel.text = self.isVOD ? @"0:00 / --:--" : @"LIVE";
+    self.statusLabel.text = self.isVOD ? @"Загружаем запись Twitch…" : @"Загружаем эфир Twitch…";
     [self.loadingIndicator startAnimating];
-    [self.webView loadRequest:[NSURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:30.0]];
+    [self.webView loadHTMLString:html baseURL:[NSURL URLWithString:@"https://localhost/"]];
 }
-
 
 - (void)openChannelVideos {
     if (self.channelLogin.length == 0) {
@@ -377,13 +606,9 @@
             if (publishedLabel.length > 0) [metadata addObject:publishedLabel];
             NSString *actionTitle = [NSString stringWithFormat:@"%@ · %@", title, [metadata componentsJoinedByString:@" · "]];
             [sheet addAction:[UIAlertAction actionWithTitle:actionTitle style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-                NSString *urlString = [NSString stringWithFormat:@"https://m.twitch.tv/videos/%@", videoID];
-                NSURL *url = [NSURL URLWithString:urlString];
-                if (url) {
-                    self.statusLabel.text = @"Открыта запись Twitch. Нажми Play внутри страницы для начала просмотра.";
-                    self.retryButton.hidden = YES;
-                    [self.webView loadRequest:[NSURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:30.0]];
-                }
+                self.videoID = videoID;
+                self.statusLabel.text = @"Открываем запись Twitch в плеере TWIN…";
+                [self loadChannelWhenAvailable];
             }]];
         }
         [sheet addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
@@ -456,7 +681,7 @@
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
     [self.loadingIndicator stopAnimating];
     self.retryButton.hidden = YES;
-    self.statusLabel.text = @"Плеер Twitch загружен. Нажми Play — iOS откроет системный полноэкранный видеоплеер. Для лучшего размера поверни iPhone горизонтально.";
+    self.statusLabel.text = @"Плеер Twitch загружен. Управление воспроизведением, шкала времени и качество — в интерфейсе TWIN. Для лучшего размера поверни iPhone горизонтально.";
 }
 
 - (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
