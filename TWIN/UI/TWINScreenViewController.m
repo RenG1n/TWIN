@@ -1,4 +1,5 @@
 #import "TWINScreenViewController.h"
+#import <ImageIO/ImageIO.h>
 #import "TWINTheme.h"
 #import "TWINPlayerViewController.h"
 #import "../Services/TWINOAuthManager.h"
@@ -19,6 +20,7 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(handleFeedMemoryWarning:) name:UIApplicationDidReceiveMemoryWarningNotification object:nil];
     self.view.backgroundColor = TWINColorBackground();
 
     UILabel *title = [[UILabel alloc] init];
@@ -1125,6 +1127,21 @@
 
 
 
++ (NSCache<NSString *, UIImage *> *)feedImageCache {
+    static NSCache<NSString *, UIImage *> *imageCache;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        imageCache = [[NSCache alloc] init];
+        imageCache.countLimit = 48;
+        imageCache.totalCostLimit = 8 * 1024 * 1024;
+    });
+    return imageCache;
+}
+
+- (void)handleFeedMemoryWarning:(NSNotification *)notification {
+    [[TWINScreenViewController feedImageCache] removeAllObjects];
+}
+
 - (void)loadFeedImageFromURL:(NSString *)urlString intoImageView:(UIImageView *)imageView {
     [self loadFeedImageFromURL:urlString intoImageView:imageView completion:nil];
 }
@@ -1142,14 +1159,7 @@
         return;
     }
 
-    static NSCache<NSString *, UIImage *> *imageCache;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        imageCache = [[NSCache alloc] init];
-        imageCache.countLimit = 48;
-        imageCache.totalCostLimit = 12 * 1024 * 1024;
-    });
-
+    NSCache<NSString *, UIImage *> *imageCache = [TWINScreenViewController feedImageCache];
     imageView.accessibilityIdentifier = urlString;
     UIImage *cached = [imageCache objectForKey:urlString];
     if (cached) {
@@ -1171,16 +1181,34 @@
             return;
         }
 
-        UIImage *image = [UIImage imageWithData:data];
-        if (!image) {
+        size_t maximumPixelSize = (weakImageView && weakImageView.tag == 9101) ? 128 : 720;
+        CGImageSourceRef imageSource = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
+        if (!imageSource) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 UIImageView *target = weakImageView;
-                if (completion && target && [target.accessibilityIdentifier isEqualToString:urlString]) completion(NO);
+                if (target && [target.accessibilityIdentifier isEqualToString:urlString] && completion) completion(NO);
             });
             return;
         }
-
-        NSUInteger cost = (NSUInteger)(image.size.width * image.scale * image.size.height * image.scale * 4.0);
+        NSDictionary *decodeOptions = @{
+            (NSString *)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
+            (NSString *)kCGImageSourceCreateThumbnailWithTransform: @YES,
+            (NSString *)kCGImageSourceShouldCacheImmediately: @YES,
+            (NSString *)kCGImageSourceThumbnailMaxPixelSize: @(maximumPixelSize)
+        };
+        CGImageRef decodedImage = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, (__bridge CFDictionaryRef)decodeOptions);
+        CFRelease(imageSource);
+        if (!decodedImage) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                UIImageView *target = weakImageView;
+                if (target && [target.accessibilityIdentifier isEqualToString:urlString] && completion) completion(NO);
+            });
+            return;
+        }
+        UIImage *image = [UIImage imageWithCGImage:decodedImage scale:1.0 orientation:UIImageOrientationUp];
+        NSUInteger cost = (NSUInteger)CGImageGetBytesPerRow(decodedImage) * (NSUInteger)CGImageGetHeight(decodedImage);
+        CGImageRelease(decodedImage);
+        if (!image) return;
         [imageCache setObject:image forKey:urlString cost:cost];
         dispatch_async(dispatch_get_main_queue(), ^{
             UIImageView *target = weakImageView;
@@ -1854,6 +1882,10 @@
 - (void)searchBarSearchButtonClicked:(UISearchBar *)searchBar {
     [searchBar resignFirstResponder];
     [self performChannelSearch:searchBar.text ?: @""];
+}
+
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
 
 @end
