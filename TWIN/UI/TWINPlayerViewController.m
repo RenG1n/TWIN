@@ -1,4 +1,15 @@
 #import "TWINPlayerViewController.h"
+
+static void TWINRecordPlayerError(NSString *code, NSString *message) {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    NSMutableArray *history = [[defaults arrayForKey:@"TWINErrorHistory"] mutableCopy] ?: [NSMutableArray array];
+    [history insertObject:@{@"code": code ?: @"TWIN-P000",
+                            @"message": message ?: @"",
+                            @"date": @([[NSDate date] timeIntervalSince1970])} atIndex:0];
+    if (history.count > 100) [history removeObjectsInRange:NSMakeRange(100, history.count - 100)];
+    [defaults setObject:history forKey:@"TWINErrorHistory"];
+}
+
 #import "TWINTheme.h"
 #import "TWINRootTabBarController.h"
 #import "TWINChatViewController.h"
@@ -581,6 +592,7 @@
             self.statusLabel.text = @"Twitch заблокировал программный запуск. Попробуй нажать Play в самом плеере Twitch.";
         } else if ([event isEqualToString:@"PAGE_ERROR"] || [event isEqualToString:@"PLAYER_ERROR"]) {
             NSString *detail = [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : @"неизвестная ошибка";
+            TWINRecordPlayerError([event isEqualToString:@"PAGE_ERROR"] ? @"TWIN-P001" : @"TWIN-P002", detail);
             self.playerReady = NO;
             [self.loadingIndicator stopAnimating];
             self.statusLabel.text = [NSString stringWithFormat:@"Не удалось запустить плеер Twitch: %@", detail];
