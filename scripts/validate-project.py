@@ -76,6 +76,9 @@ require("- (NSURLSession *)networkSession {" in oauth and "NSURLSessionConfigura
 require("timeoutIntervalForResource = 45.0" in oauth and "timeoutIntervalForRequest = 20.0" in oauth, "OAuth requests must have bounded inactivity and total resource timeouts")
 require("configuration.URLCache = nil" in oauth and "configuration.HTTPMaximumConnectionsPerHost = 2" in oauth and "configuration.HTTPShouldSetCookies = NO" in oauth, "OAuth session must disable URL caching/cookies and cap parallel requests")
 require("[NSURLSession sharedSession]" not in oauth and "[[self networkSession] dataTaskWithRequest:" in oauth, "OAuth/device-code requests must not bypass the bounded session")
+require("static NSString *TWINOAuthStringValue(id value)" in oauth and "isKindOfClass:[NSString class]" in oauth, "OAuth must type-check server-provided string fields before calling string methods")
+require("TWINOAuthStringValue(payload[\"access_token\"])" in oauth and "TWINOAuthStringValue(payload[\"device_code\"])" in oauth and "TWINOAuthStringValue(payload[\"verification_uri\"])" in oauth, "OAuth token and device-code fields must reject unexpected JSON value types")
+
 require("timeoutIntervalForResource = 45.0" in api_client and "timeoutIntervalForRequest = 20.0" in api_client, "Helix API requests must have bounded inactivity and total resource timeouts")
 require("configuration.URLCache = nil" in api_client and "configuration.HTTPMaximumConnectionsPerHost = 4" in api_client, "Helix session must avoid persistent response cache and cap parallel requests")
 require("[NSURLSession sharedSession]" not in api_client and "[self networkSession] dataTaskWithRequest:" in api_client, "Helix endpoints must not bypass the bounded TWIN network session")

@@ -10,6 +10,10 @@ static NSString * const TWINOAuthTokenURL = @"https://id.twitch.tv/oauth2/token"
 static NSString * const TWINAccessTokenKey = @"access_token";
 static NSString * const TWINRefreshTokenKey = @"refresh_token";
 
+static NSString *TWINOAuthStringValue(id value) {
+    return [value isKindOfClass:[NSString class]] ? (NSString *)value : nil;
+}
+
 @interface TWINOAuthManager () <ASWebAuthenticationPresentationContextProviding>
 @property (nonatomic, strong) ASWebAuthenticationSession *session;
 @property (nonatomic, weak) UIViewController *presentingViewController;
@@ -199,11 +203,11 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
         NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)response;
         NSError *jsonError = nil;
         NSDictionary *payload = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError] : nil;
-        NSString *accessToken = [payload isKindOfClass:[NSDictionary class]] ? payload[@"access_token"] : nil;
-        NSString *refreshToken = [payload isKindOfClass:[NSDictionary class]] ? payload[@"refresh_token"] : nil;
+        NSString *accessToken = [payload isKindOfClass:[NSDictionary class]] ? TWINOAuthStringValue(payload[@"access_token"]) : nil;
+        NSString *refreshToken = [payload isKindOfClass:[NSDictionary class]] ? TWINOAuthStringValue(payload[@"refresh_token"]) : nil;
 
         if (httpResponse.statusCode < 200 || httpResponse.statusCode >= 300 || accessToken.length == 0 || refreshToken.length == 0) {
-            NSString *message = [payload isKindOfClass:[NSDictionary class]] ? (payload[@"message"] ?: payload[@"error_description"]) : nil;
+            NSString *message = [payload isKindOfClass:[NSDictionary class]] ? (TWINOAuthStringValue(payload[@"message"]) ?: TWINOAuthStringValue(payload[@"error_description"])) : nil;
             if (message.length == 0) {
                 message = jsonError.localizedDescription ?: [NSString stringWithFormat:@"Twitch token request failed (HTTP %ld).", (long)httpResponse.statusCode];
             }
@@ -260,8 +264,8 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
             NSDictionary *payload = [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError];
             NSArray *users = [payload isKindOfClass:[NSDictionary class]] && [payload[@"data"] isKindOfClass:[NSArray class]] ? payload[@"data"] : nil;
             NSDictionary *user = users.firstObject;
-            NSString *userID = [user isKindOfClass:[NSDictionary class]] ? user[@"id"] : nil;
-            NSString *login = [user isKindOfClass:[NSDictionary class]] ? user[@"login"] : nil;
+            NSString *userID = [user isKindOfClass:[NSDictionary class]] ? TWINOAuthStringValue(user[@"id"]) : nil;
+            NSString *login = [user isKindOfClass:[NSDictionary class]] ? TWINOAuthStringValue(user[@"login"]) : nil;
             if (userID.length > 0) {
                 [[NSUserDefaults standardUserDefaults] setObject:userID forKey:@"TWINUserID"];
             }
@@ -336,13 +340,13 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
         if (statusCode == 200 && data.length > 0) {
             NSError *jsonError = nil;
             NSDictionary *payload = [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError];
-            NSString *returnedClientID = [payload isKindOfClass:[NSDictionary class]] ? payload[@"client_id"] : nil;
+            NSString *returnedClientID = [payload isKindOfClass:[NSDictionary class]] ? TWINOAuthStringValue(payload[@"client_id"]) : nil;
             if (jsonError || ![returnedClientID isEqualToString:requestClientID]) {
                 [strongSelf signOut];
                 return;
             }
 
-            NSString *userID = payload[@"user_id"];
+            NSString *userID = TWINOAuthStringValue(payload[@"user_id"]);
             if (userID.length == 0) {
                 [strongSelf signOut];
                 return;
@@ -352,7 +356,7 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
             NSArray *grantedScopes = [payload[@"scopes"] isKindOfClass:[NSArray class]] ? payload[@"scopes"] : @[];
             [[NSUserDefaults standardUserDefaults] setObject:grantedScopes forKey:@"TWINGrantedOAuthScopes"];
             [[TWINTwitchAPIClient sharedClient] configureWithClientID:requestClientID accessToken:accessToken];
-            NSString *login = payload[@"login"];
+            NSString *login = TWINOAuthStringValue(payload[@"login"]);
             if (login.length > 0) {
                 [[NSUserDefaults standardUserDefaults] setObject:login forKey:@"TWINUserLogin"];
             }
@@ -432,8 +436,8 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
         NSInteger statusCode = httpResponse.statusCode;
         NSError *jsonError = nil;
         NSDictionary *payload = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError] : nil;
-        NSString *newAccessToken = [payload isKindOfClass:[NSDictionary class]] ? payload[@"access_token"] : nil;
-        NSString *newRefreshToken = [payload isKindOfClass:[NSDictionary class]] ? payload[@"refresh_token"] : nil;
+        NSString *newAccessToken = [payload isKindOfClass:[NSDictionary class]] ? TWINOAuthStringValue(payload[@"access_token"]) : nil;
+        NSString *newRefreshToken = [payload isKindOfClass:[NSDictionary class]] ? TWINOAuthStringValue(payload[@"refresh_token"]) : nil;
 
         if (statusCode == 400 || statusCode == 401 || statusCode == 403) {
             [strongSelf signOut];
@@ -517,14 +521,14 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
         if (!strongSelf || generation != strongSelf.deviceFlowGeneration) return;
         NSHTTPURLResponse *http = (NSHTTPURLResponse *)response;
         NSDictionary *payload = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-        NSString *deviceCode = [payload isKindOfClass:[NSDictionary class]] ? payload[@"device_code"] : nil;
-        NSString *userCode = [payload isKindOfClass:[NSDictionary class]] ? payload[@"user_code"] : nil;
-        NSString *verificationURL = [payload isKindOfClass:[NSDictionary class]] ? payload[@"verification_uri"] : nil;
+        NSString *deviceCode = [payload isKindOfClass:[NSDictionary class]] ? TWINOAuthStringValue(payload[@"device_code"]) : nil;
+        NSString *userCode = [payload isKindOfClass:[NSDictionary class]] ? TWINOAuthStringValue(payload[@"user_code"]) : nil;
+        NSString *verificationURL = [payload isKindOfClass:[NSDictionary class]] ? TWINOAuthStringValue(payload[@"verification_uri"]) : nil;
         NSTimeInterval expiresIn = [payload[@"expires_in"] isKindOfClass:[NSNumber class]] ? [payload[@"expires_in"] doubleValue] : 0;
         NSTimeInterval interval = [payload[@"interval"] isKindOfClass:[NSNumber class]] ? [payload[@"interval"] doubleValue] : 5.0;
 
         if (error || http.statusCode < 200 || http.statusCode >= 300 || deviceCode.length == 0 || userCode.length == 0 || verificationURL.length == 0 || expiresIn <= 0) {
-            NSString *message = [payload isKindOfClass:[NSDictionary class]] ? (payload[@"message"] ?: payload[@"error"]) : nil;
+            NSString *message = [payload isKindOfClass:[NSDictionary class]] ? (TWINOAuthStringValue(payload[@"message"]) ?: TWINOAuthStringValue(payload[@"error"])) : nil;
             if (message.length == 0) message = error.localizedDescription ?: [NSString stringWithFormat:@"Twitch не выдал код авторизации (HTTP %ld).", (long)http.statusCode];
             dispatch_async(dispatch_get_main_queue(), ^{
                 [strongSelf finishWithSuccess:NO error:[NSError errorWithDomain:@"TWIN.OAuth" code:http.statusCode userInfo:@{NSLocalizedDescriptionKey: message}]];
@@ -569,8 +573,8 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
             if (generation != self.deviceFlowGeneration || !self.pendingCompletion) return;
             NSHTTPURLResponse *http = (NSHTTPURLResponse *)response;
             NSDictionary *payload = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-            NSString *accessToken = [payload isKindOfClass:[NSDictionary class]] ? payload[@"access_token"] : nil;
-            NSString *refreshToken = [payload isKindOfClass:[NSDictionary class]] ? payload[@"refresh_token"] : nil;
+            NSString *accessToken = [payload isKindOfClass:[NSDictionary class]] ? TWINOAuthStringValue(payload[@"access_token"]) : nil;
+            NSString *refreshToken = [payload isKindOfClass:[NSDictionary class]] ? TWINOAuthStringValue(payload[@"refresh_token"]) : nil;
 
             if (!error && http.statusCode >= 200 && http.statusCode < 300 && accessToken.length > 0 && refreshToken.length > 0) {
                 NSError *keychainError = nil;
@@ -597,7 +601,7 @@ static NSString * const TWINRefreshTokenKey = @"refresh_token";
                 return;
             }
 
-            NSString *oauthError = [payload isKindOfClass:[NSDictionary class]] ? (payload[@"message"] ?: payload[@"error"]) : nil;
+            NSString *oauthError = [payload isKindOfClass:[NSDictionary class]] ? (TWINOAuthStringValue(payload[@"message"]) ?: TWINOAuthStringValue(payload[@"error"])) : nil;
             if ([oauthError isEqualToString:@"authorization_pending"]) {
                 [self pollDeviceCode:deviceCode scopes:scopes interval:interval expiresAt:expiresAt generation:generation];
                 return;
