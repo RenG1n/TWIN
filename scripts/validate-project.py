@@ -119,7 +119,7 @@ require("Math.max(400," in player and "Math.max(300," in player and "width:size.
 require("fitTwitchPlayer" in player and "window.addEventListener('resize',fitTwitchPlayer)" in player, "Twitch minimum-size embed must scale on device orientation changes")
 
 require("configuration.allowsInlineMediaPlayback = YES" in player, "TWIN custom player must support inline rectangular playback")
-require("new Twitch.Player" in player and "Twitch.Player.READY" in player, "official Twitch Embed JavaScript API must initialize")
+require("new Twitch.Player" in player and "Twitch.Player[name]" in player and "['READY','PLAY','PLAYING','PAUSE','ENDED','OFFLINE','ONLINE','PLAYBACK_BLOCKED','SEEK']" in player, "official Twitch Embed JavaScript API and playback events must initialize")
 require("getQualities()" in player and "setQuality(" in player, "custom player must expose Twitch-provided quality options")
 require("getCurrentTime()" in player and "getDuration()" in player and "seek(" in player, "VOD playback must expose time, duration and seeking")
 require("if (!self.isVOD || self.playbackDuration <= 0.0) return;" in player, "live streams must not expose unsupported VOD seeking")
