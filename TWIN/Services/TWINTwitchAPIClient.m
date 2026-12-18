@@ -5,6 +5,7 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
 @interface TWINTwitchAPIClient ()
 @property (nonatomic, copy) NSString *clientID;
 @property (nonatomic, copy) NSString *accessToken;
+- (NSURLSession *)networkSession;
 @end
 
 @implementation TWINTwitchAPIClient
@@ -17,6 +18,21 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
         client.clientID = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINTwitchClientID"] ?: ([[NSBundle mainBundle] objectForInfoDictionaryKey:@"TwitchClientID"] ?: @"");
     });
     return client;
+}
+
+- (NSURLSession *)networkSession {
+    static NSURLSession *session;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        NSURLSessionConfiguration *configuration = [NSURLSessionConfiguration ephemeralSessionConfiguration];
+        configuration.timeoutIntervalForRequest = 20.0;
+        configuration.timeoutIntervalForResource = 45.0;
+        configuration.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+        configuration.URLCache = nil;
+        configuration.HTTPMaximumConnectionsPerHost = 4;
+        session = [NSURLSession sessionWithConfiguration:configuration];
+    });
+    return session;
 }
 
 - (void)configureWithClientID:(NSString *)clientID accessToken:(NSString *)accessToken {
@@ -61,7 +77,7 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
     [request setValue:self.clientID forHTTPHeaderField:@"Client-Id"];
     [request setValue:[NSString stringWithFormat:@"Bearer %@", self.accessToken] forHTTPHeaderField:@"Authorization"];
 
-    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
+    NSURLSessionDataTask *task = [[self networkSession] dataTaskWithRequest:request completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
         if (error) {
             if (completion) {
                 dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, error); });
@@ -137,7 +153,7 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
     [request setValue:[NSString stringWithFormat:@"Bearer %@", self.accessToken] forHTTPHeaderField:@"Authorization"];
     [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
 
-    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request
+    NSURLSessionDataTask *task = [[self networkSession] dataTaskWithRequest:request
         completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable networkError) {
         if (networkError) {
             dispatch_async(dispatch_get_main_queue(), ^{ if (completion) completion(nil, nil, networkError); });
@@ -204,7 +220,7 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
     [request setValue:self.clientID forHTTPHeaderField:@"Client-Id"];
     [request setValue:[NSString stringWithFormat:@"Bearer %@", self.accessToken] forHTTPHeaderField:@"Authorization"];
 
-    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
+    NSURLSessionDataTask *task = [[self networkSession] dataTaskWithRequest:request completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
         if (error) {
             if (completion) {
                 dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, error); });
@@ -275,7 +291,7 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
     [request setValue:self.clientID forHTTPHeaderField:@"Client-Id"];
     [request setValue:[NSString stringWithFormat:@"Bearer %@", self.accessToken] forHTTPHeaderField:@"Authorization"];
 
-    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
+    NSURLSessionDataTask *task = [[self networkSession] dataTaskWithRequest:request completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
         if (error) {
             if (completion) {
                 dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, error); });
@@ -339,7 +355,7 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
     [userRequest setValue:self.clientID forHTTPHeaderField:@"Client-Id"];
     [userRequest setValue:[NSString stringWithFormat:@"Bearer %@", self.accessToken] forHTTPHeaderField:@"Authorization"];
     [userRequest setValue:@"application/json" forHTTPHeaderField:@"Accept"];
-    NSURLSessionDataTask *userTask = [[NSURLSession sharedSession] dataTaskWithRequest:userRequest completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
+    NSURLSessionDataTask *userTask = [[self networkSession] dataTaskWithRequest:userRequest completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
         if (error) {
             if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, error); });
             return;
@@ -380,7 +396,7 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
         [videosRequest setValue:self.clientID forHTTPHeaderField:@"Client-Id"];
         [videosRequest setValue:[NSString stringWithFormat:@"Bearer %@", self.accessToken] forHTTPHeaderField:@"Authorization"];
         [videosRequest setValue:@"application/json" forHTTPHeaderField:@"Accept"];
-        NSURLSessionDataTask *videosTask = [[NSURLSession sharedSession] dataTaskWithRequest:videosRequest completionHandler:^(NSData * _Nullable videosData, NSURLResponse * _Nullable videosResponse, NSError * _Nullable videosError) {
+        NSURLSessionDataTask *videosTask = [[self networkSession] dataTaskWithRequest:videosRequest completionHandler:^(NSData * _Nullable videosData, NSURLResponse * _Nullable videosResponse, NSError * _Nullable videosError) {
             if (videosError) {
                 if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, videosError); });
                 return;
@@ -431,7 +447,7 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
     [request setValue:[NSString stringWithFormat:@"Bearer %@", self.accessToken] forHTTPHeaderField:@"Authorization"];
     [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
 
-    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
+    NSURLSessionDataTask *task = [[self networkSession] dataTaskWithRequest:request completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
         if (error) {
             if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, error); });
             return;
@@ -494,7 +510,7 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
     [request setValue:[NSString stringWithFormat:@"Bearer %@", self.accessToken] forHTTPHeaderField:@"Authorization"];
     [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
 
-    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request
+    NSURLSessionDataTask *task = [[self networkSession] dataTaskWithRequest:request
                                                                  completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
         if (error) {
             if (completion) {
@@ -579,7 +595,7 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
     [request setValue:[NSString stringWithFormat:@"Bearer %@", self.accessToken] forHTTPHeaderField:@"Authorization"];
     [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
 
-    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request
+    NSURLSessionDataTask *task = [[self networkSession] dataTaskWithRequest:request
         completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
         if (error) {
             dispatch_async(dispatch_get_main_queue(), ^{ if (completion) completion(nil, error); });
