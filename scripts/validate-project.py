@@ -82,6 +82,8 @@ require("static BOOL TWINIsTrustedDeviceVerificationURL(NSString *value)" in oau
 require("@property (nonatomic, assign) NSUInteger interactiveAttemptGeneration;" in oauth, "interactive OAuth flows must have a shared attempt generation")
 require("beginInteractiveAuthorizationWithCompletion" in oauth and "previousSession cancel" in oauth, "starting a new OAuth flow must cancel the prior session")
 require("isCurrentInteractiveAttempt:attempt" in oauth and "finishInteractiveAttempt:attempt" in oauth, "PKCE callbacks and completion must be tied to the active attempt")
+current_user_method = oauth.split("- (void)fetchCurrentUserWithAccessToken:", 1)[1].split("- (void)validateStoredSessionIfNeeded", 1)[0]
+require("isCurrentInteractiveAttempt:attempt" in current_user_method and "fetchCurrentUserWithAccessToken:accessToken attempt:attempt" in oauth, "stale OAuth user lookups must not overwrite the current Twitch identity")
 require("isCurrentDeviceFlowGeneration:generation attempt:attempt" in oauth, "Device Code Flow responses and poll timers must reject stale attempts")
 require("generation:generation attempt:attempt" in oauth, "Device Code Flow retries must preserve the originating attempt identifier")
 require("attempt != strongSelf.interactiveAttemptGeneration || !strongSelf.pendingCompletion" in oauth and "attempt != self.interactiveAttemptGeneration || !self.pendingCompletion" in oauth, "OAuth token persistence must reject responses after a newer flow starts")

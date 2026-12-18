@@ -337,7 +337,7 @@ static BOOL TWINStoreOAuthTokenPair(NSString *accessToken, NSString *refreshToke
             [strongSelf finishInteractiveAttempt:attempt success:NO error:(keychainError ?: [NSError errorWithDomain:@"TWIN.OAuth" code:9 userInfo:@{NSLocalizedDescriptionKey: @"Could not save Twitch tokens securely."}])];
             return;
         }
-        [strongSelf fetchCurrentUserWithAccessToken:accessToken completion:^{
+        [strongSelf fetchCurrentUserWithAccessToken:accessToken attempt:attempt completion:^{
             if (![strongSelf isCurrentInteractiveAttempt:attempt]) return;
             [strongSelf validateStoredSessionIfNeeded];
             [strongSelf finishInteractiveAttempt:attempt success:YES error:nil];
@@ -347,7 +347,7 @@ static BOOL TWINStoreOAuthTokenPair(NSString *accessToken, NSString *refreshToke
 }
 
 
-- (void)fetchCurrentUserWithAccessToken:(NSString *)accessToken completion:(dispatch_block_t)completion {
+- (void)fetchCurrentUserWithAccessToken:(NSString *)accessToken attempt:(NSUInteger)attempt completion:(dispatch_block_t)completion {
     NSURL *url = [NSURL URLWithString:@"https://api.twitch.tv/helix/users"];
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url
                                                            cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
@@ -360,7 +360,7 @@ static BOOL TWINStoreOAuthTokenPair(NSString *accessToken, NSString *refreshToke
     __weak typeof(self) weakSelf = self;
     NSURLSessionDataTask *task = [[self networkSession] dataTaskWithRequest:request completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
-        if (!strongSelf) return;
+        if (!strongSelf || ![strongSelf isCurrentInteractiveAttempt:attempt]) return;
 
         NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)response;
         if (!error && httpResponse.statusCode >= 200 && httpResponse.statusCode < 300 && data.length > 0) {
@@ -708,7 +708,7 @@ static BOOL TWINStoreOAuthTokenPair(NSString *accessToken, NSString *refreshToke
                     [self finishInteractiveAttempt:attempt success:NO error:(keychainError ?: [NSError errorWithDomain:@"TWIN.OAuth" code:22 userInfo:@{NSLocalizedDescriptionKey: @"Не удалось безопасно сохранить токены Twitch."}])];
                     return;
                 }
-                [self fetchCurrentUserWithAccessToken:accessToken completion:^{
+                [self fetchCurrentUserWithAccessToken:accessToken attempt:attempt completion:^{
                     if (![self isCurrentDeviceFlowGeneration:generation attempt:attempt]) return;
                     [self validateStoredSessionIfNeeded];
                     [self finishInteractiveAttempt:attempt success:YES error:nil];
