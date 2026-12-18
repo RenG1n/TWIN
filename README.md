@@ -21,6 +21,17 @@ Native Twitch companion client prototype for **iPhone 6 / iOS 12.5.8**.
 - [Initial v0.1.1 release](https://github.com/RenG1n/TWIN/releases/tag/v0.1.1)
 - [TWIN v0.2.0 beta release](https://github.com/RenG1n/TWIN/releases/tag/v0.2.0) — published unsigned beta from an earlier main-branch build.
 
+## Twitch player hosting (one-time setup)
+
+The embedded player wrapper is hosted at `https://rengin.github.io/TWIN/`. GitHub Pages must be enabled once in the repository settings by an owner with admin access:
+
+1. Open [Repository Pages settings](https://github.com/RenG1n/TWIN/settings/pages).
+2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
+3. Save the setting. The `Deploy TWIN Twitch player page` workflow will publish the `player/` directory on the next push that changes `player/**` or the workflow file.
+4. Confirm that `https://rengin.github.io/TWIN/` opens without the GitHub Pages 404 page.
+
+The deployment workflow deliberately does not attempt to enable Pages through the Actions token: GitHub can reject that operation with `Resource not accessible by integration`. The app's diagnostics checks the hosted page's HTTP availability, but an HTTP success does not prove that Twitch video playback works on the physical iPhone.
+
 ## Target
 - Objective-C + UIKit (no Swift runtime requirement).
 - Deployment target: iOS 12.0.
