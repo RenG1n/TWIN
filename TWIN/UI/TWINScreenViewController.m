@@ -176,6 +176,9 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
 @property (nonatomic, strong) UISegmentedControl *searchTypeControl;
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *streamItems;
 @property (nonatomic, strong) NSMutableArray<UIView *> *liveStreamViews;
+@property (nonatomic, copy) NSArray<NSDictionary *> *followedLiveStreamItems;
+@property (nonatomic, assign) NSUInteger visibleFollowedStreamCount;
+@property (nonatomic, strong) UIButton *loadMoreFollowedStreamsButton;
 @property (nonatomic, assign) NSUInteger streamRequestGeneration;
 @property (nonatomic, assign) BOOL streamRequestInProgress;
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *followedChannelItems;
@@ -206,6 +209,8 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
 @property (nonatomic, copy) NSString *screenStateSignature;
 - (void)loadTopStreams;
 - (void)loadFollowedStreams;
+- (void)appendNextFollowedStreamBatch;
+- (void)showMoreFollowedStreams;
 - (void)loadFollowedChannels;
 - (void)loadMoreFollowedChannels;
 - (void)requestFollowedChannelsAfterCursor:(nullable NSString *)cursor;
@@ -1609,6 +1614,9 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
     }
     [self.liveStreamViews removeAllObjects];
     [self.streamItems removeAllObjects];
+    self.followedLiveStreamItems = @[];
+    self.visibleFollowedStreamCount = 0;
+    self.loadMoreFollowedStreamsButton = nil;
 }
 
 - (void)finishFeedRefreshIfIdle {
@@ -2006,13 +2014,57 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
                 [strongSelf.liveStreamViews addObject:emptyCard];
                 return;
             }
-            for (NSDictionary *item in items) {
-                UIView *button = [strongSelf streamButtonForItem:item];
-                [strongSelf.contentStack addArrangedSubview:button];
-                [strongSelf.liveStreamViews addObject:button];
-            }
+            strongSelf.followedLiveStreamItems = [items copy];
+            strongSelf.visibleFollowedStreamCount = 0;
+            [strongSelf appendNextFollowedStreamBatch];
         });
     }];
+}
+
+- (void)appendNextFollowedStreamBatch {
+    NSArray<NSDictionary *> *items = self.followedLiveStreamItems;
+    if (items.count == 0) return;
+
+    if (self.loadMoreFollowedStreamsButton) {
+        [self.contentStack removeArrangedSubview:self.loadMoreFollowedStreamsButton];
+        [self.loadMoreFollowedStreamsButton removeFromSuperview];
+        [self.liveStreamViews removeObjectIdenticalTo:self.loadMoreFollowedStreamsButton];
+        self.loadMoreFollowedStreamsButton = nil;
+    }
+
+    NSUInteger batchSize = 30;
+    NSUInteger endIndex = MIN(items.count, self.visibleFollowedStreamCount + batchSize);
+    for (NSUInteger index = self.visibleFollowedStreamCount; index < endIndex; index++) {
+        UIView *card = [self streamButtonForItem:items[index]];
+        [self.contentStack addArrangedSubview:card];
+        [self.liveStreamViews addObject:card];
+    }
+    self.visibleFollowedStreamCount = endIndex;
+
+    NSUInteger remaining = items.count - self.visibleFollowedStreamCount;
+    if (remaining > 0) {
+        UIButton *moreButton = [UIButton buttonWithType:UIButtonTypeSystem];
+        moreButton.translatesAutoresizingMaskIntoConstraints = NO;
+        moreButton.backgroundColor = TWINColorSurface();
+        moreButton.layer.cornerRadius = 13.0;
+        moreButton.contentEdgeInsets = UIEdgeInsetsMake(12.0, 16.0, 12.0, 16.0);
+        moreButton.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+        [moreButton setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
+        [moreButton setTitle:[NSString stringWithFormat:@"Показать ещё (%lu)", (unsigned long)remaining] forState:UIControlStateNormal];
+        moreButton.accessibilityLabel = [NSString stringWithFormat:@"Показать ещё %lu активных эфиров", (unsigned long)remaining];
+        [moreButton addTarget:self action:@selector(showMoreFollowedStreams) forControlEvents:UIControlEventTouchUpInside];
+        [self.contentStack addArrangedSubview:moreButton];
+        [NSLayoutConstraint activateConstraints:@[
+            [moreButton.heightAnchor constraintGreaterThanOrEqualToConstant:44.0]
+        ]];
+        self.loadMoreFollowedStreamsButton = moreButton;
+        [self.liveStreamViews addObject:moreButton];
+    }
+}
+
+- (void)showMoreFollowedStreams {
+    if (self.visibleFollowedStreamCount >= self.followedLiveStreamItems.count) return;
+    [self appendNextFollowedStreamBatch];
 }
 
 - (void)signOutFromTwitch {

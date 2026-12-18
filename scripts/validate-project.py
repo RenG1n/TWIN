@@ -297,6 +297,10 @@ require("[self.view addSubview:self.controlPanel]" in player and "[self.videoSur
 require("SecItemAdd" in keychain and "kSecClassGenericPassword" in keychain, "OAuth tokens must remain in the Keychain")
 require("TWINAutoQuality" not in screen and "TWINMemorySaver" not in screen, "do not expose settings switches that are not wired to real behavior")
 require("getFollowedChannelsAfterCursor" in api_header and "/channels/followed" in api_client, "offline followed-channels API integration is missing")
+require("NSUInteger batchSize = 30;" in screen and "self.visibleFollowedStreamCount + batchSize" in screen, "Following live stream cards must be rendered in small batches to protect low-memory iPhones")
+require("self.followedLiveStreamItems = [items copy];" in screen and "appendNextFollowedStreamBatch" in screen, "Following must retain all fetched live streams while rendering them incrementally")
+require("showMoreFollowedStreams" in screen and '@"Показать ещё (%lu)"' in screen, "Following must let the user reveal later live-stream cards on demand")
+require("self.followedLiveStreamItems = @[];" in screen and "self.visibleFollowedStreamCount = 0;" in screen, "refreshing the live stream list must clear prior pagination state")
 followed_streams_method = api_client.split("- (void)getFollowedStreamsWithCompletion:", 1)[1].split("- (void)requestFollowedStreamsForUserID:", 1)[0]
 followed_streams_pager = api_client.split("- (void)requestFollowedStreamsForUserID:", 1)[1].split("- (void)getFollowedChannelsAfterCursor:", 1)[0]
 require('queryItemWithName:@"first" value:@"100"' in followed_streams_pager and 'queryItemWithName:@"after" value:cursor' in followed_streams_pager, "followed live streams must use the documented 100-item cursor pagination")
