@@ -2,7 +2,7 @@
 
 ## Current build
 - App version: **0.2.0 beta** (iPhone 6 / iOS 12.5.8).
-- The beta release includes QR-based Twitch Device Code login and the official Twitch embedded video player. A custom rectangular player interface with play/pause, stop, VOD timeline, Twitch-provided quality selection, and an immersive TWIN fullscreen layout is being prepared in the next build. Real-device playback validation is still required.
+- The beta release includes QR-based Twitch Device Code login and the official Twitch embedded video player. A Twitch-style home feed with live preview thumbnails, viewer counts, channel avatars, local follow/favorites, plus a custom rectangular player interface with play/pause, stop, VOD timeline, Twitch-provided quality selection, and an immersive TWIN fullscreen layout is under CI validation. Real-device playback validation is still required.
 
 
 Native Twitch companion client prototype for **iPhone 6 / iOS 12.5.8**.
@@ -11,7 +11,7 @@ Native Twitch companion client prototype for **iPhone 6 / iOS 12.5.8**.
 ## Project links
 
 - [GitHub repository](https://github.com/RenG1n/TWIN)
-- [Latest source changes / QR login pull request](https://github.com/RenG1n/TWIN/pull/1)
+- [Latest source changes / custom player and live feed pull request](https://github.com/RenG1n/TWIN/pull/2)
 - [iOS build workflow](https://github.com/RenG1n/TWIN/actions/workflows/ios-build.yml)
 - [Latest unsigned IPA artifact](https://github.com/RenG1n/TWIN/actions) — open the newest successful **TWIN iOS Build** run and download `TWIN-iOS-unsigned`.
 - [Published releases](https://github.com/RenG1n/TWIN/releases)
@@ -30,7 +30,8 @@ Native Twitch companion client prototype for **iPhone 6 / iOS 12.5.8**.
 - Native tab navigation: Home, Following, Search, Profile, Settings.
 - Dark graphite / Twitch-purple visual theme.
 - Twitch sign-in using both PKCE and Device Code Flow (QR code + short code for devices where Twitch login pages are difficult to use), Keychain token storage, validation and rotating refresh-token flow.
-- Helix search for channels/categories, top live streams, followed live streams, and the complete followed-channel list (including offline channels, with cursor pagination; requires a configured Twitch Client ID and `user:read:follows` authorization).
+- Helix search for channels/categories, top live streams, followed live streams, and the complete followed-channel list (including offline channels, with cursor pagination; requires a configured Twitch Client ID and a valid Twitch user access token; followed channels additionally require `user:read:follows`).
+- Home live-feed cards use Twitch stream thumbnails and Helix user profile images, with viewer count and live status overlays. The `Отслеживать` action currently saves a channel to TWIN's local favorites; it does not change the follow relationship on Twitch.
 - Guest channel opening by login, local favorites stored in NSUserDefaults, and an on-demand player screen that embeds Twitch's official JavaScript player API in WKWebView. TWIN supplies a native rectangular control layer with play/pause, stop, a VOD timeline, quality selection from the options Twitch reports, and an immersive app fullscreen layout. Live streams are not seekable through Twitch's documented API; the timeline is enabled for VOD only. A dedicated native AVPlayer/HLS source is not available from the public Helix API. The embedded player's video itself remains subject to iOS 12 WebKit media behavior and must be validated on a physical iPhone 6.
 - GitHub Actions build for an unsigned iOS app package.
 
