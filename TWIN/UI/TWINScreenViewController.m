@@ -1267,6 +1267,16 @@
     preview.accessibilityLabel = [NSString stringWithFormat:@"Предпросмотр эфира %@", name];
     [card addSubview:preview];
 
+    UILabel *previewPlaceholder = [self labelWithText:@"Загрузка превью…" size:12.0 weight:UIFontWeightMedium color:[UIColor colorWithWhite:1.0 alpha:0.72]];
+    previewPlaceholder.translatesAutoresizingMaskIntoConstraints = NO;
+    previewPlaceholder.tag = 9102;
+    previewPlaceholder.textAlignment = NSTextAlignmentCenter;
+    [preview addSubview:previewPlaceholder];
+    [NSLayoutConstraint activateConstraints:@[
+        [previewPlaceholder.centerXAnchor constraintEqualToAnchor:preview.centerXAnchor],
+        [previewPlaceholder.centerYAnchor constraintEqualToAnchor:preview.centerYAnchor]
+    ]];
+
     UIView *viewerPill = [[UIView alloc] initWithFrame:CGRectZero];
     viewerPill.translatesAutoresizingMaskIntoConstraints = NO;
     viewerPill.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.72];
@@ -1388,7 +1398,15 @@
         [followButton.widthAnchor constraintGreaterThanOrEqualToConstant:112.0]
     ]];
 
-    [self loadFeedImageFromURL:[self thumbnailURLForStream:item] intoImageView:preview];
+    NSString *previewURL = [self thumbnailURLForStream:item];
+    if (previewURL.length == 0) {
+        previewPlaceholder.text = @"Превью недоступно";
+    } else {
+        [self loadFeedImageFromURL:previewURL intoImageView:preview completion:^(BOOL success) {
+            previewPlaceholder.hidden = success;
+            if (!success) previewPlaceholder.text = @"Превью недоступно";
+        }];
+    }
     return card;
 }
 
@@ -1426,9 +1444,11 @@
 - (void)refreshVisibleStreams {
     if (self.screenType == TWINScreenTypeHome) {
         if (!self.streamRequestInProgress) [self loadTopStreams];
+        else [self.feedRefreshControl endRefreshing];
     } else if (self.screenType == TWINScreenTypeFollowing) {
         if (!self.followedChannelRequestInProgress) [self loadFollowedChannels];
         if (!self.streamRequestInProgress) [self loadFollowedStreams];
+        else [self.feedRefreshControl endRefreshing];
     }
 }
 
@@ -1438,6 +1458,7 @@
     NSString *clientID = [self configuredTwitchClientID];
     NSString *token = [[TWINOAuthManager sharedManager] storedAccessToken];
     if (clientID.length == 0 || token.length == 0) {
+        [self.feedRefreshControl endRefreshing];
         UIView *card = [self cardWithTitle:@"Подключи Twitch" detail:@"Для загрузки списка прямых эфиров нужен Client ID и вход через Twitch. После подключения эфиры появятся здесь."];
         [self.contentStack addArrangedSubview:card];
         [self.liveStreamViews addObject:card];
@@ -1451,6 +1472,9 @@
     if (!self.liveStreamViews) self.liveStreamViews = [NSMutableArray array];
     if (!self.streamItems) self.streamItems = [NSMutableArray array];
     [self removeLiveStreamViews];
+    UIView *loadingCard = [self cardWithTitle:@"Загружаем эфиры…" detail:@"Получаем актуальные трансляции Twitch и их обложки."];
+    [self.contentStack addArrangedSubview:loadingCard];
+    [self.liveStreamViews addObject:loadingCard];
     self.streamRequestInProgress = YES;
     NSUInteger requestGeneration = self.streamRequestGeneration;
 
@@ -1461,9 +1485,14 @@
             if (!strongSelf || strongSelf.screenType != TWINScreenTypeHome || !strongSelf.isViewLoaded ||
                 strongSelf.streamRequestGeneration != requestGeneration) return;
             strongSelf.streamRequestInProgress = NO;
+            [strongSelf.feedRefreshControl endRefreshing];
 
             if (error) {
-                UIView *card = [strongSelf cardWithTitle:@"Не удалось загрузить эфиры" detail:error.localizedDescription ?: @"Проверь подключение к интернету и авторизацию Twitch."];
+                NSString *detail = error.localizedDescription ?: @"Проверь подключение к интернету и авторизацию Twitch.";
+                if (error.code == 401) detail = @"Сессия Twitch истекла или Client ID не совпадает. Открой профиль и войди снова.";
+                else if (error.code == 403) detail = @"Twitch отклонил запрос. Проверь разрешения приложения и Client ID.";
+                else if (error.code == 429) detail = @"Twitch временно ограничил частоту запросов. Подожди немного и попробуй снова.";
+                UIView *card = [strongSelf cardWithTitle:@"Не удалось загрузить эфиры" detail:detail];
                 [strongSelf.contentStack addArrangedSubview:card];
                 [strongSelf.liveStreamViews addObject:card];
                 UIButton *retry = [UIButton buttonWithType:UIButtonTypeSystem];
