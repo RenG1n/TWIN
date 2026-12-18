@@ -129,6 +129,7 @@ require("RECONNECT" in chat_manager and "ircCommandFromLine" in chat_manager, "I
 require("@property (nonatomic, assign) NSUInteger connectionGeneration;" in chat_manager, "chat connection attempts must have a generation guard")
 require("[self scheduleConnectionTimeoutForGeneration:connectionGeneration];" in chat_manager and "20.0 * NSEC_PER_SEC" in chat_manager, "chat connection and IRC authentication must have a bounded timeout")
 require("self.connectionGeneration != generation || self.stopping || self.joinedChannel" in chat_manager, "stale chat timeouts must not close a newer or already joined session")
+require('@"не ответил за 20 секунд"' in chat_view, "chat connection timeout must expose the manual reconnect action")
 require("self.connectionGeneration += 1;" in chat_manager, "starting and stopping chat must invalidate stale connection timeouts")
 require("consumePendingOutgoingEchoFromSender:" in chat_manager and "message:(NSString *)message" in chat_manager and "[self consumePendingOutgoingEchoFromSender:sender message:message]) return;" in chat_manager, "Twitch self-echo must be deduplicated against TWIN's local chat echo")
 require("pendingOutgoingChatEchoes" in chat_manager and "timestamp" in chat_manager and "now - timestamp > 10.0" in chat_manager, "self-echo deduplication must be bounded by a short time window")
