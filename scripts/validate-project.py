@@ -292,7 +292,7 @@ require('queryItemWithName:@"generation"' in player and "eventGeneration.unsigne
 require("eventGeneration.unsignedIntegerValue != self.playerLoadGeneration" in player, "stale Twitch player events must not mutate the active player UI");
 require("removePlayerScriptBridge" in player and "viewDidDisappear" in player, "player event handlers must be removed during teardown")
 
-require("mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone" in player and "autoplay:false" in player, "TWIN Play control must be able to start media without automatic playback")
+require("mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone" in player and "autoplay:false" in player_page, "TWIN Play control must be able to start media without automatic playback")
 require("#twin-player iframe{position:absolute;inset:0" in player_page, "hosted Twitch embed wrapper must use stable full-surface iframe positioning")
 require("https://rengin.github.io/TWIN/player/" in player, "native player must use the HTTPS-hosted embed document")
 require("controls:false" not in player, "do not pass undocumented Twitch embed options")
