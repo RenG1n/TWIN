@@ -640,6 +640,16 @@
     [self presentViewController:sheet animated:YES completion:nil];
 }
 
+- (void)schedulePlayerReadyTimeoutForGeneration:(NSUInteger)generation {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(30.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (self.playerLoadGeneration != generation || self.playerReady || !self.isViewLoaded || !self.view.window) return;
+        [self.loadingIndicator stopAnimating];
+        self.statusLabel.text = @"Twitch не ответил на запрос за 30 секунд. Проверь интернет или попробуй открыть эфир в Safari.";
+        self.retryButton.hidden = NO;
+        self.externalButton.hidden = NO;
+    });
+}
+
 - (void)loadChannelWhenAvailable {
     NSString *login = [self.channelLogin stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"];
@@ -682,13 +692,7 @@
     self.statusLabel.text = self.isVOD ? @"Загружаем запись Twitch…" : @"Загружаем эфир Twitch…";
     [self.loadingIndicator startAnimating];
     [self.webView loadHTMLString:html baseURL:[NSURL URLWithString:@"https://localhost/"]];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(30.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if (self.playerLoadGeneration != loadGeneration || self.playerReady || !self.isViewLoaded || !self.view.window) return;
-        [self.loadingIndicator stopAnimating];
-        self.statusLabel.text = @"Twitch не ответил на запрос за 30 секунд. Проверь интернет или попробуй открыть эфир в Safari.";
-        self.retryButton.hidden = NO;
-        self.externalButton.hidden = NO;
-    });
+    [self schedulePlayerReadyTimeoutForGeneration:loadGeneration];
 }
 
 - (void)openChannelVideos {
@@ -783,6 +787,7 @@
 - (void)retryLoading {
     if (!self.webView || (self.channelLogin.length == 0 && self.videoID.length == 0)) return;
     self.playerLoadGeneration++;
+    NSUInteger retryGeneration = self.playerLoadGeneration;
     self.playerReady = NO;
     self.playbackCommandInProgress = NO;
     self.isPlaying = NO;
@@ -791,6 +796,7 @@
     [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
     self.statusLabel.text = @"Повторная загрузка Twitch…";
     [self.loadingIndicator startAnimating];
+    [self schedulePlayerReadyTimeoutForGeneration:retryGeneration];
     [self.webView reload];
 }
 
