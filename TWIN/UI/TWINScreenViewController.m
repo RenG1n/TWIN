@@ -1448,6 +1448,15 @@
 }
 
 - (void)refreshVisibleStreams {
+    if (self.screenType == TWINScreenTypeHome || self.screenType == TWINScreenTypeFollowing) {
+        NSString *clientID = [self configuredTwitchClientID];
+        NSString *token = [[TWINOAuthManager sharedManager] storedAccessToken];
+        if (clientID.length == 0 || token.length == 0) {
+            [self.feedRefreshControl endRefreshing];
+            return;
+        }
+    }
+
     if (self.screenType == TWINScreenTypeHome) {
         if (!self.streamRequestInProgress) [self loadTopStreams];
         else [self.feedRefreshControl endRefreshing];
@@ -1465,6 +1474,9 @@
     NSString *token = [[TWINOAuthManager sharedManager] storedAccessToken];
     if (clientID.length == 0 || token.length == 0) {
         [self.feedRefreshControl endRefreshing];
+        if (!self.liveStreamViews) self.liveStreamViews = [NSMutableArray array];
+        if (!self.streamItems) self.streamItems = [NSMutableArray array];
+        [self removeLiveStreamViews];
         UIView *card = [self cardWithTitle:@"Подключи Twitch" detail:@"Для загрузки списка прямых эфиров нужен Client ID и вход через Twitch. После подключения эфиры появятся здесь."];
         [self.contentStack addArrangedSubview:card];
         [self.liveStreamViews addObject:card];
