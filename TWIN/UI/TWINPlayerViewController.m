@@ -249,9 +249,9 @@
         [self.miniPlayerButton.widthAnchor constraintEqualToConstant:38.0],
         [self.miniPlayerButton.heightAnchor constraintEqualToConstant:38.0],
         [self.videoSurface.topAnchor constraintEqualToAnchor:backButton.bottomAnchor constant:12.0],
-        [self.videoSurface.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:10.0],
-        [self.videoSurface.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-10.0],
-        [self.videoSurface.heightAnchor constraintEqualToAnchor:self.videoSurface.widthAnchor multiplier:9.0 / 16.0],
+        [self.videoSurface.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        [self.videoSurface.widthAnchor constraintGreaterThanOrEqualToConstant:400.0],
+        [self.videoSurface.heightAnchor constraintGreaterThanOrEqualToConstant:300.0],
         [self.statusLabel.topAnchor constraintEqualToAnchor:self.controlPanel.bottomAnchor constant:10.0],
         [self.statusLabel.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
         [self.statusLabel.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor],
@@ -267,6 +267,13 @@
         [self.loadingIndicator.centerYAnchor constraintEqualToAnchor:self.videoSurface.centerYAnchor],
         [self.loadingIndicator.centerXAnchor constraintEqualToAnchor:self.videoSurface.centerXAnchor]
     ]];
+
+    NSLayoutConstraint *videoMaxWidthConstraint = [self.videoSurface.widthAnchor constraintLessThanOrEqualToAnchor:self.view.widthAnchor constant:-20.0];
+    videoMaxWidthConstraint.priority = UILayoutPriorityDefaultHigh;
+    videoMaxWidthConstraint.active = YES;
+    NSLayoutConstraint *videoAspectConstraint = [self.videoSurface.heightAnchor constraintEqualToAnchor:self.videoSurface.widthAnchor multiplier:(9.0 / 16.0)];
+    videoAspectConstraint.priority = UILayoutPriorityDefaultHigh;
+    videoAspectConstraint.active = YES;
 
     self.webViewConstraints = @[
         [self.webView.topAnchor constraintEqualToAnchor:self.videoSurface.topAnchor],
