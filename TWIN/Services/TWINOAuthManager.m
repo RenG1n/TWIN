@@ -349,24 +349,31 @@ static BOOL TWINIsTrustedDeviceVerificationURL(NSString *value) {
         NSInteger statusCode = httpResponse.statusCode;
         if (statusCode == 200 && data.length > 0) {
             NSError *jsonError = nil;
-            NSDictionary *payload = [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError];
-            NSString *returnedClientID = [payload isKindOfClass:[NSDictionary class]] ? TWINOAuthStringValue(payload[@"client_id"]) : nil;
-            if (jsonError || ![returnedClientID isEqualToString:requestClientID]) {
+            id parsedPayload = [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError];
+            NSDictionary *validationPayload = [parsedPayload isKindOfClass:[NSDictionary class]] ? (NSDictionary *)parsedPayload : nil;
+            NSString *returnedClientID = TWINOAuthStringValue(validationPayload[@"client_id"]);
+            if (jsonError || !validationPayload || ![returnedClientID isEqualToString:requestClientID]) {
                 [strongSelf signOut];
                 return;
             }
 
-            NSString *userID = TWINOAuthStringValue(payload[@"user_id"]);
+            NSString *userID = TWINOAuthStringValue(validationPayload[@"user_id"]);
             if (userID.length == 0) {
                 [strongSelf signOut];
                 return;
             }
 
             [[NSUserDefaults standardUserDefaults] setObject:userID forKey:@"TWINUserID"];
-            NSArray *grantedScopes = [payload[@"scopes"] isKindOfClass:[NSArray class]] ? payload[@"scopes"] : @[];
+            NSArray *rawScopes = [validationPayload[@"scopes"] isKindOfClass:[NSArray class]] ? validationPayload[@"scopes"] : @[];
+            NSMutableArray<NSString *> *grantedScopes = [NSMutableArray arrayWithCapacity:rawScopes.count];
+            for (id scope in rawScopes) {
+                if ([scope isKindOfClass:[NSString class]] && [(NSString *)scope length] > 0) {
+                    [grantedScopes addObject:(NSString *)scope];
+                }
+            }
             [[NSUserDefaults standardUserDefaults] setObject:grantedScopes forKey:@"TWINGrantedOAuthScopes"];
             [[TWINTwitchAPIClient sharedClient] configureWithClientID:requestClientID accessToken:accessToken];
-            NSString *login = TWINOAuthStringValue(payload[@"login"]);
+            NSString *login = TWINOAuthStringValue(validationPayload[@"login"]);
             if (login.length > 0) {
                 [[NSUserDefaults standardUserDefaults] setObject:login forKey:@"TWINUserLogin"];
             }
