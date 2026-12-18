@@ -117,7 +117,8 @@ static UIImage *TWINCreateTabIcon(NSInteger index) {
         navigation.navigationBarHidden = YES;
         navigation.view.backgroundColor = TWINColorBackground();
 
-        UIImage *tabIcon = TWINCreateTabIcon(index);\n        UITabBarItem *item = [[UITabBarItem alloc] initWithTitle:titles[index] image:tabIcon selectedImage:tabIcon];
+        UIImage *tabIcon = TWINCreateTabIcon(index);
+        UITabBarItem *item = [[UITabBarItem alloc] initWithTitle:titles[index] image:tabIcon selectedImage:tabIcon];
         item.titlePositionAdjustment = UIOffsetMake(0, -1);
         [item setTitleTextAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:9.0 weight:UIFontWeightMedium]} forState:UIControlStateNormal];
         [item setTitleTextAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:9.0 weight:UIFontWeightSemibold]} forState:UIControlStateSelected];
