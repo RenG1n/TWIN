@@ -15,8 +15,19 @@ permissions:
   contents: read
 
 jobs:
+  validate:
+    name: Validate source and project contracts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7.0.1
+
+      - name: Run source-level validation
+        run: python3 scripts/validate-project.py
+
   build:
     name: Build TWIN for iOS
+    needs: validate
     runs-on: macos-latest
     steps:
       - name: Checkout source
@@ -28,11 +39,10 @@ jobs:
       - name: Prepare app icon assets
         run: python3 scripts/prepare-app-icons.py
 
-      - name: Validate project and property list
+      - name: Validate Xcode property lists
         run: |
           plutil -lint TWIN/Info.plist
           plutil -lint TWIN.xcodeproj/project.pbxproj
-          python3 scripts/validate-project.py
 
       - name: Build unsigned iOS app
         run: |
