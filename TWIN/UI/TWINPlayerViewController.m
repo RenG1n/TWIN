@@ -62,6 +62,16 @@
 
 @implementation TWINPlayerViewController
 
+- (instancetype)init {
+    self = [super init];
+    if (self) {
+        // A pushed player needs the full vertical viewport; the tab bar returns
+        // when this controller is popped and the mini-player remains available.
+        self.hidesBottomBarWhenPushed = YES;
+    }
+    return self;
+}
+
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
 
@@ -289,7 +299,6 @@
         [self.miniPlayerButton.heightAnchor constraintEqualToConstant:38.0],
         [self.videoSurface.topAnchor constraintEqualToAnchor:backButton.bottomAnchor constant:12.0],
         [self.videoSurface.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-        [self.videoSurface.heightAnchor constraintGreaterThanOrEqualToConstant:300.0],
         [self.statusLabel.topAnchor constraintEqualToAnchor:self.controlPanel.bottomAnchor constant:10.0],
         [self.statusLabel.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
         [self.statusLabel.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor],
@@ -301,8 +310,9 @@
         [self.vodButton.leadingAnchor constraintEqualToAnchor:self.chatButton.trailingAnchor constant:8.0],
         [self.vodButton.widthAnchor constraintEqualToConstant:124.0],
         [self.vodButton.heightAnchor constraintEqualToConstant:36.0],
-        [self.retryButton.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
-        [self.retryButton.bottomAnchor constraintLessThanOrEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8.0],
+        [self.retryButton.topAnchor constraintEqualToAnchor:self.chatButton.bottomAnchor constant:8.0],
+        [self.retryButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        [self.retryButton.heightAnchor constraintEqualToConstant:36.0],
         [self.loadingIndicator.centerYAnchor constraintEqualToAnchor:self.videoSurface.centerYAnchor],
         [self.loadingIndicator.centerXAnchor constraintEqualToAnchor:self.videoSurface.centerXAnchor]
     ]];
@@ -314,7 +324,7 @@
     NSLayoutConstraint *videoWidthConstraint = [self.videoSurface.widthAnchor constraintEqualToAnchor:self.view.widthAnchor constant:-20.0];
     videoWidthConstraint.priority = UILayoutPriorityRequired;
     videoWidthConstraint.active = YES;
-    NSLayoutConstraint *videoAspectConstraint = [self.videoSurface.heightAnchor constraintEqualToAnchor:self.videoSurface.widthAnchor multiplier:(9.0 / 16.0)];
+    NSLayoutConstraint *videoAspectConstraint = [self.videoSurface.heightAnchor constraintEqualToAnchor:self.videoSurface.widthAnchor multiplier:(3.0 / 4.0)];
     videoAspectConstraint.priority = UILayoutPriorityDefaultHigh;
     videoAspectConstraint.active = YES;
 
@@ -517,7 +527,9 @@
 
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!self.isViewLoaded || !self.view.window || eventGeneration.unsignedIntegerValue != self.playerLoadGeneration) return;
-        if ([event isEqualToString:@"LAYOUT_SMALL"]) {
+        if ([event isEqualToString:@"SCRIPT_LOADED"]) {
+            if (!self.playerReady) self.statusLabel.text = @"Библиотека Twitch загружена. Создаём видеоплеер…";
+        } else if ([event isEqualToString:@"LAYOUT_SMALL"]) {
             self.playerViewportBelowTwitchMinimum = YES;
             self.statusLabel.text = @"Поверните iPhone в альбомную ориентацию для комфортного просмотра Twitch.";
         } else if ([event isEqualToString:@"LAYOUT_OK"]) {
@@ -833,7 +845,7 @@
     self.playerLoadGeneration += 1;
     NSUInteger loadGeneration = self.playerLoadGeneration;
     NSString *html = [NSString stringWithFormat:
-        @"<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'><style>html,body{margin:0;width:100%%;height:100%%;overflow:hidden;background:#000}#twin-player{position:absolute;left:50%%;top:50%%;width:400px;height:300px;transform:translate(-50%%,-50%%) scale(1);transform-origin:center center;background:#000}iframe{position:absolute;top:0;left:0;right:0;bottom:0;width:100%%;height:100%%;border:0}</style></head><body><div id='twin-player'></div><script>window.twinLoadGeneration=%lu;window.twinPlayerReady=false;window.twinPlayer=null;function notifyTwin(event,message){try{window.webkit.messageHandlers.twinPlayer.postMessage({event:event,message:String(message||''),generation:window.twinLoadGeneration});}catch(e){}}window.onerror=function(message){notifyTwin('PAGE_ERROR',message);};function fitTwitchPlayer(){var box=document.getElementById('twin-player');var vw=Math.max(1,window.innerWidth||400);var vh=Math.max(1,window.innerHeight||300);var baseWidth=400;var baseHeight=300;var scale=Math.min(1,vw/baseWidth,vh/baseHeight);var small=(vw<400||vh<300);if(small!==window.twinLayoutSmall){window.twinLayoutSmall=small;notifyTwin(small?'LAYOUT_SMALL':'LAYOUT_OK');}box.style.width=baseWidth+'px';box.style.height=baseHeight+'px';box.style.transform='translate(-50%%,-50%%) scale('+scale+')';return {width:baseWidth,height:baseHeight};}function createTwitchPlayer(){try{if(!window.Twitch||!Twitch.Player){notifyTwin('PLAYER_ERROR','Не удалось загрузить библиотеку Twitch Player');return;}var size=fitTwitchPlayer();var opts={width:size.width,height:size.height,parent:[window.location.hostname||'localhost'],autoplay:false,muted:false,allowfullscreen:true,theme:'dark'};opts['%@']=%@;window.twinPlayer=new Twitch.Player('twin-player',opts);function ensureNativeFullscreenPermission(){var frame=document.querySelector('#twin-player iframe');if(!frame)return;frame.setAttribute('allowfullscreen','');frame.setAttribute('webkitallowfullscreen','');var allow=(frame.getAttribute('allow')||'').split(';').map(function(item){return item.trim();}).filter(function(item){return item.length>0;});if(!allow.some(function(item){return item.split(' ')[0]==='fullscreen';})){allow.push('fullscreen');frame.setAttribute('allow',allow.join('; '));}}var fullscreenObserver=new MutationObserver(ensureNativeFullscreenPermission);fullscreenObserver.observe(document.getElementById('twin-player'),{childList:true,subtree:true});ensureNativeFullscreenPermission();['READY','PLAY','PLAYING','PAUSE','ENDED','OFFLINE','ONLINE','PLAYBACK_BLOCKED','SEEK'].forEach(function(name){var eventCode=Twitch.Player[name];if(eventCode){window.twinPlayer.addEventListener(eventCode,function(){if(name==='READY')window.twinPlayerReady=true;notifyTwin(name);});}});window.addEventListener('resize',fitTwitchPlayer);}catch(e){window.twinPlayerError=String(e);notifyTwin('PLAYER_ERROR',e);}}var twitchScript=document.createElement('script');twitchScript.src='https://player.twitch.tv/js/embed/v1.js';twitchScript.onload=createTwitchPlayer;twitchScript.onerror=function(){notifyTwin('PLAYER_ERROR','Не удалось загрузить player.twitch.tv. Проверь соединение и DNS.');};document.head.appendChild(twitchScript);</script></body></html>",
+        @"<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'><style>html,body{margin:0;width:100%%;height:100%%;overflow:hidden;background:#000}#twin-player{position:absolute;left:50%%;top:50%%;width:400px;height:300px;transform:translate(-50%%,-50%%) scale(1);transform-origin:center center;background:#000}iframe{position:absolute;top:0;left:0;right:0;bottom:0;width:100%%;height:100%%;border:0}</style></head><body><div id='twin-player'></div><script>window.twinLoadGeneration=%lu;window.twinPlayerReady=false;window.twinPlayer=null;function notifyTwin(event,message){try{window.webkit.messageHandlers.twinPlayer.postMessage({event:event,message:String(message||''),generation:window.twinLoadGeneration});}catch(e){}}window.onerror=function(message){notifyTwin('PAGE_ERROR',message);};function fitTwitchPlayer(){var box=document.getElementById('twin-player');var vw=Math.max(1,window.innerWidth||400);var vh=Math.max(1,window.innerHeight||300);var baseWidth=400;var baseHeight=300;var scale=Math.min(1,vw/baseWidth,vh/baseHeight);var small=(vw<400||vh<300);if(small!==window.twinLayoutSmall){window.twinLayoutSmall=small;notifyTwin(small?'LAYOUT_SMALL':'LAYOUT_OK');}box.style.width=baseWidth+'px';box.style.height=baseHeight+'px';box.style.transform='translate(-50%%,-50%%) scale('+scale+')';return {width:baseWidth,height:baseHeight};}function createTwitchPlayer(){try{if(!window.Twitch||!Twitch.Player){notifyTwin('PLAYER_ERROR','Не удалось загрузить библиотеку Twitch Player');return;}var size=fitTwitchPlayer();var opts={width:size.width,height:size.height,parent:[window.location.hostname||'localhost'],autoplay:false,muted:false,allowfullscreen:true,theme:'dark'};opts['%@']=%@;window.twinPlayer=new Twitch.Player('twin-player',opts);function ensureNativeFullscreenPermission(){var frame=document.querySelector('#twin-player iframe');if(!frame)return;frame.setAttribute('allowfullscreen','');frame.setAttribute('webkitallowfullscreen','');var allow=(frame.getAttribute('allow')||'').split(';').map(function(item){return item.trim();}).filter(function(item){return item.length>0;});if(!allow.some(function(item){return item.split(' ')[0]==='fullscreen';})){allow.push('fullscreen');frame.setAttribute('allow',allow.join('; '));}}var fullscreenObserver=new MutationObserver(ensureNativeFullscreenPermission);fullscreenObserver.observe(document.getElementById('twin-player'),{childList:true,subtree:true});ensureNativeFullscreenPermission();['READY','PLAY','PLAYING','PAUSE','ENDED','OFFLINE','ONLINE','PLAYBACK_BLOCKED','SEEK'].forEach(function(name){var eventCode=Twitch.Player[name];if(eventCode){window.twinPlayer.addEventListener(eventCode,function(){if(name==='READY'){window.twinPlayerReady=true;clearTimeout(window.twinReadyTimer);}notifyTwin(name);});}});window.addEventListener('resize',fitTwitchPlayer);}catch(e){window.twinPlayerError=String(e);notifyTwin('PLAYER_ERROR',e);}}var twitchScript=document.createElement('script');twitchScript.src='https://player.twitch.tv/js/embed/v1.js';var twitchScriptLoaded=false;var twitchScriptTimer=setTimeout(function(){if(!twitchScriptLoaded)notifyTwin('PLAYER_ERROR','Тайм-аут загрузки библиотеки Twitch. Проверь интернет, DNS или блокировщик.');},15000);twitchScript.onload=function(){twitchScriptLoaded=true;clearTimeout(twitchScriptTimer);notifyTwin('SCRIPT_LOADED');createTwitchPlayer();window.twinReadyTimer=setTimeout(function(){if(window.twinPlayerReady)return;var frame=document.querySelector('#twin-player iframe');notifyTwin('PLAYER_ERROR',frame?'Twitch iframe создан, но не прислал событие READY. Возможна блокировка встроенного плеера в WKWebView.':'Twitch не создал iframe. Проверь доступ к player.twitch.tv и ограничения сети.');},15000);};twitchScript.onerror=function(){clearTimeout(twitchScriptTimer);notifyTwin('PLAYER_ERROR','Не удалось загрузить player.twitch.tv. Проверь соединение и DNS.');};document.head.appendChild(twitchScript);</script></body></html>",
         (unsigned long)loadGeneration, contentKey, safeValue];
     self.retryButton.hidden = YES;
     self.playerReady = NO;
