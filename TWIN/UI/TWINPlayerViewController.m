@@ -18,7 +18,6 @@
 @interface TWINPlayerViewController () <WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler>
 @property (nonatomic, strong) WKWebView *webView;
 @property (nonatomic, strong) UILabel *statusLabel;
-@property (nonatomic, strong) UIButton *externalButton;
 @property (nonatomic, strong) UIButton *retryButton;
 @property (nonatomic, strong) UIActivityIndicatorView *loadingIndicator;
 @property (nonatomic, strong) UIView *videoSurface;
@@ -49,7 +48,6 @@
 @property (nonatomic, assign) BOOL playerViewportBelowTwitchMinimum;
 @property (nonatomic, assign, getter=isFullscreen) BOOL fullscreen;
 @property (nonatomic, assign) BOOL retryButtonWasHidden;
-@property (nonatomic, assign) BOOL externalButtonWasHidden;
 @property (nonatomic, assign) BOOL loadingIndicatorWasHidden;
 @property (nonatomic, assign) BOOL isVOD;
 @property (nonatomic, assign) BOOL isPlaying;
@@ -261,14 +259,6 @@
     [self.retryButton addTarget:self action:@selector(retryLoading) forControlEvents:UIControlEventTouchUpInside];
     self.retryButton.hidden = YES;
 
-    self.externalButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    self.externalButton.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.externalButton setTitle:@"Открыть в Safari" forState:UIControlStateNormal];
-    self.externalButton.accessibilityLabel = @"Открыть трансляцию в Safari";
-    [self.externalButton setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
-    self.externalButton.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
-    [self.externalButton addTarget:self action:@selector(openInSafari) forControlEvents:UIControlEventTouchUpInside];
-    self.externalButton.hidden = YES;
 
     [self.view addSubview:heading];
     [self.view addSubview:backButton];
@@ -277,7 +267,6 @@
     [self.view addSubview:self.statusLabel];
     [self.view addSubview:self.chatButton];
     [self.view addSubview:self.vodButton];
-    [self.view addSubview:self.externalButton];
     [self.view addSubview:self.loadingIndicator];
     [self.view addSubview:self.retryButton];
 
@@ -303,9 +292,6 @@
         [self.chatButton.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
         [self.vodButton.centerYAnchor constraintEqualToAnchor:self.chatButton.centerYAnchor],
         [self.vodButton.leadingAnchor constraintEqualToAnchor:self.chatButton.trailingAnchor constant:18.0],
-        [self.externalButton.topAnchor constraintEqualToAnchor:self.chatButton.bottomAnchor constant:6.0],
-        [self.externalButton.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
-        [self.retryButton.topAnchor constraintEqualToAnchor:self.externalButton.bottomAnchor constant:4.0],
         [self.retryButton.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
         [self.retryButton.bottomAnchor constraintLessThanOrEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8.0],
         [self.loadingIndicator.centerYAnchor constraintEqualToAnchor:self.videoSurface.centerYAnchor],
@@ -369,7 +355,6 @@
 - (void)toggleFullscreen {
     if (!self.isFullscreen) {
         self.retryButtonWasHidden = self.retryButton.hidden;
-        self.externalButtonWasHidden = self.externalButton.hidden;
         self.loadingIndicatorWasHidden = self.loadingIndicator.hidden;
         self.fullscreen = YES;
         [NSLayoutConstraint deactivateConstraints:self.webViewConstraints];
@@ -412,7 +397,6 @@
         self.miniPlayerButton.hidden = YES;
         self.chatButton.hidden = YES;
         self.vodButton.hidden = YES;
-        self.externalButton.hidden = YES;
         self.retryButton.hidden = YES;
         self.loadingIndicator.hidden = YES;
     } else {
@@ -433,7 +417,6 @@
         self.miniPlayerButton.hidden = NO;
         self.chatButton.hidden = NO;
         self.vodButton.hidden = NO;
-        self.externalButton.hidden = self.externalButtonWasHidden;
         self.retryButton.hidden = self.retryButtonWasHidden;
         self.loadingIndicator.hidden = self.loadingIndicatorWasHidden;
     }
@@ -532,7 +515,6 @@
         } else if ([event isEqualToString:@"READY"]) {
             self.playerReady = YES;
             self.retryButton.hidden = YES;
-            self.externalButton.hidden = YES;
             self.statusLabel.text = self.playerViewportBelowTwitchMinimum
                 ? @"Поверни iPhone горизонтально, чтобы полностью увидеть плеер Twitch."
                 : @"Плеер Twitch готов. Нажми Play для запуска эфира.";
@@ -578,7 +560,6 @@
             [self.loadingIndicator stopAnimating];
             self.statusLabel.text = [NSString stringWithFormat:@"Не удалось запустить плеер Twitch: %@", detail];
             self.retryButton.hidden = NO;
-            self.externalButton.hidden = NO;
         }
     });
 }
@@ -593,7 +574,6 @@
         NSDictionary *state = (NSDictionary *)result;
         self.playerReady = YES;
         self.retryButton.hidden = YES;
-        self.externalButton.hidden = YES;
         self.isPlaying = ![state[@"paused"] boolValue];
         self.isVOD = ![state[@"live"] boolValue];
         self.playbackDuration = [state[@"duration"] doubleValue];
@@ -732,9 +712,8 @@
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(30.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (self.playerLoadGeneration != generation || self.playerReady || !self.isViewLoaded || !self.view.window) return;
         [self.loadingIndicator stopAnimating];
-        self.statusLabel.text = @"Twitch не ответил на запрос за 30 секунд. Проверь интернет или попробуй открыть эфир в Safari.";
+        self.statusLabel.text = @"Twitch не ответил за 30 секунд. Проверь соединение и нажми «Повторить загрузку».";
         self.retryButton.hidden = NO;
-        self.externalButton.hidden = NO;
     });
 }
 
@@ -766,7 +745,6 @@
     NSString *html = [NSString stringWithFormat:
         @"<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'><style>html,body{margin:0;width:100%%;height:100%%;overflow:hidden;background:#000}#twin-player{position:absolute;left:50%%;top:50%%;width:400px;height:300px;transform:translate(-50%%,-50%%) scale(1);transform-origin:center center;background:#000}iframe{position:absolute;top:0;left:0;right:0;bottom:0;width:100%%;height:100%%;border:0}</style></head><body><div id='twin-player'></div><script src='https://player.twitch.tv/js/embed/v1.js'></script><script>window.twinLoadGeneration=%lu;window.twinPlayerReady=false;window.twinPlayer=null;function notifyTwin(event,message){try{window.webkit.messageHandlers.twinPlayer.postMessage({event:event,message:String(message||''),generation:window.twinLoadGeneration});}catch(e){}}window.onerror=function(message){notifyTwin('PAGE_ERROR',message);};function fitTwitchPlayer(){var box=document.getElementById('twin-player');var vw=Math.max(1,window.innerWidth||400);var vh=Math.max(1,window.innerHeight||300);var baseWidth=Math.max(400,Math.floor(vw));var baseHeight=Math.max(300,Math.round(baseWidth*9/16));var small=(vw<400||vh<300);if(small!==window.twinLayoutSmall){window.twinLayoutSmall=small;notifyTwin(small?'LAYOUT_SMALL':'LAYOUT_OK');}box.style.width=baseWidth+'px';box.style.height=baseHeight+'px';box.style.transform='translate(-50%%,-50%%)';return {width:baseWidth,height:baseHeight};}window.onload=function(){try{if(!window.Twitch||!Twitch.Player){notifyTwin('PLAYER_ERROR','Не загрузилась библиотека Twitch Player');return;}var size=fitTwitchPlayer();var opts={width:size.width,height:size.height,parent:['localhost'],autoplay:false,muted:false,theme:'dark'};opts['%@']=%@;window.twinPlayer=new Twitch.Player('twin-player',opts);['READY','PLAY','PLAYING','PAUSE','ENDED','OFFLINE','ONLINE','PLAYBACK_BLOCKED','SEEK'].forEach(function(name){var eventCode=Twitch.Player[name];if(eventCode){window.twinPlayer.addEventListener(eventCode,function(){if(name==='READY')window.twinPlayerReady=true;notifyTwin(name);});}});window.addEventListener('resize',fitTwitchPlayer);}catch(e){window.twinPlayerError=String(e);notifyTwin('PLAYER_ERROR',e);}};</script></body></html>",
         (unsigned long)loadGeneration, contentKey, safeValue];
-    self.externalButton.hidden = YES;
     self.retryButton.hidden = YES;
     self.playerReady = NO;
     self.playbackCommandInProgress = NO;
@@ -880,21 +858,12 @@
     self.playbackCommandInProgress = NO;
     self.isPlaying = NO;
     self.retryButton.hidden = YES;
-    self.externalButton.hidden = YES;
     [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
     self.playButton.accessibilityLabel = @"Воспроизвести";
     self.statusLabel.text = @"Повторная загрузка Twitch…";
     [self.loadingIndicator startAnimating];
     [self schedulePlayerReadyTimeoutForGeneration:retryGeneration];
     [self.webView reload];
-}
-
-- (void)openInSafari {
-    NSString *urlString = self.videoID.length > 0
-        ? [NSString stringWithFormat:@"https://www.twitch.tv/videos/%@", self.videoID]
-        : (self.channelLogin.length > 0 ? [NSString stringWithFormat:@"https://www.twitch.tv/%@", self.channelLogin] : @"");
-    NSURL *url = urlString.length > 0 ? [NSURL URLWithString:urlString] : nil;
-    if (url) [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
 }
 
 - (WKWebView *)webView:(WKWebView *)webView createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration
@@ -922,7 +891,6 @@
     if (self.playerReady) {
         [self.loadingIndicator stopAnimating];
         self.retryButton.hidden = YES;
-        self.externalButton.hidden = YES;
         return;
     }
     self.statusLabel.text = @"Страница загружена. Ожидаем готовность Twitch Player…";
@@ -934,8 +902,7 @@
     self.playerLoadGeneration++;
     self.playerReady = NO;
     [self.loadingIndicator stopAnimating];
-    self.statusLabel.text = [NSString stringWithFormat:@"Не удалось загрузить видеоплеер Twitch: %@. Проверь подключение или открой канал в Safari.", error.localizedDescription ?: @"ошибка сети"];
-    self.externalButton.hidden = NO;
+    self.statusLabel.text = [NSString stringWithFormat:@"Не удалось загрузить видеоплеер Twitch: %@.", error.localizedDescription ?: @"ошибка сети"];
     self.retryButton.hidden = NO;
 }
 
@@ -945,7 +912,6 @@
     self.playerReady = NO;
     [self.loadingIndicator stopAnimating];
     self.statusLabel.text = [NSString stringWithFormat:@"Ошибка воспроизведения Twitch: %@", error.localizedDescription ?: @"ошибка"];
-    self.externalButton.hidden = NO;
     self.retryButton.hidden = NO;
 }
 
