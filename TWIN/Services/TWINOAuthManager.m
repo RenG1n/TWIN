@@ -320,6 +320,15 @@ static BOOL TWINStoreOAuthTokenPair(NSString *accessToken, NSString *refreshToke
             return;
         }
 
+        if (![response isKindOfClass:[NSHTTPURLResponse class]]) {
+            NSError *responseError = [NSError errorWithDomain:@"TWIN.OAuth" code:27
+                userInfo:@{NSLocalizedDescriptionKey:@"Twitch returned an invalid token response."}];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [strongSelf finishInteractiveAttempt:attempt success:NO error:responseError];
+            });
+            return;
+        }
+
         NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)response;
         NSError *jsonError = nil;
         NSDictionary *payload = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError] : nil;
@@ -379,8 +388,15 @@ static BOOL TWINStoreOAuthTokenPair(NSString *accessToken, NSString *refreshToke
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf || ![strongSelf isCurrentInteractiveAttempt:attempt]) return;
 
+        if (error || ![response isKindOfClass:[NSHTTPURLResponse class]]) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (completion) completion();
+            });
+            return;
+        }
+
         NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)response;
-        if (!error && httpResponse.statusCode >= 200 && httpResponse.statusCode < 300 && data.length > 0) {
+        if (httpResponse.statusCode >= 200 && httpResponse.statusCode < 300 && data.length > 0) {
             NSError *jsonError = nil;
             NSDictionary *payload = [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError];
             NSArray *users = [payload isKindOfClass:[NSDictionary class]] && [payload[@"data"] isKindOfClass:[NSArray class]] ? payload[@"data"] : nil;
@@ -657,6 +673,14 @@ static BOOL TWINStoreOAuthTokenPair(NSString *accessToken, NSString *refreshToke
     NSURLSessionDataTask *task = [[self networkSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf || ![strongSelf isCurrentDeviceFlowGeneration:generation attempt:attempt]) return;
+        if (error || ![response isKindOfClass:[NSHTTPURLResponse class]]) {
+            NSError *responseError = error ?: [NSError errorWithDomain:@"TWIN.OAuth" code:28
+                userInfo:@{NSLocalizedDescriptionKey:@"Twitch returned an invalid device-code response."}];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [strongSelf finishInteractiveAttempt:attempt success:NO error:responseError];
+            });
+            return;
+        }
         NSHTTPURLResponse *http = (NSHTTPURLResponse *)response;
         NSDictionary *payload = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
         NSDictionary *devicePayload = [payload isKindOfClass:[NSDictionary class]] ? payload : nil;
@@ -714,6 +738,17 @@ static BOOL TWINStoreOAuthTokenPair(NSString *accessToken, NSString *refreshToke
 
         NSURLSessionDataTask *task = [[self networkSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
             if (![self isCurrentDeviceFlowGeneration:generation attempt:attempt]) return;
+            if (error) {
+                [self pollDeviceCode:deviceCode scopes:scopes interval:interval expiresAt:expiresAt generation:generation attempt:attempt];
+                return;
+            }
+            if (![response isKindOfClass:[NSHTTPURLResponse class]]) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [self finishInteractiveAttempt:attempt success:NO error:[NSError errorWithDomain:@"TWIN.OAuth" code:29
+                        userInfo:@{NSLocalizedDescriptionKey:@"Twitch returned an invalid device-token response."}]];
+                });
+                return;
+            }
             NSHTTPURLResponse *http = (NSHTTPURLResponse *)response;
             NSDictionary *payload = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
             NSString *accessToken = [payload isKindOfClass:[NSDictionary class]] ? TWINOAuthStringValue(payload[@"access_token"]) : nil;
@@ -764,10 +799,6 @@ static BOOL TWINStoreOAuthTokenPair(NSString *accessToken, NSString *refreshToke
                 dispatch_async(dispatch_get_main_queue(), ^{
                     [self finishInteractiveAttempt:attempt success:NO error:[NSError errorWithDomain:@"TWIN.OAuth" code:24 userInfo:@{NSLocalizedDescriptionKey: @"Вход отменён на странице Twitch."}]];
                 });
-                return;
-            }
-            if (error) {
-                [self pollDeviceCode:deviceCode scopes:scopes interval:interval expiresAt:expiresAt generation:generation attempt:attempt];
                 return;
             }
             NSString *message = oauthError.length ? oauthError : [NSString stringWithFormat:@"Ошибка авторизации Twitch (HTTP %ld).", (long)http.statusCode];
