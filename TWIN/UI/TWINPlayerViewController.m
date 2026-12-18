@@ -250,8 +250,6 @@
         [self.miniPlayerButton.heightAnchor constraintEqualToConstant:38.0],
         [self.videoSurface.topAnchor constraintEqualToAnchor:backButton.bottomAnchor constant:12.0],
         [self.videoSurface.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-        [self.videoSurface.widthAnchor constraintGreaterThanOrEqualToConstant:400.0],
-        [self.videoSurface.heightAnchor constraintGreaterThanOrEqualToConstant:300.0],
         [self.statusLabel.topAnchor constraintEqualToAnchor:self.controlPanel.bottomAnchor constant:10.0],
         [self.statusLabel.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
         [self.statusLabel.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor],
@@ -268,9 +266,11 @@
         [self.loadingIndicator.centerXAnchor constraintEqualToAnchor:self.videoSurface.centerXAnchor]
     ]];
 
-    NSLayoutConstraint *videoMaxWidthConstraint = [self.videoSurface.widthAnchor constraintLessThanOrEqualToAnchor:self.view.widthAnchor constant:-20.0];
-    videoMaxWidthConstraint.priority = UILayoutPriorityDefaultHigh;
-    videoMaxWidthConstraint.active = YES;
+    // Fit the video viewport to the actual device width. iPhone 6 is narrower than
+    // Twitch's desktop embed minimum, so never force a 400pt surface off-screen.
+    NSLayoutConstraint *videoWidthConstraint = [self.videoSurface.widthAnchor constraintEqualToAnchor:self.view.widthAnchor constant:-20.0];
+    videoWidthConstraint.priority = UILayoutPriorityDefaultHigh;
+    videoWidthConstraint.active = YES;
     NSLayoutConstraint *videoAspectConstraint = [self.videoSurface.heightAnchor constraintEqualToAnchor:self.videoSurface.widthAnchor multiplier:(9.0 / 16.0)];
     videoAspectConstraint.priority = UILayoutPriorityDefaultHigh;
     videoAspectConstraint.active = YES;
@@ -339,10 +339,10 @@
             [self.fullscreenSurface.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
             [self.fullscreenSurface.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
             [self.fullscreenSurface.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
-            [self.webView.topAnchor constraintEqualToAnchor:self.fullscreenSurface.topAnchor],
             [self.webView.centerXAnchor constraintEqualToAnchor:self.fullscreenSurface.centerXAnchor],
-            [self.webView.heightAnchor constraintEqualToConstant:300.0],
-            [self.webView.widthAnchor constraintEqualToAnchor:self.webView.heightAnchor multiplier:(16.0 / 9.0)]
+            [self.webView.centerYAnchor constraintEqualToAnchor:self.fullscreenSurface.centerYAnchor],
+            [self.webView.widthAnchor constraintEqualToAnchor:self.fullscreenSurface.widthAnchor],
+            [self.webView.heightAnchor constraintEqualToAnchor:self.webView.widthAnchor multiplier:(9.0 / 16.0)]
         ];
         self.fullscreenControlConstraints = @[
             [self.controlPanel.topAnchor constraintEqualToAnchor:self.webView.bottomAnchor constant:0.0],
@@ -530,7 +530,7 @@
     safeValue = [safeValue substringWithRange:NSMakeRange(1, safeValue.length - 2)];
 
     NSString *html = [NSString stringWithFormat:
-        @"<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'><style>html,body{margin:0;width:100%%;height:100%%;overflow:hidden;background:#000}#twin-player{position:absolute;left:50%%;top:50%%;transform:translate(-50%%,-50%%);width:100%%;height:100%%;min-width:400px;min-height:300px;overflow:hidden;background:#000}iframe{position:absolute;top:0;left:0;right:0;bottom:0;width:100%%;height:100%%;border:0}</style></head><body><div id='twin-player'></div><script src='https://player.twitch.tv/js/embed/v1.js'></script><script>window.twinPlayerReady=false;window.twinPlayer=null;window.onload=function(){try{var opts={width:'100%%',height:'100%%',parent:['localhost'],autoplay:false,muted:false,theme:'dark'};opts['%@']=%@;window.twinPlayer=new Twitch.Player('twin-player',opts);window.twinPlayer.addEventListener(Twitch.Player.READY,function(){window.twinPlayerReady=true;});window.twinPlayer.addEventListener(Twitch.Player.PLAY,function(){window.twinPlayerReady=true;});}catch(e){window.twinPlayerError=String(e);}};</script></body></html>",
+        @"<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'><style>html,body{margin:0;width:100%%;height:100%%;overflow:hidden;background:#000}#twin-player{position:absolute;inset:0;width:100%%;height:100%%;overflow:hidden;background:#000}iframe{position:absolute;top:0;left:0;right:0;bottom:0;width:100%%;height:100%%;border:0}</style></head><body><div id='twin-player'></div><script src='https://player.twitch.tv/js/embed/v1.js'></script><script>window.twinPlayerReady=false;window.twinPlayer=null;window.onload=function(){try{var opts={width:'100%%',height:'100%%',parent:['localhost'],autoplay:false,muted:false,theme:'dark'};opts['%@']=%@;window.twinPlayer=new Twitch.Player('twin-player',opts);window.twinPlayer.addEventListener(Twitch.Player.READY,function(){window.twinPlayerReady=true;});window.twinPlayer.addEventListener(Twitch.Player.PLAY,function(){window.twinPlayerReady=true;});}catch(e){window.twinPlayerError=String(e);}};</script></body></html>",
         contentKey, safeValue];
     self.externalButton.hidden = NO;
     self.retryButton.hidden = YES;
