@@ -207,7 +207,7 @@
     [self.fullscreenButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     self.fullscreenButton.titleLabel.font = [UIFont systemFontOfSize:24.0 weight:UIFontWeightMedium];
     self.fullscreenButton.accessibilityLabel = @"Развернуть интерфейс TWIN";
-    self.fullscreenButton.accessibilityHint = @"Это полноэкранный режим TWIN. Для системного медиаплеера iOS нажмите значок полного экрана внутри видео Twitch.";
+    self.fullscreenButton.accessibilityHint = @"Разворачивает интерфейс TWIN. Для системного медиаплеера iOS используйте значок полного экрана внутри видео Twitch.";
     [self.fullscreenButton addTarget:self action:@selector(toggleFullscreen) forControlEvents:UIControlEventTouchUpInside];
 
     [self.controlPanel addSubview:self.stopButton];
@@ -431,6 +431,12 @@
         self.fullscreenWebViewWidthConstraint = nil;
         self.fullscreenWebViewHeightConstraint = nil;
     }
+    self.fullscreenButton.accessibilityLabel = self.isFullscreen
+        ? @"Свернуть интерфейс TWIN"
+        : @"Развернуть интерфейс TWIN";
+    self.fullscreenButton.accessibilityHint = self.isFullscreen
+        ? @"Возвращает плеер к обычному экрану TWIN. Системный fullscreen видео закрывается средствами Twitch."
+        : @"Разворачивает интерфейс TWIN. Для системного медиаплеера iOS используйте значок полного экрана внутри видео Twitch.";
     [self setNeedsStatusBarAppearanceUpdate];
     [self.view setNeedsLayout];
 }
