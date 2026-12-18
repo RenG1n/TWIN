@@ -61,8 +61,9 @@ jobs:
           icons = plist.get("CFBundleIcons", {})
           alternate = icons.get("CFBundleAlternateIcons", {})
           assert "AppIconFrame" in alternate, "AppIconFrame missing from built Info.plist"
+          assert "AppIconPurpleStar" in alternate, "AppIconPurpleStar missing from built Info.plist"
           assert icons.get("CFBundlePrimaryIcon"), "Primary app icon missing"
-          print("Primary and alternate app icons are registered.")
+          print("Primary icon and both alternate app icons are registered.")
           PY
 
       - name: Package unsigned IPA
