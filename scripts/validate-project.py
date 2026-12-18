@@ -125,6 +125,9 @@ require("controls:false" not in player, "do not pass undocumented Twitch embed o
 require('[livePill.topAnchor constraintEqualToAnchor:preview.topAnchor' in screen, "live badge must appear in the top-right overlay position")
 
 require("controlPanelInternalConstraints" in player and "fullscreenControlConstraints" in player, "fullscreen layout must preserve all custom player controls")
+require("constraintEqualToAnchor:self.view.widthAnchor constant:-20.0" in player and "constraintGreaterThanOrEqualToConstant:400.0" not in player, "player viewport must fit narrow iPhone 6 width")
+require("constraintEqualToAnchor:self.webView.widthAnchor multiplier:(9.0 / 16.0)" in player and "constraintEqualToConstant:300.0" not in player, "fullscreen player must scale to device dimensions")
+require("min-width:400px" not in player and "min-height:300px" not in player, "embed CSS must not crop the iPhone viewport")
 require("[self.view addSubview:self.controlPanel]" in player and "[self.videoSurface addSubview:self.controlPanel]" not in player, "TWIN controls must not cover or obscure the Twitch embed")
 require("self.controlPanel.topAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor" in player, "custom controls must be placed below the Twitch video")
 require("self.controlPanel.topAnchor constraintEqualToAnchor:self.webView.bottomAnchor" in player, "fullscreen controls must remain outside the Twitch embed")
