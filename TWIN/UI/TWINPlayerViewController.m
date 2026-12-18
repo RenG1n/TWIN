@@ -70,8 +70,8 @@
     if (!self.playerReady || !self.statusLabel) return;
 
     if (belowTwitchMinimum) {
-        self.statusLabel.text = @"Поверни iPhone горизонтально, чтобы полностью увидеть плеер Twitch.";
-    } else if ([self.statusLabel.text isEqualToString:@"Поверни iPhone горизонтально, чтобы полностью увидеть плеер Twitch."]) {
+        self.statusLabel.text = @"Плеер подогнан под размер экрана iPhone.";
+    } else if ([self.statusLabel.text isEqualToString:@"Плеер подогнан под размер экрана iPhone."]) {
         self.statusLabel.text = self.isPlaying ? @"Трансляция воспроизводится." : @"Плеер Twitch готов. Нажми Play для запуска эфира.";
     }
 }
@@ -506,7 +506,7 @@
         if (!self.isViewLoaded || !self.view.window || eventGeneration.unsignedIntegerValue != self.playerLoadGeneration) return;
         if ([event isEqualToString:@"LAYOUT_SMALL"]) {
             self.playerViewportBelowTwitchMinimum = YES;
-            self.statusLabel.text = @"Поверни iPhone горизонтально, чтобы полностью увидеть плеер Twitch.";
+            self.statusLabel.text = @"Плеер подогнан под размер экрана iPhone.";
         } else if ([event isEqualToString:@"LAYOUT_OK"]) {
             self.playerViewportBelowTwitchMinimum = NO;
             if (self.playerReady) {
@@ -516,7 +516,7 @@
             self.playerReady = YES;
             self.retryButton.hidden = YES;
             self.statusLabel.text = self.playerViewportBelowTwitchMinimum
-                ? @"Поверни iPhone горизонтально, чтобы полностью увидеть плеер Twitch."
+                ? @"Плеер подогнан под размер экрана iPhone."
                 : @"Плеер Twitch готов. Нажми Play для запуска эфира.";
             [self.loadingIndicator stopAnimating];
             [self.playButton setTitle:(self.isPlaying ? @"Ⅱ" : @"▶") forState:UIControlStateNormal];
@@ -530,7 +530,7 @@
             if ([event isEqualToString:@"PLAYING"]) {
                 [self.loadingIndicator stopAnimating];
                 self.statusLabel.text = self.playerViewportBelowTwitchMinimum
-                    ? @"Поверни iPhone горизонтально, чтобы полностью увидеть плеер Twitch."
+                    ? @"Плеер подогнан под размер экрана iPhone."
                     : @"Трансляция воспроизводится.";
             }
         } else if ([event isEqualToString:@"PAUSE"] || [event isEqualToString:@"ENDED"]) {
