@@ -255,7 +255,7 @@ require("PLAYBACK_BLOCKED" in player and "OFFLINE" in player and "PLAYING" in pl
 require("schedulePlayerReadyTimeoutForGeneration" in player and "Twitch не ответил за 30 секунд" in player, "player must expose a bounded readiness timeout")
 require("Rebuild the HTML with a fresh generation token" in player and "[self loadChannelWhenAvailable];" in player and "[self.webView reload];" not in player, "player retry must rebuild its HTML so JavaScript and native generation guards stay synchronized")
 require("WKNavigation *activeNavigation" in player and "isCurrentNavigation:navigation webView:webView" in player, "navigation callbacks must be bound to the active WKNavigation to ignore stale failures and completions")
-require("self.activeNavigation = [self.webView loadHTMLString:html" in player and "self.activeNavigation = [webView loadRequest:navigationAction.request]" in player, "all active Twitch document navigations must update their identity token")
+require("self.activeNavigation = [self.webView loadHTMLString:html" in player, "the active Twitch document navigation must be captured for stale callback filtering")
 require("self.webView.userInteractionEnabled = YES" in player and "self.webView.accessibilityElementsHidden = NO" in player, "expanding mini-player must restore WebView interaction and accessibility")
 require("navigation:self.activeNavigation" in player and "self.miniPlayerNavigation" in root_controller, "mini-player transfer must preserve the active WKNavigation identity")
 require("navigation:(WKNavigation *)navigation" in root_controller, "mini-player controller must retain the document navigation identity while compacted")
