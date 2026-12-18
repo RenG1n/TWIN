@@ -232,9 +232,10 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
         NSDictionary *stream = self.followedStreamsByLogin[login];
         UIImageView *preview = index < self.followedChannelPreviewViews.count ? self.followedChannelPreviewViews[index] : nil;
         if (!isLive) {
-            streamTitleLabel.text = [channel[@"broadcaster_login"] isKindOfClass:[NSString class]] ? [NSString stringWithFormat:@"@%@", channel[@"broadcaster_login"]] : @"Канал Twitch";
+            streamTitleLabel.text = @"Не в эфире";
             NSString *followedAt = [channel[@"followed_at"] isKindOfClass:[NSString class]] ? channel[@"followed_at"] : @"";
-            streamDetailLabel.text = followedAt.length > 0 ? @"Подписка на канал" : @"Не в эфире";
+            NSString *followDate = followedAt.length >= 10 ? [followedAt substringToIndex:10] : @"";
+            streamDetailLabel.text = followDate.length > 0 ? [NSString stringWithFormat:@"Подписка с %@", followDate] : @"Офлайн";
             if (preview) {
                 TWINCancelImageTaskForView(preview);
                 preview.image = nil;
