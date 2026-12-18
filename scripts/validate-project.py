@@ -258,7 +258,7 @@ require("new MutationObserver" in player_page and "fullscreenObserver.observe(do
 require('self.fullscreenButton.accessibilityLabel = @"Развернуть интерфейс TWIN"' in player and 'self.fullscreenButton.accessibilityHint = @"Разворачивает интерфейс TWIN. Для системного медиаплеера iOS используйте значок полного экрана внутри видео Twitch."' in player, "TWIN fullscreen action must be distinguished from Twitch’s native iOS media fullscreen control")
 require("getQualities()" in player and "setQuality(" in player, "custom player must expose Twitch-provided quality options")
 require("getCurrentTime()" in player and "getDuration()" in player and "seek(" in player, "VOD playback must expose time, duration and seeking")
-require("normalizedVideoID" in player and 'contentValue = [@"v" stringByAppendingString:normalizedVideoID];' in player, "Twitch VOD embed must prefix Helix numeric video IDs with v before creating the player")
+require("normalizedVideoID" in player and 'queryItemWithName:@"video" value:normalizedVideoID' in player, "Twitch VOD hosted player URL must receive the validated Helix numeric video ID")
 require('@"Некорректный ID записи Twitch."' in player and "[digits invertedSet]" in player, "VOD embed must reject malformed video IDs before interpolating them into the player configuration")
 require("if (!self.isVOD || self.playbackDuration <= 0.0) return;" in player, "live streams must not expose unsupported VOD seeking")
 require("togglePlayback" in player and "stopPlayback" in player and "showQualitySettings" in player, "custom player controls are incomplete")
