@@ -356,7 +356,8 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
         case TWINScreenTypeFollowing: [self buildFollowingScreen]; break;
         case TWINScreenTypeSearch: [self buildSearchScreen]; break;
         case TWINScreenTypeProfile: [self buildProfileScreen]; break;
-        case TWINScreenTypeSettings: [self buildSettingsScreen]; break;\n        case TWINScreenTypeAccessibility: [self buildDiagnosticsScreen]; break;
+        case TWINScreenTypeSettings: [self buildSettingsScreen]; break;
+        case TWINScreenTypeAccessibility: [self buildDiagnosticsScreen]; break;
     }
 }
 
