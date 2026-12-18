@@ -160,6 +160,9 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
                     return;
                 }
                 [self processBufferedLines];
+                // Processing a complete IRC frame can close or replace this stream.
+                // Do not query the old stream again after that transition.
+                if (stream != self.readStream) return;
             } else if (count < 0) {
                 [self failWithMessage:@"Ошибка чтения защищённого соединения чата."];
                 return;
