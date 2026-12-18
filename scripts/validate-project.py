@@ -214,7 +214,7 @@ require("controls:false" not in player, "do not pass undocumented Twitch embed o
 require('[livePill.topAnchor constraintEqualToAnchor:preview.topAnchor' in screen, "live badge must appear in the top-right overlay position")
 
 require("controlPanelInternalConstraints" in player and "fullscreenControlConstraints" in player, "fullscreen layout must preserve all custom player controls")
-require("constraintEqualToAnchor:self.view.widthAnchor constant:-20.0" in player and "constraintGreaterThanOrEqualToConstant:400.0" in player, "regular Twitch player viewport must preserve its 400pt minimum width")
+require("constraintEqualToAnchor:self.view.widthAnchor constant:-20.0" in player and "videoWidthConstraint.priority = UILayoutPriorityRequired" in player and "videoMinimumWidthConstraint" not in player, "visible Twitch viewport must fit the device width while the iframe retains its internal minimum")
 require("fullscreenPlayerSizeForContainerSize" in player and "fullscreenWebViewWidthConstraint.constant" in player and "fullscreenWebViewHeightConstraint.constant" in player, "fullscreen Twitch player must recompute dimensions on rotation")
 require("constraintEqualToAnchor:self.fullscreenSurface.centerYAnchor constant:-29.0" in player and "self.controlPanel.bottomAnchor constraintEqualToAnchor:self.fullscreenSurface.bottomAnchor" in player, "fullscreen controls must fit below the video instead of falling off-screen")
 require("var baseWidth=400" in player and "var baseHeight=300" in player and "scale('+scale" in player, "Twitch embed must keep the documented CSS viewport while scaling its visual presentation")
