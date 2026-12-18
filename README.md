@@ -2,7 +2,7 @@
 
 ## Current build
 - App version: **0.2.0 beta** (iPhone 6 / iOS 12.5.8).
-- The beta build includes QR-based Twitch Device Code login and the official Twitch embedded video player. The Home feed supports live preview thumbnails, viewer counts, channel avatars and local favorites. The custom player includes play/pause, stop, a VOD-only seek timeline, Twitch-provided quality selection, an app-level fullscreen layout and a mini-player. VoiceOver labels cover the player and chat controls; the VOD timeline exposes the current position and duration, while live playback announces that seeking is unavailable. Actual playback, fullscreen and chat still require validation on an iPhone 6 running iOS 12.5.8.
+- The beta build includes QR-based Twitch Device Code login and the official Twitch embedded video player. The Home feed supports live preview thumbnails, viewer counts, channel avatars and local favorites. The custom player includes play/pause, stop, a VOD-only seek timeline, Twitch-provided quality selection, an app-level fullscreen layout and a mini-player. VoiceOver labels cover the player, chat, mini-player and tab controls; the VOD timeline exposes the current position and duration, while live playback announces that seeking is unavailable. Non-interactive embedded mini-player controls are hidden from VoiceOver to avoid dead-end elements. Actual playback, fullscreen and chat still require validation on an iPhone 6 running iOS 12.5.8.
 
 
 Native Twitch companion client prototype for **iPhone 6 / iOS 12.5.8**.
