@@ -192,6 +192,7 @@
     self.timelineSlider.minimumTrackTintColor = TWINColorPurple();
     self.timelineSlider.maximumTrackTintColor = [UIColor colorWithWhite:1.0 alpha:0.32];
     self.timelineSlider.thumbTintColor = [UIColor whiteColor];
+    self.timelineSlider.continuous = YES;
     [self.timelineSlider addTarget:self action:@selector(timelineValueChanged:) forControlEvents:UIControlEventValueChanged];
     [self.timelineSlider addTarget:self action:@selector(timelineTouchEnded:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
 
@@ -326,24 +327,24 @@
     self.controlPanelInternalConstraints = @[
         [self.stopButton.leadingAnchor constraintEqualToAnchor:self.controlPanel.leadingAnchor constant:4.0],
         [self.stopButton.centerYAnchor constraintEqualToAnchor:self.controlPanel.centerYAnchor],
-        [self.stopButton.widthAnchor constraintEqualToConstant:28.0],
+        [self.stopButton.widthAnchor constraintEqualToConstant:26.0],
         [self.stopButton.heightAnchor constraintEqualToConstant:32.0],
         [self.timeLabel.leadingAnchor constraintEqualToAnchor:self.stopButton.trailingAnchor constant:2.0],
-        [self.timeLabel.centerYAnchor constraintEqualToAnchor:self.stopButton.centerYAnchor],
-        [self.timeLabel.widthAnchor constraintEqualToConstant:68.0],
-        [self.playButton.centerXAnchor constraintEqualToAnchor:self.controlPanel.centerXAnchor],
+        [self.timeLabel.centerYAnchor constraintEqualToAnchor:self.controlPanel.centerYAnchor],
+        [self.timeLabel.widthAnchor constraintEqualToConstant:54.0],
+        [self.playButton.leadingAnchor constraintEqualToAnchor:self.timeLabel.trailingAnchor constant:3.0],
         [self.playButton.centerYAnchor constraintEqualToAnchor:self.controlPanel.centerYAnchor],
-        [self.playButton.widthAnchor constraintGreaterThanOrEqualToConstant:48.0],
+        [self.playButton.widthAnchor constraintEqualToConstant:38.0],
         [self.playButton.heightAnchor constraintEqualToConstant:36.0],
-        [self.timelineSlider.leadingAnchor constraintEqualToAnchor:self.playButton.trailingAnchor constant:6.0],
-        [self.timelineSlider.trailingAnchor constraintEqualToAnchor:self.settingsButton.leadingAnchor constant:-4.0],
-        [self.timelineSlider.centerYAnchor constraintEqualToAnchor:self.stopButton.centerYAnchor],
-        [self.settingsButton.trailingAnchor constraintEqualToAnchor:self.fullscreenButton.leadingAnchor constant:-2.0],
-        [self.settingsButton.centerYAnchor constraintEqualToAnchor:self.stopButton.centerYAnchor],
+        [self.timelineSlider.leadingAnchor constraintEqualToAnchor:self.playButton.trailingAnchor constant:5.0],
+        [self.timelineSlider.trailingAnchor constraintEqualToAnchor:self.settingsButton.leadingAnchor constant:-5.0],
+        [self.timelineSlider.centerYAnchor constraintEqualToAnchor:self.controlPanel.centerYAnchor],
+        [self.settingsButton.trailingAnchor constraintEqualToAnchor:self.fullscreenButton.leadingAnchor constant:-3.0],
+        [self.settingsButton.centerYAnchor constraintEqualToAnchor:self.controlPanel.centerYAnchor],
         [self.settingsButton.widthAnchor constraintEqualToConstant:30.0],
         [self.settingsButton.heightAnchor constraintEqualToConstant:34.0],
-        [self.fullscreenButton.trailingAnchor constraintEqualToAnchor:self.controlPanel.trailingAnchor constant:-2.0],
-        [self.fullscreenButton.centerYAnchor constraintEqualToAnchor:self.stopButton.centerYAnchor],
+        [self.fullscreenButton.trailingAnchor constraintEqualToAnchor:self.controlPanel.trailingAnchor constant:-3.0],
+        [self.fullscreenButton.centerYAnchor constraintEqualToAnchor:self.controlPanel.centerYAnchor],
         [self.fullscreenButton.widthAnchor constraintEqualToConstant:30.0],
         [self.fullscreenButton.heightAnchor constraintEqualToConstant:34.0]
     ];
@@ -744,7 +745,7 @@
     self.playerLoadGeneration += 1;
     NSUInteger loadGeneration = self.playerLoadGeneration;
     NSString *html = [NSString stringWithFormat:
-        @"<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'><style>html,body{margin:0;width:100%%;height:100%%;overflow:hidden;background:#000}#twin-player{position:absolute;left:50%%;top:50%%;width:400px;height:300px;transform:translate(-50%%,-50%%) scale(1);transform-origin:center center;background:#000}iframe{position:absolute;top:0;left:0;right:0;bottom:0;width:100%%;height:100%%;border:0}</style></head><body><div id='twin-player'></div><script src='https://player.twitch.tv/js/embed/v1.js'></script><script>window.twinLoadGeneration=%lu;window.twinPlayerReady=false;window.twinPlayer=null;function notifyTwin(event,message){try{window.webkit.messageHandlers.twinPlayer.postMessage({event:event,message:String(message||''),generation:window.twinLoadGeneration});}catch(e){}}window.onerror=function(message){notifyTwin('PAGE_ERROR',message);};function fitTwitchPlayer(){var box=document.getElementById('twin-player');var vw=Math.max(1,window.innerWidth||400);var vh=Math.max(1,window.innerHeight||300);var baseWidth=400;var baseHeight=300;var scale=Math.min(1,vw/baseWidth,vh/baseHeight);var small=(vw<400||vh<300);if(small!==window.twinLayoutSmall){window.twinLayoutSmall=small;notifyTwin(small?'LAYOUT_SMALL':'LAYOUT_OK');}box.style.width=baseWidth+'px';box.style.height=baseHeight+'px';box.style.transform='translate(-50%%,-50%%) scale('+scale+')';return {width:baseWidth,height:baseHeight};}window.onload=function(){try{if(!window.Twitch||!Twitch.Player){notifyTwin('PLAYER_ERROR','Не загрузилась библиотека Twitch Player');return;}var size=fitTwitchPlayer();var opts={width:size.width,height:size.height,parent:['localhost'],autoplay:false,muted:false,theme:'dark'};opts['%@']=%@;window.twinPlayer=new Twitch.Player('twin-player',opts);['READY','PLAY','PLAYING','PAUSE','ENDED','OFFLINE','ONLINE','PLAYBACK_BLOCKED','SEEK'].forEach(function(name){var eventCode=Twitch.Player[name];if(eventCode){window.twinPlayer.addEventListener(eventCode,function(){if(name==='READY')window.twinPlayerReady=true;notifyTwin(name);});}});window.addEventListener('resize',fitTwitchPlayer);}catch(e){window.twinPlayerError=String(e);notifyTwin('PLAYER_ERROR',e);}};</script></body></html>",
+        @"<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'><style>html,body{margin:0;width:100%%;height:100%%;overflow:hidden;background:#000}#twin-player{position:absolute;left:50%%;top:50%%;width:400px;height:300px;transform:translate(-50%%,-50%%) scale(1);transform-origin:center center;background:#000}iframe{position:absolute;top:0;left:0;right:0;bottom:0;width:100%%;height:100%%;border:0}</style></head><body><div id='twin-player'></div><script>window.twinLoadGeneration=%lu;window.twinPlayerReady=false;window.twinPlayer=null;function notifyTwin(event,message){try{window.webkit.messageHandlers.twinPlayer.postMessage({event:event,message:String(message||''),generation:window.twinLoadGeneration});}catch(e){}}window.onerror=function(message){notifyTwin('PAGE_ERROR',message);};function fitTwitchPlayer(){var box=document.getElementById('twin-player');var vw=Math.max(1,window.innerWidth||400);var vh=Math.max(1,window.innerHeight||300);var baseWidth=400;var baseHeight=300;var scale=Math.min(1,vw/baseWidth,vh/baseHeight);var small=(vw<400||vh<300);if(small!==window.twinLayoutSmall){window.twinLayoutSmall=small;notifyTwin(small?'LAYOUT_SMALL':'LAYOUT_OK');}box.style.width=baseWidth+'px';box.style.height=baseHeight+'px';box.style.transform='translate(-50%%,-50%%) scale('+scale+')';return {width:baseWidth,height:baseHeight};}function createTwitchPlayer(){try{if(!window.Twitch||!Twitch.Player){notifyTwin('PLAYER_ERROR','Не удалось загрузить библиотеку Twitch Player');return;}var size=fitTwitchPlayer();var opts={width:size.width,height:size.height,parent:[window.location.hostname||'localhost'],autoplay:false,muted:false,theme:'dark'};opts['%@']=%@;window.twinPlayer=new Twitch.Player('twin-player',opts);['READY','PLAY','PLAYING','PAUSE','ENDED','OFFLINE','ONLINE','PLAYBACK_BLOCKED','SEEK'].forEach(function(name){var eventCode=Twitch.Player[name];if(eventCode){window.twinPlayer.addEventListener(eventCode,function(){if(name==='READY')window.twinPlayerReady=true;notifyTwin(name);});}});window.addEventListener('resize',fitTwitchPlayer);}catch(e){window.twinPlayerError=String(e);notifyTwin('PLAYER_ERROR',e);}}var twitchScript=document.createElement('script');twitchScript.src='https://player.twitch.tv/js/embed/v1.js';twitchScript.onload=createTwitchPlayer;twitchScript.onerror=function(){notifyTwin('PLAYER_ERROR','Не удалось загрузить player.twitch.tv. Проверь соединение и DNS.');};document.head.appendChild(twitchScript);</script></body></html>",
         (unsigned long)loadGeneration, contentKey, safeValue];
     self.retryButton.hidden = YES;
     self.playerReady = NO;
