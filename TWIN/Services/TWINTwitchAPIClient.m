@@ -8,6 +8,7 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
 @property (atomic, assign) NSUInteger credentialGeneration;
 - (NSURLSession *)networkSession;
 - (BOOL)hasCurrentCredentialsForClientID:(NSString *)clientID accessToken:(NSString *)accessToken generation:(NSUInteger)generation;
+- (BOOL)captureCredentialsWithClientID:(NSString **)clientID accessToken:(NSString **)accessToken generation:(NSUInteger *)generation;
 - (void)requestFollowedStreamsForUserID:(NSString *)userID
                               clientID:(NSString *)clientID
                            accessToken:(NSString *)accessToken
@@ -64,6 +65,16 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
             [self.clientID isEqualToString:clientID] &&
             [self.accessToken isEqualToString:accessToken];
     }
+}
+
+- (BOOL)captureCredentialsWithClientID:(NSString **)clientID accessToken:(NSString **)accessToken generation:(NSUInteger *)generation {
+    if (!clientID || !accessToken || !generation) return NO;
+    @synchronized (self) {
+        *clientID = [self.clientID copy] ?: @"";
+        *accessToken = [self.accessToken copy] ?: @"";
+        *generation = self.credentialGeneration;
+    }
+    return [*clientID length] > 0 && [*accessToken length] > 0;
 }
 
 - (void)searchChannelsWithQuery:(NSString *)query completion:(TWINAPICompletion)completion {
@@ -240,7 +251,11 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
 
 - (void)getFollowedChannelsAfterCursor:(NSString *)cursor completion:(TWINAPIPaginatedCompletion)completion {
     NSString *userID = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINUserID"] ?: @"";
-    if (self.clientID.length == 0 || self.accessToken.length == 0 || userID.length == 0) {
+    NSString *clientID = @"";
+    NSString *accessToken = @"";
+    NSUInteger credentialGeneration = 0;
+    BOOL hasCredentials = [self captureCredentialsWithClientID:&clientID accessToken:&accessToken generation:&credentialGeneration];
+    if (!hasCredentials || userID.length == 0) {
         NSError *error = [NSError errorWithDomain:@"TWIN.API" code:23
             userInfo:@{NSLocalizedDescriptionKey:@"Для загрузки подписок нужен вход в Twitch и Client ID."}];
         dispatch_async(dispatch_get_main_queue(), ^{ if (completion) completion(nil, nil, error); });
@@ -266,12 +281,25 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:components.URL
         cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:20.0];
     request.HTTPMethod = @"GET";
-    [request setValue:self.clientID forHTTPHeaderField:@"Client-Id"];
-    [request setValue:[NSString stringWithFormat:@"Bearer %@", self.accessToken] forHTTPHeaderField:@"Authorization"];
+    [request setValue:clientID forHTTPHeaderField:@"Client-Id"];
+    [request setValue:[NSString stringWithFormat:@"Bearer %@", accessToken] forHTTPHeaderField:@"Authorization"];
     [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
 
+    __weak typeof(self) weakSelf = self;
     NSURLSessionDataTask *task = [[self networkSession] dataTaskWithRequest:request
         completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable networkError) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+
+        NSString *currentUserID = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINUserID"] ?: @"";
+        BOOL sameSession = [strongSelf hasCurrentCredentialsForClientID:clientID accessToken:accessToken generation:credentialGeneration] &&
+            [currentUserID isEqualToString:userID];
+        if (!sameSession) {
+            NSError *sessionError = [NSError errorWithDomain:@"TWIN.API" code:39
+                userInfo:@{NSLocalizedDescriptionKey:@"Twitch account or authorization changed while loading followed channels. Refresh the list to continue."}];
+            dispatch_async(dispatch_get_main_queue(), ^{ if (completion) completion(nil, nil, sessionError); });
+            return;
+        }
         if (networkError) {
             dispatch_async(dispatch_get_main_queue(), ^{ if (completion) completion(nil, nil, networkError); });
             return;
@@ -290,7 +318,8 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
             [payload[@"data"] isKindOfClass:[NSArray class]] ? payload[@"data"] : nil;
 
         if (httpResponse.statusCode < 200 || httpResponse.statusCode >= 300) {
-            NSString *message = [payload isKindOfClass:[NSDictionary class]] ? payload[@"message"] : nil;
+            NSString *message = [payload isKindOfClass:[NSDictionary class]] &&
+                [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : nil;
             if (httpResponse.statusCode == 401) {
                 message = @"Twitch не разрешил прочитать подписки. Проверь разрешение user:read:follows: выйди из аккаунта и войди снова.";
             } else if (message.length == 0) {
