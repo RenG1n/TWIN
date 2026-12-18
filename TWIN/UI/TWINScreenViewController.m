@@ -5,8 +5,25 @@
 #import "TWINPlayerViewController.h"
 #import "../Services/TWINOAuthManager.h"
 #import "../Services/TWINTwitchAPIClient.h"
+#import "../Services/TWINChatManager.h"
 #import <CoreImage/CoreImage.h>
 
+
+static NSString * const TWINErrorHistoryDefaultsKey = @"TWINErrorHistory";
+
+static void TWINRecordError(NSString *code, NSString *message) {
+    if (code.length == 0) return;
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    NSMutableArray *history = [[defaults arrayForKey:TWINErrorHistoryDefaultsKey] mutableCopy] ?: [NSMutableArray array];
+    NSDictionary *entry = @{
+        @"code": code,
+        @"message": message ?: @"",
+        @"date": @([[NSDate date] timeIntervalSince1970])
+    };
+    [history insertObject:entry atIndex:0];
+    if (history.count > 100) [history removeObjectsInRange:NSMakeRange(100, history.count - 100)];
+    [defaults setObject:history forKey:TWINErrorHistoryDefaultsKey];
+}
 
 static char TWINFeedImageTaskAssociationKey;
 static char TWINFeedImageRequestAssociationKey;
@@ -168,7 +185,7 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
 
 @end
 
-@interface TWINScreenViewController () <UIGestureRecognizerDelegate>
+@interface TWINScreenViewController () <UIGestureRecognizerDelegate, TWINChatManagerDelegate>
 @property (nonatomic, strong) UIStackView *contentStack;
 @property (nonatomic, weak) UIScrollView *mainScrollView;
 @property (nonatomic, strong) UIRefreshControl *feedRefreshControl;
@@ -207,6 +224,19 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
 @property (nonatomic, strong) UILabel *profileDetailLabel;
 @property (nonatomic, assign) NSUInteger profileRequestGeneration;
 @property (nonatomic, copy) NSString *screenStateSignature;
+@property (nonatomic, strong) UIProgressView *diagnosticProgressView;
+@property (nonatomic, strong) UILabel *diagnosticStatusLabel;
+@property (nonatomic, strong) UIButton *diagnosticStartButton;
+@property (nonatomic, strong) UIStackView *diagnosticResultsStack;
+@property (nonatomic, strong) TWINChatManager *diagnosticChatManager;
+@property (nonatomic, assign) NSUInteger diagnosticGeneration;
+@property (nonatomic, assign) BOOL diagnosticRunning;
+@property (nonatomic, copy) NSString *diagnosticUsername;
+@property (nonatomic, copy) NSString *diagnosticChannelLogin;
+@property (nonatomic, copy) NSString *diagnosticAccessToken;
+@property (nonatomic, copy) NSString *diagnosticClientID;
+@property (nonatomic, copy) NSArray<NSString *> *diagnosticScopes;
+
 - (void)loadTopStreams;
 - (void)loadFollowedStreams;
 - (void)appendNextFollowedStreamBatch;
@@ -326,7 +356,7 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
         case TWINScreenTypeFollowing: [self buildFollowingScreen]; break;
         case TWINScreenTypeSearch: [self buildSearchScreen]; break;
         case TWINScreenTypeProfile: [self buildProfileScreen]; break;
-        case TWINScreenTypeSettings: [self buildSettingsScreen]; break;
+        case TWINScreenTypeSettings: [self buildSettingsScreen]; break;\n        case TWINScreenTypeAccessibility: [self buildDiagnosticsScreen]; break;
     }
 }
 
@@ -949,6 +979,7 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
         detail:@"TWIN использует официальный встроенный плеер Twitch. Качество выбирается в меню самого плеера; публичный API Twitch не предоставляет TWIN прямой поток для отдельного нативного AVPlayer. Системный fullscreen зависит от WebKit и версии iOS."]];
     [self.contentStack addArrangedSubview:[self buildAppIconPicker]];
     [self.contentStack addArrangedSubview:[self buildTwitchClientIDCard]];
+    [self.contentStack addArrangedSubview:[self buildErrorHistoryCard]];
 
     BOOL signedIn = [[TWINOAuthManager sharedManager] storedAccessToken].length > 0;
     BOOL hasClientID = [self configuredTwitchClientID].length > 0;
@@ -961,6 +992,273 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
                 : @"Гостевой режим активен. Добавь Client ID, чтобы включить Twitch API и OAuth."));
     NSString *appVersion = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"—";
     [self.contentStack addArrangedSubview:[self cardWithTitle:[NSString stringWithFormat:@"Версия %@", appVersion] detail:status]];
+}
+
+
+- (UIView *)buildErrorHistoryCard {
+    UIView *card = [self cardWithTitle:@"История ошибок" detail:@"Здесь сохраняются коды ошибок диагностики и проблемы воспроизведения. Токены и Client Secret не записываются."];
+    UIButton *open = [self primaryButtonWithTitle:@"Открыть историю ошибок" action:@selector(showErrorHistory)];
+    open.translatesAutoresizingMaskIntoConstraints = NO;
+    [card addSubview:open];
+    [NSLayoutConstraint activateConstraints:@[
+        [open.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:14.0],
+        [open.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-14.0],
+        [open.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-12.0],
+        [open.heightAnchor constraintEqualToConstant:38.0]
+    ]];
+    return card;
+}
+
+- (void)showErrorHistory {
+    NSArray<NSDictionary *> *history = [[NSUserDefaults standardUserDefaults] arrayForKey:TWINErrorHistoryDefaultsKey] ?: @[];
+    NSMutableArray<NSString *> *rows = [NSMutableArray array];
+    NSDateFormatter *formatter = [[NSDateFormatter alloc] init];
+    formatter.dateStyle = NSDateFormatterShortStyle;
+    formatter.timeStyle = NSDateFormatterShortStyle;
+    for (NSDictionary *entry in [history subarrayWithRange:NSMakeRange(0, MIN(history.count, 25))]) {
+        NSDate *date = [NSDate dateWithTimeIntervalSince1970:[entry[@"date"] doubleValue]];
+        [rows addObject:[NSString stringWithFormat:@"%@  %@\n%@", [formatter stringFromDate:date], entry[@"code"] ?: @"TWIN-????", entry[@"message"] ?: @""]];
+    }
+    NSString *message = rows.count ? [rows componentsJoinedByString:@"\n\n"] : @"Ошибок пока нет. Запусти проверку во вкладке «Спец. возможности».";
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"История ошибок" message:message preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Закрыть" style:UIAlertActionStyleCancel handler:nil]];
+    if (history.count > 0) {
+        [alert addAction:[UIAlertAction actionWithTitle:@"Очистить" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+            [[NSUserDefaults standardUserDefaults] removeObjectForKey:TWINErrorHistoryDefaultsKey];
+        }]];
+    }
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)buildDiagnosticsScreen {
+    [self addHeader:@"Специальные возможности" subtitle:@"Проверка соединения Twitch, аккаунта, трансляции и чата без открытия видеоплеера."];
+    UIView *card = [[UIView alloc] initWithFrame:CGRectZero];
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    card.backgroundColor = TWINColorSurface();
+    card.layer.cornerRadius = 16.0;
+    card.layer.masksToBounds = YES;
+
+    UILabel *title = [self labelWithText:@"Комплексная проверка TWIN" size:17.0 weight:UIFontWeightSemibold color:TWINColorTextPrimary()];
+    UILabel *detail = [self labelWithText:@"Приложение проверит авторизацию, Twitch API, доступность Embed-узла и подключение к IRC-чату случайного активного канала. Сообщения в чат отправляться не будут." size:12.0 weight:UIFontWeightRegular color:TWINColorTextSecondary()];
+    detail.numberOfLines = 0;
+    self.diagnosticProgressView = [[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleDefault];
+    self.diagnosticProgressView.progressTintColor = TWINColorPurple();
+    self.diagnosticProgressView.trackTintColor = TWINColorBackground();
+    self.diagnosticProgressView.progress = 0.0;
+    self.diagnosticStatusLabel = [self labelWithText:@"Проверка ещё не запускалась." size:12.0 weight:UIFontWeightMedium color:TWINColorTextSecondary()];
+    self.diagnosticStatusLabel.numberOfLines = 0;
+    self.diagnosticStartButton = [self primaryButtonWithTitle:@"Проверить на ошибки" action:@selector(startDiagnostics)];
+    self.diagnosticStartButton.translatesAutoresizingMaskIntoConstraints = NO;
+    self.diagnosticResultsStack = [[UIStackView alloc] initWithFrame:CGRectZero];
+    self.diagnosticResultsStack.translatesAutoresizingMaskIntoConstraints = NO;
+    self.diagnosticResultsStack.axis = UILayoutConstraintAxisVertical;
+    self.diagnosticResultsStack.spacing = 8.0;
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[title, detail, self.diagnosticProgressView, self.diagnosticStatusLabel, self.diagnosticStartButton, self.diagnosticResultsStack]];
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.spacing = 13.0;
+    [card addSubview:stack];
+    [NSLayoutConstraint activateConstraints:@[
+        [stack.topAnchor constraintEqualToAnchor:card.topAnchor constant:16.0],
+        [stack.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16.0],
+        [stack.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16.0],
+        [stack.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-16.0],
+        [self.diagnosticStartButton.heightAnchor constraintEqualToConstant:44.0]
+    ]];
+    [self.contentStack addArrangedSubview:card];
+    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Что проверяется" detail:@"1. Подключение к Twitch и действительность токена.\n2. Доступ к Twitch API и поиск случайного эфира.\n3. Доступность Twitch Embed по HTTPS (без показа видео).\n4. TLS/IRC-подключение к чату выбранного канала."]];
+}
+
+- (void)addDiagnosticResult:(NSString *)title detail:(NSString *)detail success:(BOOL)success code:(NSString *)code {
+    NSString *symbol = success ? @"✓" : @"!";
+    NSString *message = [NSString stringWithFormat:@"%@ %@\n%@", symbol, title, detail ?: @""];
+    UILabel *label = [self labelWithText:message size:12.0 weight:UIFontWeightMedium color:success ? TWINColorTextPrimary() : [UIColor colorWithRed:0.95 green:0.42 blue:0.38 alpha:1.0]];
+    label.numberOfLines = 0;
+    [self.diagnosticResultsStack addArrangedSubview:label];
+    if (!success && code.length > 0) TWINRecordError(code, detail);
+}
+
+- (void)setDiagnosticProgress:(float)value status:(NSString *)status {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        self.diagnosticProgressView.progress = value;
+        self.diagnosticStatusLabel.text = status;
+    });
+}
+
+- (void)startDiagnostics {
+    if (self.diagnosticRunning) return;
+    self.diagnosticRunning = YES;
+    self.diagnosticGeneration += 1;
+    NSUInteger generation = self.diagnosticGeneration;
+    [self.diagnosticChatManager stop];
+    self.diagnosticChatManager = nil;
+    for (UIView *view in self.diagnosticResultsStack.arrangedSubviews.copy) {
+        [self.diagnosticResultsStack removeArrangedSubview:view];
+        [view removeFromSuperview];
+    }
+    self.diagnosticProgressView.progress = 0.0;
+    self.diagnosticStartButton.enabled = NO;
+    [self.diagnosticStartButton setTitle:@"Выполняется проверка…" forState:UIControlStateNormal];
+
+    self.diagnosticAccessToken = [[TWINOAuthManager sharedManager] storedAccessToken] ?: @"";
+    self.diagnosticClientID = [self configuredTwitchClientID] ?: @"";
+    if (self.diagnosticClientID.length == 0) {
+        [self addDiagnosticResult:@"Client ID не настроен" detail:@"Добавь Twitch Client ID в Настройках." success:NO code:@"TWIN-D001"];
+        [self finishDiagnostics:generation summary:@"Проверка остановлена: отсутствует Client ID."];
+        return;
+    }
+    if (self.diagnosticAccessToken.length == 0) {
+        [self addDiagnosticResult:@"Аккаунт не подключён" detail:@"Войди в Twitch на вкладке «Профиль»." success:NO code:@"TWIN-D002"];
+        [self finishDiagnostics:generation summary:@"Проверка остановлена: нет авторизации."];
+        return;
+    }
+    [self setDiagnosticProgress:0.1 status:@"1/4 · Проверяем авторизацию Twitch…"];
+    NSURL *url = [NSURL URLWithString:@"https://id.twitch.tv/oauth2/validate"];
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:15.0];
+    [request setValue:[@"OAuth " stringByAppendingString:self.diagnosticAccessToken] forHTTPHeaderField:@"Authorization"];
+    __weak typeof(self) weakSelf = self;
+    [[[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || strongSelf.diagnosticGeneration != generation) return;
+        NSHTTPURLResponse *http = [response isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)response : nil;
+        NSDictionary *json = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+        if (error || http.statusCode != 200 || ![json isKindOfClass:[NSDictionary class]]) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [strongSelf addDiagnosticResult:@"Авторизация Twitch недоступна" detail:error.localizedDescription ?: [NSString stringWithFormat:@"HTTP %ld от OAuth validate.", (long)http.statusCode] success:NO code:@"TWIN-D003"];
+                [strongSelf finishDiagnostics:generation summary:@"Не удалось проверить токен Twitch."];
+            });
+            return;
+        }
+        NSString *returnedClientID = [json[@"client_id"] isKindOfClass:[NSString class]] ? json[@"client_id"] : @"";
+        NSString *login = [json[@"login"] isKindOfClass:[NSString class]] ? json[@"login"] : @"";
+        NSArray *scopes = [json[@"scopes"] isKindOfClass:[NSArray class]] ? json[@"scopes"] : @[];
+        strongSelf.diagnosticUsername = login.lowercaseString;
+        strongSelf.diagnosticScopes = scopes;
+        if (![returnedClientID isEqualToString:strongSelf.diagnosticClientID]) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [strongSelf addDiagnosticResult:@"Client ID не совпадает" detail:@"Токен Twitch выдан другому приложению. Проверь Client ID в настройках." success:NO code:@"TWIN-D004"];
+                [strongSelf finishDiagnostics:generation summary:@"Неверная пара Client ID и токена."];
+            });
+            return;
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [strongSelf addDiagnosticResult:@"Аккаунт Twitch подключён" detail:[NSString stringWithFormat:@"Вход выполнен как %@.", login.length ? login : @"неизвестный пользователь"] success:YES code:nil];
+            [[TWINTwitchAPIClient sharedClient] configureWithClientID:strongSelf.diagnosticClientID accessToken:strongSelf.diagnosticAccessToken];
+            [strongSelf setDiagnosticProgress:0.3 status:@"2/4 · Ищем случайную активную трансляцию…"];
+            [strongSelf runStreamAPICheckForGeneration:generation];
+        });
+    }] resume];
+}
+
+- (void)runStreamAPICheckForGeneration:(NSUInteger)generation {
+    __weak typeof(self) weakSelf = self;
+    [[TWINTwitchAPIClient sharedClient] getTopStreamsWithCompletion:^(NSArray<NSDictionary *> *items, NSError *error) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || strongSelf.diagnosticGeneration != generation) return;
+        if (error || items.count == 0) {
+            [strongSelf addDiagnosticResult:@"Twitch API не вернул эфиры" detail:error.localizedDescription ?: @"Список активных трансляций пуст." success:NO code:@"TWIN-D006"];
+            [strongSelf finishDiagnostics:generation summary:@"Не удалось получить активные эфиры Twitch."];
+            return;
+        }
+        NSUInteger index = (NSUInteger)arc4random_uniform((uint32_t)items.count);
+        NSDictionary *stream = items[index];
+        NSString *login = [stream[@"user_login"] isKindOfClass:[NSString class]] ? [stream[@"user_login"] lowercaseString] : @"";
+        NSString *name = [stream[@"user_name"] isKindOfClass:[NSString class]] ? stream[@"user_name"] : login;
+        if (login.length == 0) {
+            [strongSelf addDiagnosticResult:@"Некорректный ответ Twitch API" detail:@"У случайной трансляции отсутствует user_login." success:NO code:@"TWIN-D006"];
+            [strongSelf finishDiagnostics:generation summary:@"Не удалось выбрать тестовый канал."];
+            return;
+        }
+        strongSelf.diagnosticChannelLogin = login;
+        [strongSelf addDiagnosticResult:@"Twitch API работает" detail:[NSString stringWithFormat:@"Найден активный эфир: %@. Видео не запускалось.", name] success:YES code:nil];
+        [strongSelf setDiagnosticProgress:0.5 status:@"3/4 · Проверяем доступность Twitch Embed…"];
+        [strongSelf runEmbedEndpointCheckForGeneration:generation channel:login];
+    }];
+}
+
+- (void)runEmbedEndpointCheckForGeneration:(NSUInteger)generation channel:(NSString *)channel {
+    NSURLComponents *components = [NSURLComponents componentsWithString:@"https://player.twitch.tv/"];
+    components.queryItems = @[
+        [NSURLQueryItem queryItemWithName:@"channel" value:channel],
+        [NSURLQueryItem queryItemWithName:@"parent" value:@"rengin.github.io"]
+    ];
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:components.URL cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:15.0];
+    request.HTTPMethod = @"GET";
+    __weak typeof(self) weakSelf = self;
+    [[[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || strongSelf.diagnosticGeneration != generation) return;
+        NSHTTPURLResponse *http = [response isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)response : nil;
+        BOOL reachable = !error && http.statusCode >= 200 && http.statusCode < 400;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (reachable) {
+                [strongSelf addDiagnosticResult:@"Узел Twitch Embed доступен" detail:@"HTTPS-запрос к player.twitch.tv прошёл. Это проверка адреса, не полноценное воспроизведение видео." success:YES code:nil];
+            } else {
+                [strongSelf addDiagnosticResult:@"Twitch Embed недоступен" detail:error.localizedDescription ?: [NSString stringWithFormat:@"HTTP %ld от player.twitch.tv.", (long)http.statusCode] success:NO code:@"TWIN-D007"];
+            }
+            [strongSelf setDiagnosticProgress:0.7 status:@"4/4 · Проверяем подключение к чату…"];
+            [strongSelf runChatCheckForGeneration:generation];
+        });
+    }] resume];
+}
+
+- (void)runChatCheckForGeneration:(NSUInteger)generation {
+    if (![self.diagnosticScopes containsObject:@"chat:read"]) {
+        [self addDiagnosticResult:@"Нет разрешения на чтение чата" detail:@"Токен не содержит chat:read. Включи чат в настройках и повтори вход в Twitch." success:NO code:@"TWIN-D005"];
+        [self finishDiagnostics:generation summary:@"Проверка завершена с ограничениями доступа к чату."];
+        return;
+    }
+    if (self.diagnosticUsername.length == 0 || self.diagnosticChannelLogin.length == 0) {
+        [self addDiagnosticResult:@"Нельзя проверить чат" detail:@"Не удалось определить имя аккаунта или тестовый канал." success:NO code:@"TWIN-D008"];
+        [self finishDiagnostics:generation summary:@"Проверка чата не выполнена."];
+        return;
+    }
+    self.diagnosticChatManager = [[TWINChatManager alloc] init];
+    self.diagnosticChatManager.delegate = self;
+    [self.diagnosticChatManager startWithChannel:self.diagnosticChannelLogin username:self.diagnosticUsername accessToken:self.diagnosticAccessToken];
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(23.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || strongSelf.diagnosticGeneration != generation || !strongSelf.diagnosticRunning) return;
+        [strongSelf addDiagnosticResult:@"Чат не подтвердил подключение" detail:@"Twitch не прислал подтверждение IRC JOIN за 23 секунды. Проверь сеть и разрешение chat:read." success:NO code:@"TWIN-D009"];
+        [strongSelf.diagnosticChatManager stop];
+        strongSelf.diagnosticChatManager.delegate = nil;
+        strongSelf.diagnosticChatManager = nil;
+        [strongSelf finishDiagnostics:generation summary:@"Проверка завершена: чат не подключился."];
+    });
+}
+
+- (void)chatManager:(TWINChatManager *)manager didReceiveMessageFromUser:(NSString *)username displayName:(NSString *)displayName color:(NSString *)color badges:(NSArray<NSString *> *)badges text:(NSString *)text {
+    // Diagnostic mode is read-only and intentionally does not display or send chat messages.
+}
+
+- (void)chatManager:(TWINChatManager *)manager didUpdateStatus:(NSString *)status {
+    if (!self.diagnosticRunning || manager != self.diagnosticChatManager) return;
+    if ([status hasPrefix:@"Чат подключён:"]) {
+        [self addDiagnosticResult:@"Чат Twitch подключён" detail:[NSString stringWithFormat:@"Успешно выполнен вход в IRC и JOIN канала %@. Сообщения не отправлялись.", self.diagnosticChannelLogin] success:YES code:nil];
+        [manager stop];
+        manager.delegate = nil;
+        self.diagnosticChatManager = nil;
+        [self finishDiagnostics:self.diagnosticGeneration summary:@"Проверка завершена успешно."];
+    } else if ([status containsString:@"не удалось"] || [status containsString:@"закрыто"] || [status containsString:@"завершил соединение"] || [status containsString:@"не ответил"]) {
+        [self addDiagnosticResult:@"Ошибка подключения к чату" detail:status success:NO code:@"TWIN-D008"];
+        [manager stop];
+        manager.delegate = nil;
+        self.diagnosticChatManager = nil;
+        [self finishDiagnostics:self.diagnosticGeneration summary:@"Проверка завершена с ошибкой чата."];
+    }
+}
+
+- (void)finishDiagnostics:(NSUInteger)generation summary:(NSString *)summary {
+    if (self.diagnosticGeneration != generation) return;
+    self.diagnosticRunning = NO;
+    [self.diagnosticChatManager stop];
+    self.diagnosticChatManager.delegate = nil;
+    self.diagnosticChatManager = nil;
+    self.diagnosticProgressView.progress = 1.0;
+    self.diagnosticStatusLabel.text = summary;
+    self.diagnosticStartButton.enabled = YES;
+    [self.diagnosticStartButton setTitle:@"Проверить ещё раз" forState:UIControlStateNormal];
 }
 
 - (UIView *)buildTwitchClientIDCard {
