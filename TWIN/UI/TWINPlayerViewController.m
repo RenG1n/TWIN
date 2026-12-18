@@ -44,6 +44,9 @@
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *controlPanelInternalConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenControlConstraints;
+@property (nonatomic, strong) NSLayoutConstraint *fullscreenWebViewWidthConstraint;
+@property (nonatomic, strong) NSLayoutConstraint *fullscreenWebViewHeightConstraint;
+@property (nonatomic, assign) BOOL playerViewportBelowTwitchMinimum;
 @property (nonatomic, assign, getter=isFullscreen) BOOL fullscreen;
 @property (nonatomic, assign) BOOL retryButtonWasHidden;
 @property (nonatomic, assign) BOOL externalButtonWasHidden;
@@ -294,6 +297,10 @@
 
     // Fit the video viewport to the actual device width. iPhone 6 is narrower than
     // Twitch's desktop embed minimum, so never force a 400pt surface off-screen.
+    // Twitch's official embed requires a 400x300 viewport. Keep that real size
+    // even on the 375pt-wide iPhone 6; landscape/fullscreen can show it in full.
+    NSLayoutConstraint *videoMinimumWidthConstraint = [self.videoSurface.widthAnchor constraintGreaterThanOrEqualToConstant:400.0];
+    videoMinimumWidthConstraint.active = YES;
     NSLayoutConstraint *videoWidthConstraint = [self.videoSurface.widthAnchor constraintEqualToAnchor:self.view.widthAnchor constant:-20.0];
     videoWidthConstraint.priority = UILayoutPriorityDefaultHigh;
     videoWidthConstraint.active = YES;
@@ -360,21 +367,25 @@
         [self.fullscreenSurface addSubview:self.webView];
         [self.fullscreenSurface addSubview:self.controlPanel];
 
+        CGSize fullscreenPlayerSize = [self fullscreenPlayerSizeForContainerSize:self.view.bounds.size];
+        self.fullscreenWebViewWidthConstraint = [self.webView.widthAnchor constraintEqualToConstant:fullscreenPlayerSize.width];
+        self.fullscreenWebViewHeightConstraint = [self.webView.heightAnchor constraintEqualToConstant:fullscreenPlayerSize.height];
         self.fullscreenConstraints = @[
             [self.fullscreenSurface.topAnchor constraintEqualToAnchor:self.view.topAnchor],
             [self.fullscreenSurface.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
             [self.fullscreenSurface.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
             [self.fullscreenSurface.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
             [self.webView.centerXAnchor constraintEqualToAnchor:self.fullscreenSurface.centerXAnchor],
-            [self.webView.centerYAnchor constraintEqualToAnchor:self.fullscreenSurface.centerYAnchor],
-            [self.webView.widthAnchor constraintEqualToAnchor:self.fullscreenSurface.widthAnchor],
-            [self.webView.heightAnchor constraintEqualToAnchor:self.webView.widthAnchor multiplier:(9.0 / 16.0)]
+            [self.webView.centerYAnchor constraintEqualToAnchor:self.fullscreenSurface.centerYAnchor constant:-29.0],
+            self.fullscreenWebViewWidthConstraint,
+            self.fullscreenWebViewHeightConstraint
         ];
         self.fullscreenControlConstraints = @[
             [self.controlPanel.topAnchor constraintEqualToAnchor:self.webView.bottomAnchor constant:0.0],
             [self.controlPanel.leadingAnchor constraintEqualToAnchor:self.fullscreenSurface.leadingAnchor constant:8.0],
             [self.controlPanel.trailingAnchor constraintEqualToAnchor:self.fullscreenSurface.trailingAnchor constant:-8.0],
-            [self.controlPanel.heightAnchor constraintEqualToConstant:58.0]
+            [self.controlPanel.heightAnchor constraintEqualToConstant:58.0],
+            [self.controlPanel.bottomAnchor constraintEqualToAnchor:self.fullscreenSurface.bottomAnchor]
         ];
         [NSLayoutConstraint activateConstraints:self.fullscreenConstraints];
         [NSLayoutConstraint activateConstraints:self.fullscreenControlConstraints];
@@ -409,8 +420,39 @@
         self.retryButton.hidden = self.retryButtonWasHidden;
         self.loadingIndicator.hidden = self.loadingIndicatorWasHidden;
     }
+    if (!self.isFullscreen) {
+        self.fullscreenWebViewWidthConstraint = nil;
+        self.fullscreenWebViewHeightConstraint = nil;
+    }
     [self setNeedsStatusBarAppearanceUpdate];
     [self.view setNeedsLayout];
+}
+
+- (CGSize)fullscreenPlayerSizeForContainerSize:(CGSize)containerSize {
+    CGFloat availableWidth = MAX(400.0, containerSize.width - 16.0);
+    CGFloat availableHeight = MAX(300.0, containerSize.height - 58.0);
+    CGFloat widthLimitedByHeight = availableHeight * (16.0 / 9.0);
+    CGFloat width = MAX(400.0, MIN(availableWidth, widthLimitedByHeight));
+    CGFloat height = MAX(300.0, width * (9.0 / 16.0));
+    return CGSizeMake(width, height);
+}
+
+- (void)viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
+    [super viewWillTransitionToSize:size withTransitionCoordinator:coordinator];
+    if (!self.isFullscreen) return;
+
+    [coordinator animateAlongsideTransition:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+        CGSize target = [self fullscreenPlayerSizeForContainerSize:size];
+        self.fullscreenWebViewWidthConstraint.constant = target.width;
+        self.fullscreenWebViewHeightConstraint.constant = target.height;
+        [self.view layoutIfNeeded];
+    } completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+        CGSize target = [self fullscreenPlayerSizeForContainerSize:self.view.bounds.size];
+        self.fullscreenWebViewWidthConstraint.constant = target.width;
+        self.fullscreenWebViewHeightConstraint.constant = target.height;
+        [self.view setNeedsLayout];
+        [self.view layoutIfNeeded];
+    }];
 }
 
 - (NSString *)formattedTime:(NSTimeInterval)time {
@@ -461,11 +503,21 @@
 
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!self.isViewLoaded || !self.view.window) return;
-        if ([event isEqualToString:@"READY"]) {
+        if ([event isEqualToString:@"LAYOUT_SMALL"]) {
+            self.playerViewportBelowTwitchMinimum = YES;
+            self.statusLabel.text = @"Поверни iPhone горизонтально, чтобы полностью увидеть плеер Twitch.";
+        } else if ([event isEqualToString:@"LAYOUT_OK"]) {
+            self.playerViewportBelowTwitchMinimum = NO;
+            if (self.playerReady) {
+                self.statusLabel.text = self.isPlaying ? @"Трансляция воспроизводится." : @"Плеер Twitch готов. Нажми Play для запуска эфира.";
+            }
+        } else if ([event isEqualToString:@"READY"]) {
             self.playerReady = YES;
             self.retryButton.hidden = YES;
             self.externalButton.hidden = YES;
-            self.statusLabel.text = @"Плеер Twitch готов. Нажми Play для запуска эфира.";
+            self.statusLabel.text = self.playerViewportBelowTwitchMinimum
+                ? @"Поверни iPhone горизонтально, чтобы полностью увидеть плеер Twitch."
+                : @"Плеер Twitch готов. Нажми Play для запуска эфира.";
             [self.loadingIndicator stopAnimating];
             [self.playButton setTitle:(self.isPlaying ? @"Ⅱ" : @"▶") forState:UIControlStateNormal];
             self.playButton.accessibilityLabel = self.isPlaying ? @"Пауза" : @"Воспроизвести";
@@ -477,7 +529,9 @@
             self.playButton.accessibilityLabel = @"Пауза";
             if ([event isEqualToString:@"PLAYING"]) {
                 [self.loadingIndicator stopAnimating];
-                self.statusLabel.text = @"Трансляция воспроизводится.";
+                self.statusLabel.text = self.playerViewportBelowTwitchMinimum
+                    ? @"Поверни iPhone горизонтально, чтобы полностью увидеть плеер Twitch."
+                    : @"Трансляция воспроизводится.";
             }
         } else if ([event isEqualToString:@"PAUSE"] || [event isEqualToString:@"ENDED"]) {
             self.isPlaying = NO;
@@ -690,7 +744,7 @@
     safeValue = [safeValue substringWithRange:NSMakeRange(1, safeValue.length - 2)];
 
     NSString *html = [NSString stringWithFormat:
-        @"<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'><style>html,body{margin:0;width:100%%;height:100%%;overflow:hidden;background:#000}#twin-player{position:absolute;left:50%%;top:50%%;width:400px;height:300px;transform:translate(-50%%,-50%%) scale(1);transform-origin:center center;background:#000}iframe{position:absolute;top:0;left:0;right:0;bottom:0;width:100%%;height:100%%;border:0}</style></head><body><div id='twin-player'></div><script src='https://player.twitch.tv/js/embed/v1.js'></script><script>window.twinPlayerReady=false;window.twinPlayer=null;function notifyTwin(event,message){try{window.webkit.messageHandlers.twinPlayer.postMessage({event:event,message:String(message||'')});}catch(e){}}window.onerror=function(message){notifyTwin('PAGE_ERROR',message);};function fitTwitchPlayer(){var box=document.getElementById('twin-player');var vw=Math.max(1,window.innerWidth||400);var vh=Math.max(1,window.innerHeight||300);var baseWidth=Math.max(400,Math.floor(vw));var baseHeight=Math.max(300,Math.round(baseWidth*9/16));var scale=Math.min(vw/baseWidth,vh/baseHeight,1);box.style.width=baseWidth+'px';box.style.height=baseHeight+'px';box.style.transform='translate(-50%%,-50%%) scale('+scale+')';return {width:baseWidth,height:baseHeight};}window.onload=function(){try{if(!window.Twitch||!Twitch.Player){notifyTwin('PLAYER_ERROR','Не загрузилась библиотека Twitch Player');return;}var size=fitTwitchPlayer();var opts={width:size.width,height:size.height,parent:['localhost'],autoplay:false,muted:false,theme:'dark'};opts['%@']=%@;window.twinPlayer=new Twitch.Player('twin-player',opts);['READY','PLAY','PLAYING','PAUSE','ENDED','OFFLINE','ONLINE','PLAYBACK_BLOCKED','SEEK'].forEach(function(name){var eventCode=Twitch.Player[name];if(eventCode){window.twinPlayer.addEventListener(eventCode,function(){if(name==='READY')window.twinPlayerReady=true;notifyTwin(name);});}});window.addEventListener('resize',fitTwitchPlayer);}catch(e){window.twinPlayerError=String(e);notifyTwin('PLAYER_ERROR',e);}};</script></body></html>",
+        @"<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'><style>html,body{margin:0;width:100%%;height:100%%;overflow:hidden;background:#000}#twin-player{position:absolute;left:50%%;top:50%%;width:400px;height:300px;transform:translate(-50%%,-50%%) scale(1);transform-origin:center center;background:#000}iframe{position:absolute;top:0;left:0;right:0;bottom:0;width:100%%;height:100%%;border:0}</style></head><body><div id='twin-player'></div><script src='https://player.twitch.tv/js/embed/v1.js'></script><script>window.twinPlayerReady=false;window.twinPlayer=null;function notifyTwin(event,message){try{window.webkit.messageHandlers.twinPlayer.postMessage({event:event,message:String(message||'')});}catch(e){}}window.onerror=function(message){notifyTwin('PAGE_ERROR',message);};function fitTwitchPlayer(){var box=document.getElementById('twin-player');var vw=Math.max(1,window.innerWidth||400);var vh=Math.max(1,window.innerHeight||300);var baseWidth=Math.max(400,Math.floor(vw));var baseHeight=Math.max(300,Math.round(baseWidth*9/16));var small=(vw<400||vh<300);if(small!==window.twinLayoutSmall){window.twinLayoutSmall=small;notifyTwin(small?'LAYOUT_SMALL':'LAYOUT_OK');}box.style.width=baseWidth+'px';box.style.height=baseHeight+'px';box.style.transform='translate(-50%%,-50%%)';return {width:baseWidth,height:baseHeight};}window.onload=function(){try{if(!window.Twitch||!Twitch.Player){notifyTwin('PLAYER_ERROR','Не загрузилась библиотека Twitch Player');return;}var size=fitTwitchPlayer();var opts={width:size.width,height:size.height,parent:['localhost'],autoplay:false,muted:false,theme:'dark'};opts['%@']=%@;window.twinPlayer=new Twitch.Player('twin-player',opts);['READY','PLAY','PLAYING','PAUSE','ENDED','OFFLINE','ONLINE','PLAYBACK_BLOCKED','SEEK'].forEach(function(name){var eventCode=Twitch.Player[name];if(eventCode){window.twinPlayer.addEventListener(eventCode,function(){if(name==='READY')window.twinPlayerReady=true;notifyTwin(name);});}});window.addEventListener('resize',fitTwitchPlayer);}catch(e){window.twinPlayerError=String(e);notifyTwin('PLAYER_ERROR',e);}};</script></body></html>",
         contentKey, safeValue];
     self.externalButton.hidden = YES;
     self.retryButton.hidden = YES;
