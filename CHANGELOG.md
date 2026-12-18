@@ -2,9 +2,16 @@
 
 ## [0.2.1] - 2026-12-18
 
+### Added
+- Added a dedicated accessibility/diagnostics tab, local error-history view and a manual diagnostics check for account, stream API, hosted player page, Twitch Embed endpoint and read-only chat connectivity.
+- Documented diagnostic and player error codes; endpoint availability is explicitly distinguished from successful video playback.
+
 ### Fixed
 - Improved Twitch player startup diagnostics and local error history for WebKit/player failures.
-- Added staged checks for Twitch account authorization, live-stream API, hosted player page, Embed endpoint and read-only IRC chat connectivity.
-- Added a dedicated accessibility/diagnostics tab and error-history view.
-- Documented diagnostic and player error codes and clarified that endpoint checks do not prove video playback.
+
+### Release
+- Published **TWIN v0.2.1 Beta 2** (`v0.2.1-beta2`), app version 0.2.1, build 5.
+- Verified the release IPA from successful iOS build #429: bundle ID `com.rengin.twin`, minimum iOS 12.0, ARM64 executable, 1,149,355 bytes.
+- IPA SHA-256: `9733f16ce8e4a6248caee050e9829e05b394c6ae9b3dfb52f0c199c0fa8b1ea8`.
+- The IPA is unsigned. Actual Twitch playback and chat compatibility still require physical-device testing on iPhone 6 / iOS 12.5.8.
 
