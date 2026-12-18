@@ -28,7 +28,7 @@
     self.tabBar.tintColor = TWINColorPurple();
     self.tabBar.unselectedItemTintColor = TWINColorTextSecondary();
 
-    NSArray<NSString *> *titles = @[@"Главная", @"Подписки", @"Поиск", @"Профиль", @"Настройки", @"Спец. возможности"];
+    NSArray<NSString *> *titles = @[@"Главная", @"Подписки", @"Поиск", @"Профиль", @"Настройки", @"Спец. возм."];
     NSMutableArray<UIViewController *> *controllers = [NSMutableArray array];
 
     for (NSInteger index = 0; index < titles.count; index++) {
