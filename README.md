@@ -2,7 +2,7 @@
 
 ## Current build
 - App version: **0.2.0 beta** (iPhone 6 / iOS 12.5.8).
-- The beta build includes QR-based Twitch Device Code login and the official Twitch embedded video player. The Home feed supports live preview thumbnails, viewer counts, channel avatars and local favorites. The custom player includes play/pause, stop, a VOD-only seek timeline, Twitch-provided quality selection, an app-level fullscreen layout and a mini-player. VoiceOver labels cover the player, chat, mini-player and tab controls; the VOD timeline exposes the current position and duration, while live playback announces that seeking is unavailable. Non-interactive embedded mini-player controls are hidden from VoiceOver to avoid dead-end elements. Chat connection attempts now have a 20-second timeout, so a stalled Twitch handshake does not leave the chat in a permanent connecting state; stale timeout callbacks cannot close a newer or already joined session. Helix API requests now use a dedicated ephemeral session with a 20-second inactivity timeout, a 45-second total resource limit, no persistent URL cache and at most four concurrent connections per host. OAuth authorization-code exchange, user lookup, token validation/refresh and QR device-code polling use a separate ephemeral session with the same bounded timeouts, disabled URL caching/cookies and at most two concurrent connections per host. Actual playback, fullscreen and chat still require validation on an iPhone 6 running iOS 12.5.8.
+- The beta build includes QR-based Twitch Device Code login and the official Twitch embedded video player. The Home feed supports live preview thumbnails, viewer counts, channel avatars and local favorites. The custom player includes play/pause, stop, a VOD-only seek timeline, Twitch-provided quality selection, an app-level fullscreen layout and a mini-player. VoiceOver labels cover the player, chat, mini-player and tab controls; the VOD timeline exposes the current position and duration, while live playback announces that seeking is unavailable. Non-interactive embedded mini-player controls are hidden from VoiceOver to avoid dead-end elements. Chat connection attempts now have a 20-second timeout, so a stalled Twitch handshake does not leave the chat in a permanent connecting state; stale timeout callbacks cannot close a newer or already joined session. Helix API requests now use a dedicated ephemeral session with a 20-second inactivity timeout, a 45-second total resource limit, no persistent URL cache and at most four concurrent connections per host. OAuth authorization-code exchange, user lookup, token validation/refresh and QR device-code polling use a separate ephemeral session with the same bounded timeouts, disabled URL caching/cookies and at most two concurrent connections per host. Actual playback, fullscreen and chat still require validation on an iPhone 6 running iOS 12.5.8. OAuth validation rejects non-object JSON before field access and stores only validated string scopes. Authorization-code login, QR Device Code Flow and token refresh share a guarded Keychain token-pair writer that restores the prior pair or clears inconsistent entries if a write fails.
 
 
 Native Twitch companion client prototype for **iPhone 6 / iOS 12.5.8**.
@@ -12,11 +12,13 @@ Native Twitch companion client prototype for **iPhone 6 / iOS 12.5.8**.
 
 - [GitHub repository](https://github.com/RenG1n/TWIN)
 - [Latest source changes / custom player and live feed pull request](https://github.com/RenG1n/TWIN/pull/2)
+- [Latest verified PR build — run #50250715320](https://github.com/RenG1n/TWIN/actions/runs/50250715320) — unsigned CI artifact for commit `0fc33cf074703ba70acc3c72a292985a56a5b6cd`.
 - [iOS build workflow](https://github.com/RenG1n/TWIN/actions/workflows/ios-build.yml)
 - [Latest unsigned IPA artifact](https://github.com/RenG1n/TWIN/actions) — open the newest successful **TWIN iOS Build** run and download `TWIN-iOS-unsigned`.
 - [Published releases](https://github.com/RenG1n/TWIN/releases)
 - [Latest iOS CI builds — download the unsigned IPA artifact](https://github.com/RenG1n/TWIN/actions/workflows/ios-build.yml) — choose the newest successful run and download `TWIN-iOS-unsigned`; this is a build artifact, not a published GitHub Release.
 - [Initial v0.1.1 release](https://github.com/RenG1n/TWIN/releases/tag/v0.1.1)
+- [TWIN v0.2.0 beta release](https://github.com/RenG1n/TWIN/releases/tag/v0.2.0) — published unsigned beta from an earlier main-branch build.
 
 ## Target
 - Objective-C + UIKit (no Swift runtime requirement).
@@ -51,7 +53,7 @@ Pushes to `main` run the iOS build workflow. The workflow uploads:
 - `TWIN-unsigned.ipa` — an unsigned package for testing on a suitably provisioned/jailbroken device. The CI verifies the ZIP structure, embedded app Info.plist, executable, Assets.car, version, and both app-icon registrations before upload.
 - `TWIN.app` — the built application bundle.
 
-A tagged version release is published through the separate GitHub Release workflow. It verifies the current source, downloads the previously successful macOS build artifact only when the app sources and Xcode project are byte-for-byte unchanged since that build, then re-validates the exact IPA before attaching it to the release. The v0.1.1 release is pinned to the reviewed commit and includes the unsigned IPA.
+A tagged version release is published through the separate GitHub Release workflow. It verifies the current source, downloads a previously successful macOS build artifact only when the app sources and Xcode project are byte-for-byte unchanged since that build, then re-validates the exact IPA before attaching it to the release. The published v0.2.0 beta Release contains an unsigned IPA from an earlier main-branch build; PR #2 contains newer source changes and remains distributed separately as unsigned CI artifacts until merged and rebuilt.
 
 An unsigned IPA is **not** installable on an ordinary non-jailbroken iPhone. A signed installation requires a valid Apple signing certificate and provisioning profile.
 
