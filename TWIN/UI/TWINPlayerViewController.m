@@ -5,7 +5,17 @@
 #import "../Services/TWINTwitchAPIClient.h"
 #import <WebKit/WebKit.h>
 
-@interface TWINPlayerViewController () <WKNavigationDelegate, WKUIDelegate>
+@interface TWINWeakScriptMessageHandler : NSObject <WKScriptMessageHandler>
+@property (nonatomic, weak) id<WKScriptMessageHandler> delegate;
+@end
+
+@implementation TWINWeakScriptMessageHandler
+- (void)userContentController:(WKUserContentController *)userContentController didReceiveScriptMessage:(WKScriptMessage *)message {
+    [self.delegate userContentController:userContentController didReceiveScriptMessage:message];
+}
+@end
+
+@interface TWINPlayerViewController () <WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler>
 @property (nonatomic, strong) WKWebView *webView;
 @property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UIButton *externalButton;
@@ -25,6 +35,10 @@
 @property (nonatomic, strong) UILabel *timeLabel;
 @property (nonatomic, strong) UILabel *liveBadge;
 @property (nonatomic, strong) NSTimer *playbackTimer;
+@property (nonatomic, strong) TWINWeakScriptMessageHandler *scriptMessageHandler;
+@property (nonatomic, assign) BOOL playerReady;
+@property (nonatomic, assign) BOOL playbackCommandInProgress;
+@property (nonatomic, assign) NSUInteger playerLoadGeneration;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *webViewConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *controlPanelConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *controlPanelInternalConstraints;
@@ -77,6 +91,8 @@
     self.videoSurface.layer.masksToBounds = YES;
 
     WKWebViewConfiguration *configuration = [[WKWebViewConfiguration alloc] init];
+    WKUserContentController *userContentController = [[WKUserContentController alloc] init];
+    configuration.userContentController = userContentController;
     // Inline playback is required for TWIN's own rectangular controls.
     // The app presents its own immersive fullscreen layout on the fullscreen action.
     configuration.allowsInlineMediaPlayback = YES;
@@ -89,6 +105,7 @@
     if (!self.webView) {
         self.webView = [[WKWebView alloc] initWithFrame:CGRectZero configuration:configuration];
     }
+    [self installPlayerScriptBridge];
     self.webView.translatesAutoresizingMaskIntoConstraints = NO;
     self.webView.scrollView.scrollEnabled = NO;
     self.webView.scrollView.showsHorizontalScrollIndicator = NO;
@@ -408,6 +425,79 @@
     [super viewWillDisappear:animated];
     [self.playbackTimer invalidate];
     self.playbackTimer = nil;
+}
+
+- (void)installPlayerScriptBridge {
+    if (!self.webView) return;
+    WKUserContentController *controller = self.webView.configuration.userContentController;
+    [controller removeScriptMessageHandlerForName:@"twinPlayer"];
+    TWINWeakScriptMessageHandler *handler = [[TWINWeakScriptMessageHandler alloc] init];
+    handler.delegate = self;
+    [controller addScriptMessageHandler:handler name:@"twinPlayer"];
+    self.scriptMessageHandler = handler;
+}
+
+- (void)removePlayerScriptBridge {
+    if (!self.webView) return;
+    WKUserContentController *controller = self.webView.configuration.userContentController;
+    [controller removeScriptMessageHandlerForName:@"twinPlayer"];
+    self.scriptMessageHandler.delegate = nil;
+    self.scriptMessageHandler = nil;
+}
+
+- (void)userContentController:(WKUserContentController *)userContentController didReceiveScriptMessage:(WKScriptMessage *)message {
+    if (![message.name isEqualToString:@"twinPlayer"] || ![message.body isKindOfClass:[NSDictionary class]]) return;
+    NSDictionary *payload = (NSDictionary *)message.body;
+    NSString *event = [payload[@"event"] isKindOfClass:[NSString class]] ? payload[@"event"] : @"";
+    if (event.length == 0) return;
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!self.isViewLoaded || !self.view.window) return;
+        if ([event isEqualToString:@"READY"]) {
+            self.playerReady = YES;
+            self.retryButton.hidden = YES;
+            self.externalButton.hidden = YES;
+            self.statusLabel.text = @"Плеер Twitch готов. Нажми Play для запуска эфира.";
+            [self.loadingIndicator stopAnimating];
+            [self.playButton setTitle:(self.isPlaying ? @"Ⅱ" : @"▶") forState:UIControlStateNormal];
+            self.playButton.enabled = YES;
+        } else if ([event isEqualToString:@"PLAY"] || [event isEqualToString:@"PLAYING"]) {
+            self.isPlaying = YES;
+            self.playButton.enabled = YES;
+            [self.playButton setTitle:@"Ⅱ" forState:UIControlStateNormal];
+            self.playButton.accessibilityLabel = @"Пауза";
+            if ([event isEqualToString:@"PLAYING"]) {
+                [self.loadingIndicator stopAnimating];
+                self.statusLabel.text = @"Трансляция воспроизводится.";
+            }
+        } else if ([event isEqualToString:@"PAUSE"] || [event isEqualToString:@"ENDED"]) {
+            self.isPlaying = NO;
+            self.playButton.enabled = YES;
+            [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
+            self.playButton.accessibilityLabel = @"Воспроизвести";
+            if ([event isEqualToString:@"ENDED"]) self.statusLabel.text = @"Запись завершена.";
+        } else if ([event isEqualToString:@"OFFLINE"]) {
+            self.isPlaying = NO;
+            [self.loadingIndicator stopAnimating];
+            [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
+            self.statusLabel.text = @"Этот канал сейчас не в эфире.";
+        } else if ([event isEqualToString:@"ONLINE"]) {
+            self.statusLabel.text = @"Канал вышел в эфир. Нажми Play.";
+        } else if ([event isEqualToString:@"PLAYBACK_BLOCKED"]) {
+            self.isPlaying = NO;
+            [self.loadingIndicator stopAnimating];
+            self.playButton.enabled = YES;
+            [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
+            self.statusLabel.text = @"Twitch заблокировал программный запуск. Попробуй нажать Play в самом плеере Twitch.";
+        } else if ([event isEqualToString:@"PAGE_ERROR"] || [event isEqualToString:@"PLAYER_ERROR"]) {
+            NSString *detail = [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : @"неизвестная ошибка";
+            self.playerReady = NO;
+            [self.loadingIndicator stopAnimating];
+            self.statusLabel.text = [NSString stringWithFormat:@"Не удалось запустить плеер Twitch: %@", detail];
+            self.retryButton.hidden = NO;
+            self.externalButton.hidden = NO;
+        }
+    });
 }
 
 - (void)refreshPlaybackState {
