@@ -327,6 +327,12 @@ require("credentialGeneration = self.credentialGeneration;" in videos_method and
 require(videos_method.count("hasCurrentCredentialsForClientID:clientID accessToken:accessToken generation:credentialGeneration") >= 2, "both stages of channel video loading must reject responses from a superseded Twitch session")
 require('[userRequest setValue:clientID forHTTPHeaderField:@"Client-Id"]' in videos_method and '[videosRequest setValue:clientID forHTTPHeaderField:@"Client-Id"]' in videos_method and 'forHTTPHeaderField:@"Authorization"]' in videos_method, "both channel video API requests must use their captured credentials")
 require('value:@"100"' in api_client and 'queryItemWithName:@"after"' in api_client, "followed-channels cursor pagination is missing")
+
+profile_method = api_client.split("- (void)getCurrentUserProfileWithCompletion:", 1)[1].split("- (void)performSearchAtPath:", 1)[0]
+require("captureCredentialsWithClientID:&clientID accessToken:&accessToken generation:&credentialGeneration" in profile_method, "profile requests must capture one atomic Client ID/access-token snapshot")
+require("hasCurrentCredentialsForClientID:clientID accessToken:accessToken generation:credentialGeneration" in profile_method, "profile responses must be rejected when the Twitch credential generation changes")
+require("currentUserID isEqualToString:userID" in profile_method and "currentLogin caseInsensitiveCompare:login" in profile_method, "profile responses must be rejected when the active Twitch account identity changes")
+require('[request setValue:clientID forHTTPHeaderField:@"Client-Id"]' in profile_method and 'forHTTPHeaderField:@"Authorization"]' in profile_method, "profile API requests must use their captured credentials")
 followed_channels_method = api_client.split("- (void)getFollowedChannelsAfterCursor:", 1)[1].split("- (void)getTopStreamsWithCompletion:", 1)[0]
 require("captureCredentialsWithClientID:&clientID accessToken:&accessToken generation:&credentialGeneration" in followed_channels_method, "each followed-channel page must capture one atomic Client ID/access-token snapshot")
 require("hasCurrentCredentialsForClientID:clientID accessToken:accessToken generation:credentialGeneration" in followed_channels_method and "currentUserID isEqualToString:userID" in followed_channels_method, "followed-channel pages must reject responses after either credentials or the Twitch account changes")
