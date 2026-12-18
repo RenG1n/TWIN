@@ -142,6 +142,9 @@ require("newLength > 500" in chat_view, "chat composer must enforce the 500-char
 require("UIDataDetectorTypeLink" in chat_view, "chat links are not enabled")
 require("TWINChatEnabled" in screen and "defaultValue:NO" in screen, "chat must remain opt-in")
 require("irc.chat.twitch.tv" in chat_manager and "kCFStreamSSLPeerName" in chat_manager, "chat must use TLS to Twitch IRC")
+tls_setup = chat_manager.split("NSDictionary *sslSettings", 1)[1].split("CFStreamEventType events", 1)[0]
+require("BOOL readTLSConfigured = CFReadStreamSetProperty" in tls_setup and "BOOL writeTLSConfigured = CFWriteStreamSetProperty" in tls_setup, "both IRC streams must confirm TLS configuration")
+require("if (!readTLSConfigured || !writeTLSConfigured)" in tls_setup and "[self closeStreams]" in tls_setup and "Соединение закрыто." in tls_setup, "IRC must fail closed when certificate validation settings cannot be applied")
 require("RECONNECT" in chat_manager and "ircCommandFromLine" in chat_manager, "IRC server reconnect handling is missing")
 require("@property (nonatomic, assign) NSUInteger connectionGeneration;" in chat_manager, "chat connection attempts must have a generation guard")
 require("[self scheduleConnectionTimeoutForGeneration:connectionGeneration];" in chat_manager and "20.0 * NSEC_PER_SEC" in chat_manager, "chat connection and IRC authentication must have a bounded timeout")

@@ -114,8 +114,13 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
             (__bridge NSString *)kCFStreamSSLPeerName: @"irc.chat.twitch.tv",
             (__bridge NSString *)kCFStreamSSLValidatesCertificateChain: @YES
         };
-        CFReadStreamSetProperty(self.readStream, kCFStreamPropertySSLSettings, (__bridge CFTypeRef)sslSettings);
-        CFWriteStreamSetProperty(self.writeStream, kCFStreamPropertySSLSettings, (__bridge CFTypeRef)sslSettings);
+        BOOL readTLSConfigured = CFReadStreamSetProperty(self.readStream, kCFStreamPropertySSLSettings, (__bridge CFTypeRef)sslSettings);
+        BOOL writeTLSConfigured = CFWriteStreamSetProperty(self.writeStream, kCFStreamPropertySSLSettings, (__bridge CFTypeRef)sslSettings);
+        if (!readTLSConfigured || !writeTLSConfigured) {
+            [self closeStreams];
+            [self notifyStatus:@"Не удалось проверить TLS-сертификат чата Twitch. Соединение закрыто."];
+            return;
+        }
 
         CFStreamEventType events = kCFStreamEventOpenCompleted | kCFStreamEventHasBytesAvailable | kCFStreamEventErrorOccurred | kCFStreamEventEndEncountered;
         CFStreamClientContext streamContext = {0, (__bridge void *)self, NULL, NULL, NULL};
