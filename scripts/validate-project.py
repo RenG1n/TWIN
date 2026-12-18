@@ -401,7 +401,7 @@ require(info.get("CFBundleVersion", "") == "4", "build number must be 4 for TWIN
 require("workflow_run:" in release_workflow and "TWIN iOS Build" in release_workflow, "release must be triggered by completion of the iOS build workflow")
 require("github.event.workflow_run.conclusion == 'success'" in release_workflow, "release must only run after a successful iOS build")
 require("branches:\n      - main" in release_workflow, "release workflow must only accept main-branch builds")
-require("RELEASE_TAG: v0.2.1" in release_workflow and "gh release create" in release_workflow, "fixed 2 release tag and publication command are missing")
+require("RELEASE_TAG: v0.2.1-fixed2" in release_workflow and "gh release create" in release_workflow, "fixed 2 release tag and publication command are missing")
 require("TARGET_SHA: ${{ github.event.workflow_run.head_sha }}" in release_workflow, "release must target the exact source commit that was built")
 require("BUILD_RUN_ID: ${{ github.event.workflow_run.id }}" in release_workflow, "release must download the artifact from the triggering iOS build")
 require("runs-on: ubuntu-latest" in release_workflow, "release publication should not wait for another macOS runner")
