@@ -298,7 +298,7 @@ require("SecItemAdd" in keychain and "kSecClassGenericPassword" in keychain, "OA
 require("TWINAutoQuality" not in screen and "TWINMemorySaver" not in screen, "do not expose settings switches that are not wired to real behavior")
 require("getFollowedChannelsAfterCursor" in api_header and "/channels/followed" in api_client, "offline followed-channels API integration is missing")
 require("NSUInteger batchSize = 30;" in screen and "self.visibleFollowedStreamCount + batchSize" in screen, "Following live stream cards must be rendered in small batches to protect low-memory iPhones")
-require("self.followedLiveStreamItems = [items copy];" in screen and "appendNextFollowedStreamBatch" in screen, "Following must retain all fetched live streams while rendering them incrementally")
+require("strongSelf.followedLiveStreamItems = [items copy];" in screen and "appendNextFollowedStreamBatch" in screen, "Following must retain all fetched live streams while rendering them incrementally")
 require("showMoreFollowedStreams" in screen and '@"Показать ещё (%lu)"' in screen, "Following must let the user reveal later live-stream cards on demand")
 require("self.followedLiveStreamItems = @[];" in screen and "self.visibleFollowedStreamCount = 0;" in screen, "refreshing the live stream list must clear prior pagination state")
 rebuild_method = screen.split("- (void)rebuildCurrentScreen", 1)[1].split("- (void)searchBarSearchButtonClicked:", 1)[0]
