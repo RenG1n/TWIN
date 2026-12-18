@@ -1364,7 +1364,7 @@
         [viewerLabel.leadingAnchor constraintEqualToAnchor:viewerPill.leadingAnchor constant:9.0],
         [viewerLabel.trailingAnchor constraintEqualToAnchor:viewerPill.trailingAnchor constant:-9.0],
         [livePill.trailingAnchor constraintEqualToAnchor:preview.trailingAnchor constant:-10.0],
-        [livePill.bottomAnchor constraintEqualToAnchor:preview.bottomAnchor constant:-10.0],
+        [livePill.topAnchor constraintEqualToAnchor:preview.topAnchor constant:10.0],
         [liveDot.leadingAnchor constraintEqualToAnchor:livePill.leadingAnchor constant:9.0],
         [liveDot.centerYAnchor constraintEqualToAnchor:livePill.centerYAnchor],
         [liveDot.widthAnchor constraintEqualToConstant:8.0],
