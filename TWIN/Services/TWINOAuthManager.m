@@ -90,6 +90,9 @@ static BOOL TWINStoreOAuthTokenPair(NSString *accessToken, NSString *refreshToke
              expiresAt:(NSDate *)expiresAt
             generation:(NSUInteger)generation
                attempt:(NSUInteger)attempt;
+- (void)fetchCurrentUserWithAccessToken:(NSString *)accessToken
+                                attempt:(NSUInteger)attempt
+                             completion:(dispatch_block_t)completion;
 @end
 
 @implementation TWINOAuthManager
@@ -785,12 +788,20 @@ static BOOL TWINStoreOAuthTokenPair(NSString *accessToken, NSString *refreshToke
 }
 
 - (void)signOut {
-    self.deviceFlowGeneration++;
+    TWINOAuthCompletion pendingCompletion = nil;
+    ASWebAuthenticationSession *sessionToCancel = nil;
     @synchronized (self) {
         self.sessionGeneration++;
+        self.deviceFlowGeneration++;
+        self.interactiveAttemptGeneration++;
         self.refreshInProgress = NO;
         self.validationInProgress = NO;
+        pendingCompletion = self.pendingCompletion;
+        self.pendingCompletion = nil;
+        sessionToCancel = self.session;
+        self.session = nil;
     }
+    [sessionToCancel cancel];
     [TWINKeychainStore deleteValueForKey:TWINAccessTokenKey];
     [TWINKeychainStore deleteValueForKey:TWINRefreshTokenKey];
     [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"TWINUserID"];
@@ -798,6 +809,13 @@ static BOOL TWINStoreOAuthTokenPair(NSString *accessToken, NSString *refreshToke
     [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"TWINGrantedOAuthScopes"];
     [[NSUserDefaults standardUserDefaults] setDouble:0 forKey:@"TWINLastOAuthValidation"];
     [[TWINTwitchAPIClient sharedClient] configureWithClientID:self.clientID accessToken:@""];
+    if (pendingCompletion) {
+        NSError *cancelledError = [NSError errorWithDomain:@"TWIN.OAuth" code:26
+            userInfo:@{NSLocalizedDescriptionKey: @"Авторизация отменена после выхода из аккаунта."}];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            pendingCompletion(NO, cancelledError);
+        });
+    }
 }
 
 - (void)finishInteractiveAttempt:(NSUInteger)attempt success:(BOOL)success error:(NSError *)error {

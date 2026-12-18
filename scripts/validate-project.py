@@ -80,6 +80,9 @@ require("static NSString *TWINOAuthStringValue(id value)" in oauth and "isKindOf
 require('TWINOAuthStringValue(payload[@"access_token"])' in oauth and 'TWINOAuthStringValue(devicePayload[@"device_code"])' in oauth and 'TWINOAuthStringValue(devicePayload[@"verification_uri"])' in oauth, "OAuth token and device-code fields must reject unexpected JSON value types")
 require("static BOOL TWINIsTrustedDeviceVerificationURL(NSString *value)" in oauth and 'components.scheme caseInsensitiveCompare:@"https"' in oauth and 'components.host caseInsensitiveCompare:@"www.twitch.tv"' in oauth and 'components.path isEqualToString:@"/activate"' in oauth and "TWINIsTrustedDeviceVerificationURL(verificationURL)" in oauth, "Device Code Flow must only expose the official HTTPS Twitch activation URL")
 require("@property (nonatomic, assign) NSUInteger interactiveAttemptGeneration;" in oauth, "interactive OAuth flows must have a shared attempt generation")
+require("- (void)fetchCurrentUserWithAccessToken:(NSString *)accessToken" in oauth and "attempt:(NSUInteger)attempt" in oauth, "current-user lookup must declare and carry its originating authorization attempt")
+sign_out_method = oauth.split("- (void)signOut", 1)[1].split("- (void)finishInteractiveAttempt", 1)[0]
+require("self.interactiveAttemptGeneration++" in sign_out_method and "sessionToCancel cancel" in sign_out_method and "pendingCompletion = nil" in sign_out_method, "sign-out must invalidate and cancel any in-flight interactive authorization")
 require("beginInteractiveAuthorizationWithCompletion" in oauth and "previousSession cancel" in oauth, "starting a new OAuth flow must cancel the prior session")
 require("isCurrentInteractiveAttempt:attempt" in oauth and "finishInteractiveAttempt:attempt" in oauth, "PKCE callbacks and completion must be tied to the active attempt")
 current_user_method = oauth.split("- (void)fetchCurrentUserWithAccessToken:", 1)[1].split("- (void)validateStoredSessionIfNeeded", 1)[0]
