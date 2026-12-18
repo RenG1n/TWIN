@@ -394,4 +394,7 @@ print(f"PASS: validated Info.plist, iOS 12 target, {len(objc_files)} Objective-C
 require("self.playButton.leadingAnchor constraintEqualToAnchor:self.timeLabel.trailingAnchor" in player, "player controls must use a stable horizontal sequence on narrow screens")
 require("followedChannelPreviewViews" in screen and "followedStreamsByLogin" in screen and "loadFeedImageFromURL:url intoImageView:preview" in screen, "Following cards must show live Twitch preview thumbnails")
 require("followedChannelLiveLabels" in screen and "● В ЭФИРЕ" in screen, "Following cards must expose a dedicated live badge")
-require("twitchScript.onerror" in player and "twitchScript.onload=createTwitchPlayer" in player, "Twitch embed script loading must report network failures and initialize after load")
+require("twitchScript.onerror" in player and "twitchScript.onload=function()" in player and "twitchScriptTimer" in player, "Twitch embed script loading must report network failures and use a bounded script-load timeout")
+require("window.twinReadyTimer=setTimeout" in player and "Twitch iframe создан, но не прислал событие READY" in player and "clearTimeout(window.twinReadyTimer)" in player, "Twitch player initialization must report a bounded READY timeout instead of spinning indefinitely")
+require('self.hidesBottomBarWhenPushed = YES;' in player and 'constraintEqualToAnchor:self.view.centerXAnchor' in player, "full player must reclaim the tab-bar viewport and keep retry controls centered")
+require('multiplier:(3.0 / 4.0)' in player and 'heightAnchor constraintGreaterThanOrEqualToConstant:300.0' not in player, "visible player surface must use the embed's 4:3 aspect ratio without forcing portrait overflow")
