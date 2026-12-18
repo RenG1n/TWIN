@@ -292,6 +292,13 @@ require("[self.view addSubview:self.controlPanel]" in player and "[self.videoSur
 require("SecItemAdd" in keychain and "kSecClassGenericPassword" in keychain, "OAuth tokens must remain in the Keychain")
 require("TWINAutoQuality" not in screen and "TWINMemorySaver" not in screen, "do not expose settings switches that are not wired to real behavior")
 require("getFollowedChannelsAfterCursor" in api_header and "/channels/followed" in api_client, "offline followed-channels API integration is missing")
+followed_streams_method = api_client.split("- (void)getFollowedStreamsWithCompletion:", 1)[1].split("- (void)requestFollowedStreamsForUserID:", 1)[0]
+followed_streams_pager = api_client.split("- (void)requestFollowedStreamsForUserID:", 1)[1].split("- (void)getFollowedChannelsAfterCursor:", 1)[0]
+require('queryItemWithName:@"first" value:@"100"' in followed_streams_pager and 'queryItemWithName:@"after" value:cursor' in followed_streams_pager, "followed live streams must use the documented 100-item cursor pagination")
+require("pagination[@"cursor"]" in followed_streams_pager and "requestFollowedStreamsForUserID:userID" in followed_streams_pager, "followed live streams must fetch subsequent pages before completing")
+require("seenCursors" in followed_streams_pager and "containsObject:nextCursor" in followed_streams_pager, "followed live stream pagination must stop on repeated cursors")
+require("pageNumber >= 20" in followed_streams_pager and "[accumulatedItems copy]" in followed_streams_pager, "followed live stream aggregation must stay within Twitch's documented 2,000-broadcaster limit")
+require("NSString *clientID = [self.clientID copy]" in followed_streams_method and "NSString *accessToken = [self.accessToken copy]" in followed_streams_method, "all followed live stream pages must use one stable API credential snapshot")
 require('value:@"100"' in api_client and 'queryItemWithName:@"after"' in api_client, "followed-channels cursor pagination is missing")
 require("loadFollowedChannels" in screen and "loadMoreFollowedChannels" in screen, "Following screen must show and paginate all followed channels")
 require("broadcaster_login" in screen and "broadcaster_name" in screen, "followed channel cards must use Twitch broadcaster fields")

@@ -6,6 +6,14 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
 @property (nonatomic, copy) NSString *clientID;
 @property (nonatomic, copy) NSString *accessToken;
 - (NSURLSession *)networkSession;
+- (void)requestFollowedStreamsForUserID:(NSString *)userID
+                              clientID:(NSString *)clientID
+                           accessToken:(NSString *)accessToken
+                                cursor:(nullable NSString *)cursor
+                            pageNumber:(NSUInteger)pageNumber
+                       accumulatedItems:(NSMutableArray<NSDictionary *> *)accumulatedItems
+                            seenCursors:(NSMutableSet<NSString *> *)seenCursors
+                             completion:(TWINAPICompletion)completion;
 @end
 
 @implementation TWINTwitchAPIClient
@@ -51,22 +59,48 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
 
 - (void)getFollowedStreamsWithCompletion:(TWINAPICompletion)completion {
     NSString *userID = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINUserID"] ?: @"";
-    if (self.clientID.length == 0 || self.accessToken.length == 0 || userID.length == 0) {
-        if (completion) {
-            completion(nil, [NSError errorWithDomain:@"TWIN.API" code:4 userInfo:@{NSLocalizedDescriptionKey: @"Sign in to Twitch to load followed streams."}]);
-        }
+    NSString *clientID = [self.clientID copy] ?: @"";
+    NSString *accessToken = [self.accessToken copy] ?: @"";
+    if (clientID.length == 0 || accessToken.length == 0 || userID.length == 0) {
+        NSError *authError = [NSError errorWithDomain:@"TWIN.API" code:4
+            userInfo:@{NSLocalizedDescriptionKey:@"Sign in to Twitch to load followed streams."}];
+        if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, authError); });
         return;
     }
 
+    NSMutableArray<NSDictionary *> *accumulatedItems = [NSMutableArray array];
+    NSMutableSet<NSString *> *seenCursors = [NSMutableSet set];
+    [self requestFollowedStreamsForUserID:userID
+                                 clientID:clientID
+                              accessToken:accessToken
+                                   cursor:nil
+                               pageNumber:1
+                          accumulatedItems:accumulatedItems
+                               seenCursors:seenCursors
+                                completion:completion];
+}
+
+- (void)requestFollowedStreamsForUserID:(NSString *)userID
+                              clientID:(NSString *)clientID
+                           accessToken:(NSString *)accessToken
+                                cursor:(NSString *)cursor
+                            pageNumber:(NSUInteger)pageNumber
+                       accumulatedItems:(NSMutableArray<NSDictionary *> *)accumulatedItems
+                            seenCursors:(NSMutableSet<NSString *> *)seenCursors
+                             completion:(TWINAPICompletion)completion {
     NSURLComponents *components = [NSURLComponents componentsWithString:[TWINHelixBaseURL stringByAppendingString:@"/streams/followed"]];
-    components.queryItems = @[
+    NSMutableArray<NSURLQueryItem *> *queryItems = [NSMutableArray arrayWithArray:@[
         [NSURLQueryItem queryItemWithName:@"user_id" value:userID],
-        [NSURLQueryItem queryItemWithName:@"first" value:@"50"]
-    ];
+        [NSURLQueryItem queryItemWithName:@"first" value:@"100"]
+    ]];
+    if (cursor.length > 0) {
+        [queryItems addObject:[NSURLQueryItem queryItemWithName:@"after" value:cursor]];
+    }
+    components.queryItems = queryItems;
     if (!components.URL) {
-        if (completion) {
-            completion(nil, [NSError errorWithDomain:@"TWIN.API" code:5 userInfo:@{NSLocalizedDescriptionKey: @"Could not create followed streams request URL."}]);
-        }
+        NSError *urlError = [NSError errorWithDomain:@"TWIN.API" code:5
+            userInfo:@{NSLocalizedDescriptionKey:@"Could not create followed streams request URL."}];
+        if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, urlError); });
         return;
     }
 
@@ -74,48 +108,73 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
                                                            cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
                                                        timeoutInterval:20.0];
     request.HTTPMethod = @"GET";
-    [request setValue:self.clientID forHTTPHeaderField:@"Client-Id"];
-    [request setValue:[NSString stringWithFormat:@"Bearer %@", self.accessToken] forHTTPHeaderField:@"Authorization"];
+    [request setValue:clientID forHTTPHeaderField:@"Client-Id"];
+    [request setValue:[NSString stringWithFormat:@"Bearer %@", accessToken] forHTTPHeaderField:@"Authorization"];
 
+    __weak typeof(self) weakSelf = self;
     NSURLSessionDataTask *task = [[self networkSession] dataTaskWithRequest:request completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
         if (error) {
-            if (completion) {
-                dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, error); });
-            }
+            if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, error); });
             return;
         }
-
         if (![response isKindOfClass:[NSHTTPURLResponse class]]) {
-            NSError *responseError = [NSError errorWithDomain:@"TWIN.API"
-                                                          code:9
-                                                      userInfo:@{NSLocalizedDescriptionKey: @"Twitch returned an invalid network response."}];
-            if (completion) {
-                dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, responseError); });
-            }
+            NSError *responseError = [NSError errorWithDomain:@"TWIN.API" code:9
+                userInfo:@{NSLocalizedDescriptionKey:@"Twitch returned an invalid network response."}];
+            if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, responseError); });
             return;
         }
 
         NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)response;
         NSError *jsonError = nil;
-        NSDictionary *payload = data.length > 0 ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError] : nil;
-        NSArray *items = [payload isKindOfClass:[NSDictionary class]] && [payload[@"data"] isKindOfClass:[NSArray class]] ? payload[@"data"] : nil;
-
+        id rawPayload = data.length > 0 ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError] : nil;
+        NSDictionary *payload = [rawPayload isKindOfClass:[NSDictionary class]] ? rawPayload : nil;
+        NSArray *items = [payload[@"data"] isKindOfClass:[NSArray class]] ? payload[@"data"] : nil;
         if (httpResponse.statusCode < 200 || httpResponse.statusCode >= 300) {
-            NSString *message = [payload isKindOfClass:[NSDictionary class]] ? payload[@"message"] : nil;
-            NSError *apiError = [NSError errorWithDomain:@"TWIN.API" code:httpResponse.statusCode userInfo:@{NSLocalizedDescriptionKey: message ?: [NSString stringWithFormat:@"Twitch API returned HTTP %ld.", (long)httpResponse.statusCode]}];
-            if (completion) {
-                dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, apiError); });
-            }
+            NSString *message = payload[@"message"] ?: [NSString stringWithFormat:@"Twitch API returned HTTP %ld.", (long)httpResponse.statusCode];
+            NSError *apiError = [NSError errorWithDomain:@"TWIN.API" code:httpResponse.statusCode
+                userInfo:@{NSLocalizedDescriptionKey:message}];
+            if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, apiError); });
             return;
         }
-        if (!items && !jsonError) {
-            jsonError = [NSError errorWithDomain:@"TWIN.API"
-                                             code:10
-                                         userInfo:@{NSLocalizedDescriptionKey: @"Twitch returned an empty or unexpected streams response."}];
+        if (!items) {
+            NSError *parseError = jsonError ?: [NSError errorWithDomain:@"TWIN.API" code:10
+                userInfo:@{NSLocalizedDescriptionKey:@"Twitch returned an empty or unexpected followed streams response."}];
+            if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, parseError); });
+            return;
         }
-        if (completion) {
-            dispatch_async(dispatch_get_main_queue(), ^{ completion(items, jsonError); });
+
+        for (id item in items) {
+            if ([item isKindOfClass:[NSDictionary class]]) [accumulatedItems addObject:item];
         }
+
+        NSDictionary *pagination = [payload[@"pagination"] isKindOfClass:[NSDictionary class]] ? payload[@"pagination"] : nil;
+        NSString *nextCursor = [pagination[@"cursor"] isKindOfClass:[NSString class]] ? pagination[@"cursor"] : nil;
+        if (nextCursor.length == 0 || pageNumber >= 20) {
+            // Twitch documents this endpoint as returning at most the first
+            // 2,000 followed broadcasters, so 20 pages of 100 is the ceiling.
+            if (completion) dispatch_async(dispatch_get_main_queue(), ^{
+                completion([accumulatedItems copy], nil);
+            });
+            return;
+        }
+        if ([seenCursors containsObject:nextCursor]) {
+            NSError *paginationError = [NSError errorWithDomain:@"TWIN.API" code:38
+                userInfo:@{NSLocalizedDescriptionKey:@"Twitch returned a repeated followed-streams cursor. The page sequence was stopped safely."}];
+            if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, paginationError); });
+            return;
+        }
+
+        [seenCursors addObject:nextCursor];
+        [strongSelf requestFollowedStreamsForUserID:userID
+                                           clientID:clientID
+                                        accessToken:accessToken
+                                             cursor:nextCursor
+                                         pageNumber:pageNumber + 1
+                                    accumulatedItems:accumulatedItems
+                                         seenCursors:seenCursors
+                                          completion:completion];
     }];
     [task resume];
 }
