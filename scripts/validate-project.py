@@ -84,6 +84,10 @@ validation_method = oauth.split("- (void)validateStoredSessionIfNeeded", 1)[1].s
 require("NSDictionary *validationPayload = [parsedPayload isKindOfClass:[NSDictionary class]] ? (NSDictionary *)parsedPayload : nil;" in validation_method, "OAuth session validation must reject non-dictionary JSON before keyed subscripting")
 require('validationPayload[@"user_id"]' in validation_method and 'validationPayload[@"login"]' in validation_method and 'payload[@"user_id"]' not in validation_method, "OAuth validation must read identity fields only from a checked dictionary")
 require("NSMutableArray<NSString *> *grantedScopes" in validation_method and "isKindOfClass:[NSString class]" in validation_method, "OAuth granted scopes must be filtered to non-empty strings before storage")
+token_pair_helper = oauth.split("static BOOL TWINStoreOAuthTokenPair", 1)[1].split("@interface", 1)[0]
+require(oauth.count("TWINStoreOAuthTokenPair(") >= 4, "authorization-code, Device Code Flow and refresh paths must use the shared token-pair writer")
+require("previousAccessToken" in token_pair_helper and "previousRefreshToken" in token_pair_helper, "token-pair writes must preserve the previous Keychain pair")
+require("restoredAccess" in token_pair_helper and "restoredRefresh" in token_pair_helper and "Never leave an unknown mixed pair" in token_pair_helper, "failed token-pair writes must roll back or clear an inconsistent pair")
 
 require("timeoutIntervalForResource = 45.0" in api_client and "timeoutIntervalForRequest = 20.0" in api_client, "Helix API requests must have bounded inactivity and total resource timeouts")
 require("configuration.URLCache = nil" in api_client and "configuration.HTTPMaximumConnectionsPerHost = 4" in api_client, "Helix session must avoid persistent response cache and cap parallel requests")

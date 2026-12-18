@@ -24,6 +24,46 @@ static BOOL TWINIsTrustedDeviceVerificationURL(NSString *value) {
         components.user.length == 0 && components.password.length == 0 && components.fragment.length == 0;
 }
 
+static BOOL TWINStoreOAuthTokenPair(NSString *accessToken, NSString *refreshToken, NSError **error) {
+    if (accessToken.length == 0 || refreshToken.length == 0) {
+        if (error) {
+            *error = [NSError errorWithDomain:@"TWIN.OAuth" code:30
+                                     userInfo:@{NSLocalizedDescriptionKey: @"Twitch returned an incomplete token pair."}];
+        }
+        return NO;
+    }
+
+    NSString *previousAccessToken = [TWINKeychainStore stringForKey:TWINAccessTokenKey];
+    NSString *previousRefreshToken = [TWINKeychainStore stringForKey:TWINRefreshTokenKey];
+    NSError *writeError = nil;
+    BOOL savedAccess = [TWINKeychainStore saveString:accessToken forKey:TWINAccessTokenKey error:&writeError];
+    BOOL savedRefresh = savedAccess &&
+        [TWINKeychainStore saveString:refreshToken forKey:TWINRefreshTokenKey error:&writeError];
+    if (savedAccess && savedRefresh) {
+        return YES;
+    }
+
+    NSError *rollbackError = nil;
+    BOOL restoredAccess = previousAccessToken.length > 0
+        ? [TWINKeychainStore saveString:previousAccessToken forKey:TWINAccessTokenKey error:&rollbackError]
+        : [TWINKeychainStore deleteValueForKey:TWINAccessTokenKey];
+    BOOL restoredRefresh = previousRefreshToken.length > 0
+        ? [TWINKeychainStore saveString:previousRefreshToken forKey:TWINRefreshTokenKey error:&rollbackError]
+        : [TWINKeychainStore deleteValueForKey:TWINRefreshTokenKey];
+
+    if (!restoredAccess || !restoredRefresh) {
+        // Never leave an unknown mixed pair when rollback itself fails.
+        [TWINKeychainStore deleteValueForKey:TWINAccessTokenKey];
+        [TWINKeychainStore deleteValueForKey:TWINRefreshTokenKey];
+    }
+
+    if (error) {
+        *error = writeError ?: rollbackError ?: [NSError errorWithDomain:@"TWIN.OAuth" code:31
+            userInfo:@{NSLocalizedDescriptionKey: @"Could not save Twitch tokens securely."}];
+    }
+    return NO;
+}
+
 @interface TWINOAuthManager () <ASWebAuthenticationPresentationContextProviding>
 @property (nonatomic, strong) ASWebAuthenticationSession *session;
 @property (nonatomic, weak) UIViewController *presentingViewController;
@@ -229,9 +269,7 @@ static BOOL TWINIsTrustedDeviceVerificationURL(NSString *value) {
         }
 
         NSError *keychainError = nil;
-        BOOL savedAccess = [TWINKeychainStore saveString:accessToken forKey:TWINAccessTokenKey error:&keychainError];
-        BOOL savedRefresh = savedAccess && [TWINKeychainStore saveString:refreshToken forKey:TWINRefreshTokenKey error:&keychainError];
-        if (!savedAccess || !savedRefresh) {
+        if (!TWINStoreOAuthTokenPair(accessToken, refreshToken, &keychainError)) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 [strongSelf finishWithSuccess:NO error:(keychainError ?: [NSError errorWithDomain:@"TWIN.OAuth" code:9 userInfo:@{NSLocalizedDescriptionKey: @"Could not save Twitch tokens securely."}])];
             });
@@ -473,10 +511,7 @@ static BOOL TWINIsTrustedDeviceVerificationURL(NSString *value) {
             BOOL stillCurrent = (requestGeneration == strongSelf.sessionGeneration) &&
                 [refreshToken isEqualToString:[TWINKeychainStore stringForKey:TWINRefreshTokenKey]];
             if (stillCurrent) {
-                saved = [TWINKeychainStore saveString:newAccessToken forKey:TWINAccessTokenKey error:&keychainError];
-                if (saved) {
-                    saved = [TWINKeychainStore saveString:newRefreshToken forKey:TWINRefreshTokenKey error:&keychainError];
-                }
+                saved = TWINStoreOAuthTokenPair(newAccessToken, newRefreshToken, &keychainError);
                 strongSelf.refreshInProgress = NO;
                 if (saved) {
                     strongSelf.sessionGeneration++;
@@ -597,11 +632,8 @@ static BOOL TWINIsTrustedDeviceVerificationURL(NSString *value) {
 
             if (!error && http.statusCode >= 200 && http.statusCode < 300 && accessToken.length > 0 && refreshToken.length > 0) {
                 NSError *keychainError = nil;
-                BOOL savedAccess = [TWINKeychainStore saveString:accessToken forKey:TWINAccessTokenKey error:&keychainError];
-                BOOL savedRefresh = savedAccess && [TWINKeychainStore saveString:refreshToken forKey:TWINRefreshTokenKey error:&keychainError];
-                BOOL saved = savedAccess && savedRefresh;
+                BOOL saved = TWINStoreOAuthTokenPair(accessToken, refreshToken, &keychainError);
                 if (!saved) {
-                    if (savedAccess) [TWINKeychainStore deleteValueForKey:TWINAccessTokenKey];
                     dispatch_async(dispatch_get_main_queue(), ^{
                         [self finishWithSuccess:NO error:(keychainError ?: [NSError errorWithDomain:@"TWIN.OAuth" code:22 userInfo:@{NSLocalizedDescriptionKey: @"Не удалось безопасно сохранить токены Twitch."}])];
                     });
