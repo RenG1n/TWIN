@@ -344,42 +344,38 @@
     [self presentViewController:alert animated:YES completion:nil];
 }
 
+
 - (void)buildHomeScreen {
     BOOL signedIn = [[TWINOAuthManager sharedManager] storedAccessToken].length > 0;
     BOOL apiReady = signedIn && [self configuredTwitchClientID].length > 0;
 
-    if (apiReady) {
-        [self addHeader:@"Прямые эфиры Twitch" subtitle:@"Популярные трансляции и избранные каналы."];
-        [self.contentStack addArrangedSubview:[self cardWithTitle:@"Топ эфиров"
-            detail:@"Популярные прямые трансляции Twitch. Список можно обновить вручную."]];
-    } else {
-        [self addHeader:@"Трансляции для тебя" subtitle:@"Открывай каналы Twitch без авторизации и Client ID."];
-        NSString *guestDetail = signedIn
-            ? @"Каналы можно открывать вручную. Для поиска и списка прямых эфиров добавь Client ID в настройках."
-            : @"Пока Twitch API не подключён, каналы можно открывать напрямую по логину.";
-        [self.contentStack addArrangedSubview:[self cardWithTitle:@"Гостевой режим" detail:guestDetail]];
-    }
-
-    [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Открыть канал" action:@selector(promptForChannel)]];
-    [self.contentStack addArrangedSubview:[self labelWithText:@"ИЗБРАННЫЕ КАНАЛЫ" size:11.0 weight:UIFontWeightBold color:TWINColorTextSecondary()]];
-    NSArray<NSString *> *favorites = [self savedFavoriteChannels];
-    if (favorites.count == 0) {
-        [self.contentStack addArrangedSubview:[self cardWithTitle:@"Пока пусто"
-            detail:@"Добавляй каналы в избранное на вкладке «Подписки»."]];
-    } else {
-        for (NSString *login in favorites) {
-            [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:[NSString stringWithFormat:@"▶  %@", login]
-                action:@selector(openFavoriteFromHome:)]];
-            UIButton *last = (UIButton *)self.contentStack.arrangedSubviews.lastObject;
-            last.accessibilityIdentifier = login;
-        }
-    }
+    [self addHeader:@"Главная" subtitle:@"Смотри, что сейчас происходит на Twitch."];
 
     if (apiReady) {
+        [self.contentStack addArrangedSubview:[self labelWithText:@"ПРЯМО СЕЙЧАС" size:11.0 weight:UIFontWeightBold color:TWINColorTextSecondary()]];
         [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Обновить эфиры" action:@selector(refreshVisibleStreams)]];
         self.streamItems = [NSMutableArray array];
         self.liveStreamViews = [NSMutableArray array];
         [self loadTopStreams];
+    } else {
+        NSString *detail = signedIn
+            ? @"Client ID не настроен. Добавь его в настройках, чтобы TWIN мог получать список прямых эфиров."
+            : @"Войди через Twitch, чтобы загрузить настоящую ленту прямых эфиров с обложками, зрителями и каналами.";
+        [self.contentStack addArrangedSubview:[self cardWithTitle:@"Лента Twitch не подключена" detail:detail]];
+        if (!signedIn && [self configuredTwitchClientID].length > 0) {
+            [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Войти по QR-коду" action:@selector(showDeviceCodeLogin)]];
+        }
+        [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Открыть канал вручную" action:@selector(promptForChannel)]];
+    }
+
+    NSArray<NSString *> *favorites = [self savedFavoriteChannels];
+    if (favorites.count > 0) {
+        [self.contentStack addArrangedSubview:[self labelWithText:@"ИЗБРАННЫЕ КАНАЛЫ" size:11.0 weight:UIFontWeightBold color:TWINColorTextSecondary()]];
+        for (NSString *login in favorites) {
+            UIButton *favorite = [self primaryButtonWithTitle:[NSString stringWithFormat:@"▶  %@", login] action:@selector(openFavoriteFromHome:)];
+            favorite.accessibilityIdentifier = login;
+            [self.contentStack addArrangedSubview:favorite];
+        }
     }
 }
 
@@ -1121,28 +1117,245 @@
 
 
 
+
+- (void)loadFeedImageFromURL:(NSString *)urlString intoImageView:(UIImageView *)imageView {
+    if (urlString.length == 0 || !imageView) return;
+    NSURL *url = [NSURL URLWithString:urlString];
+    if (!url || ![@[@"https", @"http"] containsObject:url.scheme.lowercaseString]) return;
+
+    static NSCache<NSString *, UIImage *> *imageCache;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ imageCache = [[NSCache alloc] init]; });
+    UIImage *cached = [imageCache objectForKey:urlString];
+    if (cached) {
+        imageView.image = cached;
+        return;
+    }
+
+    imageView.accessibilityIdentifier = urlString;
+    __weak UIImageView *weakImageView = imageView;
+    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        if (error || data.length == 0) return;
+        UIImage *image = [UIImage imageWithData:data];
+        if (!image) return;
+        [imageCache setObject:image forKey:urlString];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            UIImageView *strongImageView = weakImageView;
+            if (strongImageView && [strongImageView.accessibilityIdentifier isEqualToString:urlString]) {
+                strongImageView.image = image;
+            }
+        });
+    }];
+    [task resume];
+}
+
+- (NSString *)thumbnailURLForStream:(NSDictionary *)item {
+    NSString *url = [item[@"thumbnail_url"] isKindOfClass:[NSString class]] ? item[@"thumbnail_url"] : @"";
+    if (url.length == 0) return @"";
+    url = [url stringByReplacingOccurrencesOfString:@"{width}" withString:@"640"];
+    url = [url stringByReplacingOccurrencesOfString:@"{height}" withString:@"360"];
+    return url;
+}
+
+- (void)applyUserAvatars:(NSArray<NSDictionary *> *)users {
+    NSMutableDictionary<NSString *, NSString *> *avatarURLs = [NSMutableDictionary dictionary];
+    for (NSDictionary *user in users) {
+        NSString *userID = [user[@"id"] isKindOfClass:[NSString class]] ? user[@"id"] : @"";
+        NSString *avatarURL = [user[@"profile_image_url"] isKindOfClass:[NSString class]] ? user[@"profile_image_url"] : @"";
+        if (userID.length > 0 && avatarURL.length > 0) avatarURLs[userID] = avatarURL;
+    }
+    for (UIView *card in self.liveStreamViews) {
+        NSString *userID = card.accessibilityIdentifier;
+        NSString *avatarURL = avatarURLs[userID];
+        UIImageView *avatar = (UIImageView *)[card viewWithTag:9101];
+        if (avatarURL.length > 0 && [avatar isKindOfClass:[UIImageView class]]) {
+            [self loadFeedImageFromURL:avatarURL intoImageView:avatar];
+        }
+    }
+}
+
+- (void)toggleFavoriteFromStream:(UIButton *)sender {
+    NSInteger index = sender.tag;
+    if (index < 0 || index >= (NSInteger)self.streamItems.count) return;
+    NSDictionary *item = self.streamItems[(NSUInteger)index];
+    NSString *login = [item[@"user_login"] isKindOfClass:[NSString class]] ? [item[@"user_login"] lowercaseString] : @"";
+    if (![self isValidChannelLogin:login]) return;
+
+    NSMutableArray<NSString *> *favorites = [[self savedFavoriteChannels] mutableCopy];
+    if (![favorites containsObject:login]) [favorites addObject:login];
+    [[NSUserDefaults standardUserDefaults] setObject:favorites forKey:@"TWINFavoriteChannels"];
+    [sender setTitle:@"В избранном" forState:UIControlStateNormal];
+    sender.enabled = NO;
+    sender.backgroundColor = TWINColorSurface();
+    [sender setTitleColor:TWINColorTextSecondary() forState:UIControlStateDisabled];
+}
+
+
 - (UIView *)streamButtonForItem:(NSDictionary *)item {
-    NSString *name = item[@"user_name"] ?: item[@"user_login"] ?: @"Twitch канал";
-    NSString *title = item[@"title"] ?: @"Прямой эфир";
-    NSString *game = item[@"game_name"] ?: @"Категория не указана";
+    NSString *name = [item[@"user_name"] isKindOfClass:[NSString class]] ? item[@"user_name"] : @"Twitch канал";
+    NSString *title = [item[@"title"] isKindOfClass:[NSString class]] ? item[@"title"] : @"Прямой эфир";
+    NSString *game = [item[@"game_name"] isKindOfClass:[NSString class]] ? item[@"game_name"] : @"Категория не указана";
+    NSString *login = [item[@"user_login"] isKindOfClass:[NSString class]] ? item[@"user_login"] : @"";
+    NSString *userID = [item[@"user_id"] isKindOfClass:[NSString class]] ? item[@"user_id"] : @"";
     NSNumber *viewers = [item[@"viewer_count"] isKindOfClass:[NSNumber class]] ? item[@"viewer_count"] : @0;
 
-    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
-    button.backgroundColor = TWINColorSurface();
-    button.layer.cornerRadius = 15.0;
-    button.contentEdgeInsets = UIEdgeInsetsMake(15.0, 15.0, 15.0, 15.0);
-    button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
-    button.titleLabel.numberOfLines = 0;
-    button.titleLabel.textAlignment = NSTextAlignmentLeft;
-    button.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
-    button.titleLabel.lineBreakMode = NSLineBreakByWordWrapping;
-    NSString *text = [NSString stringWithFormat:@"●  LIVE  %@\n%@ · %@ зрителей\n%@", name, game, viewers, title];
-    [button setTitle:text forState:UIControlStateNormal];
-    [button setTitleColor:TWINColorTextPrimary() forState:UIControlStateNormal];
-    button.tag = (NSInteger)self.streamItems.count;
+    UIView *card = [[UIView alloc] initWithFrame:CGRectZero];
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    card.backgroundColor = TWINColorSurface();
+    card.layer.cornerRadius = 16.0;
+    card.layer.masksToBounds = YES;
+    card.accessibilityIdentifier = userID;
+    card.isAccessibilityElement = NO;
+    card.tag = (NSInteger)self.streamItems.count;
     [self.streamItems addObject:item];
-    [button addTarget:self action:@selector(openSelectedStream:) forControlEvents:UIControlEventTouchUpInside];
-    return button;
+
+    UITapGestureRecognizer *openTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(openStreamCard:)];
+    [card addGestureRecognizer:openTap];
+    card.userInteractionEnabled = YES;
+
+    UIImageView *preview = [[UIImageView alloc] initWithFrame:CGRectZero];
+    preview.translatesAutoresizingMaskIntoConstraints = NO;
+    preview.backgroundColor = [UIColor colorWithWhite:0.10 alpha:1.0];
+    preview.contentMode = UIViewContentModeScaleAspectFill;
+    preview.clipsToBounds = YES;
+    preview.accessibilityLabel = [NSString stringWithFormat:@"Предпросмотр эфира %@", name];
+    [card addSubview:preview];
+
+    UIView *viewerPill = [[UIView alloc] initWithFrame:CGRectZero];
+    viewerPill.translatesAutoresizingMaskIntoConstraints = NO;
+    viewerPill.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.72];
+    viewerPill.layer.cornerRadius = 12.0;
+    UILabel *viewerLabel = [self labelWithText:[NSString stringWithFormat:@"%@ зрителей", viewers] size:12.0 weight:UIFontWeightSemibold color:[UIColor whiteColor]];
+    viewerLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    [viewerPill addSubview:viewerLabel];
+    [preview addSubview:viewerPill];
+
+    UIView *livePill = [[UIView alloc] initWithFrame:CGRectZero];
+    livePill.translatesAutoresizingMaskIntoConstraints = NO;
+    livePill.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.72];
+    livePill.layer.cornerRadius = 12.0;
+    UIView *liveDot = [[UIView alloc] initWithFrame:CGRectZero];
+    liveDot.translatesAutoresizingMaskIntoConstraints = NO;
+    liveDot.backgroundColor = [UIColor colorWithRed:0.95 green:0.18 blue:0.24 alpha:1.0];
+    liveDot.layer.cornerRadius = 4.0;
+    UILabel *liveLabel = [self labelWithText:@"В эфире" size:12.0 weight:UIFontWeightSemibold color:[UIColor whiteColor]];
+    liveLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    [livePill addSubview:liveDot];
+    [livePill addSubview:liveLabel];
+    [preview addSubview:livePill];
+
+    UIView *details = [[UIView alloc] initWithFrame:CGRectZero];
+    details.translatesAutoresizingMaskIntoConstraints = NO;
+    [card addSubview:details];
+
+    UIImageView *avatar = [[UIImageView alloc] initWithFrame:CGRectZero];
+    avatar.translatesAutoresizingMaskIntoConstraints = NO;
+    avatar.tag = 9101;
+    avatar.backgroundColor = TWINColorPurple();
+    avatar.contentMode = UIViewContentModeScaleAspectFill;
+    avatar.clipsToBounds = YES;
+    avatar.layer.cornerRadius = 23.0;
+    UILabel *avatarInitial = [self labelWithText:(name.length > 0 ? [[name substringToIndex:1] uppercaseString] : @"T") size:18.0 weight:UIFontWeightBold color:[UIColor whiteColor]];
+    avatarInitial.translatesAutoresizingMaskIntoConstraints = NO;
+    avatarInitial.textAlignment = NSTextAlignmentCenter;
+    [avatar addSubview:avatarInitial];
+    [NSLayoutConstraint activateConstraints:@[
+        [avatarInitial.centerXAnchor constraintEqualToAnchor:avatar.centerXAnchor],
+        [avatarInitial.centerYAnchor constraintEqualToAnchor:avatar.centerYAnchor]
+    ]];
+
+    UILabel *nameLabel = [self labelWithText:name size:16.0 weight:UIFontWeightSemibold color:TWINColorTextPrimary()];
+    nameLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    nameLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+    UILabel *titleLabel = [self labelWithText:title size:13.0 weight:UIFontWeightRegular color:TWINColorTextSecondary()];
+    titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    titleLabel.numberOfLines = 2;
+    UILabel *gameLabel = [self labelWithText:game size:12.0 weight:UIFontWeightMedium color:TWINColorTextSecondary()];
+    gameLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    gameLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+
+    UIButton *followButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    followButton.translatesAutoresizingMaskIntoConstraints = NO;
+    followButton.backgroundColor = TWINColorPurple();
+    followButton.layer.cornerRadius = 19.0;
+    followButton.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+    [followButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    [followButton setTitle:@"Отслеживать" forState:UIControlStateNormal];
+    followButton.tag = (NSInteger)self.streamItems.count - 1;
+    [followButton addTarget:self action:@selector(toggleFavoriteFromStream:) forControlEvents:UIControlEventTouchUpInside];
+    if ([[self savedFavoriteChannels] containsObject:login.lowercaseString]) {
+        [followButton setTitle:@"В избранном" forState:UIControlStateNormal];
+        followButton.enabled = NO;
+        followButton.backgroundColor = TWINColorSurface();
+        [followButton setTitleColor:TWINColorTextSecondary() forState:UIControlStateDisabled];
+    }
+
+    [details addSubview:avatar];
+    [details addSubview:nameLabel];
+    [details addSubview:titleLabel];
+    [details addSubview:gameLabel];
+    [details addSubview:followButton];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [preview.topAnchor constraintEqualToAnchor:card.topAnchor],
+        [preview.leadingAnchor constraintEqualToAnchor:card.leadingAnchor],
+        [preview.trailingAnchor constraintEqualToAnchor:card.trailingAnchor],
+        [preview.heightAnchor constraintEqualToAnchor:preview.widthAnchor multiplier:9.0 / 16.0],
+        [viewerPill.leadingAnchor constraintEqualToAnchor:preview.leadingAnchor constant:10.0],
+        [viewerPill.bottomAnchor constraintEqualToAnchor:preview.bottomAnchor constant:-10.0],
+        [viewerLabel.topAnchor constraintEqualToAnchor:viewerPill.topAnchor constant:5.0],
+        [viewerLabel.bottomAnchor constraintEqualToAnchor:viewerPill.bottomAnchor constant:-5.0],
+        [viewerLabel.leadingAnchor constraintEqualToAnchor:viewerPill.leadingAnchor constant:9.0],
+        [viewerLabel.trailingAnchor constraintEqualToAnchor:viewerPill.trailingAnchor constant:-9.0],
+        [livePill.trailingAnchor constraintEqualToAnchor:preview.trailingAnchor constant:-10.0],
+        [livePill.bottomAnchor constraintEqualToAnchor:preview.bottomAnchor constant:-10.0],
+        [liveDot.leadingAnchor constraintEqualToAnchor:livePill.leadingAnchor constant:9.0],
+        [liveDot.centerYAnchor constraintEqualToAnchor:livePill.centerYAnchor],
+        [liveDot.widthAnchor constraintEqualToConstant:8.0],
+        [liveDot.heightAnchor constraintEqualToConstant:8.0],
+        [liveLabel.leadingAnchor constraintEqualToAnchor:liveDot.trailingAnchor constant:6.0],
+        [liveLabel.trailingAnchor constraintEqualToAnchor:livePill.trailingAnchor constant:-9.0],
+        [liveLabel.topAnchor constraintEqualToAnchor:livePill.topAnchor constant:5.0],
+        [liveLabel.bottomAnchor constraintEqualToAnchor:livePill.bottomAnchor constant:-5.0],
+        [details.topAnchor constraintEqualToAnchor:preview.bottomAnchor constant:12.0],
+        [details.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:12.0],
+        [details.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-12.0],
+        [details.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-12.0],
+        [avatar.leadingAnchor constraintEqualToAnchor:details.leadingAnchor],
+        [avatar.topAnchor constraintEqualToAnchor:details.topAnchor],
+        [avatar.widthAnchor constraintEqualToConstant:46.0],
+        [avatar.heightAnchor constraintEqualToConstant:46.0],
+        [nameLabel.leadingAnchor constraintEqualToAnchor:avatar.trailingAnchor constant:10.0],
+        [nameLabel.topAnchor constraintEqualToAnchor:details.topAnchor],
+        [nameLabel.trailingAnchor constraintLessThanOrEqualToAnchor:followButton.leadingAnchor constant:-8.0],
+        [nameLabel.heightAnchor constraintGreaterThanOrEqualToConstant:20.0],
+        [titleLabel.leadingAnchor constraintEqualToAnchor:nameLabel.leadingAnchor],
+        [titleLabel.topAnchor constraintEqualToAnchor:nameLabel.bottomAnchor constant:2.0],
+        [titleLabel.trailingAnchor constraintEqualToAnchor:details.trailingAnchor],
+        [gameLabel.leadingAnchor constraintEqualToAnchor:nameLabel.leadingAnchor],
+        [gameLabel.topAnchor constraintEqualToAnchor:titleLabel.bottomAnchor constant:2.0],
+        [gameLabel.trailingAnchor constraintEqualToAnchor:details.trailingAnchor],
+        [gameLabel.bottomAnchor constraintEqualToAnchor:details.bottomAnchor],
+        [followButton.trailingAnchor constraintEqualToAnchor:details.trailingAnchor],
+        [followButton.centerYAnchor constraintEqualToAnchor:avatar.centerYAnchor],
+        [followButton.heightAnchor constraintEqualToConstant:38.0],
+        [followButton.widthAnchor constraintGreaterThanOrEqualToConstant:112.0]
+    ]];
+
+    [self loadFeedImageFromURL:[self thumbnailURLForStream:item] intoImageView:preview];
+    return card;
+}
+
+- (void)openStreamCard:(UITapGestureRecognizer *)recognizer {
+    UIView *card = recognizer.view;
+    if (!card) return;
+    NSInteger index = card.tag;
+    if (index < 0 || index >= (NSInteger)self.streamItems.count) return;
+    NSDictionary *item = self.streamItems[(NSUInteger)index];
+    TWINPlayerViewController *player = [[TWINPlayerViewController alloc] init];
+    player.channelName = item[@"user_name"] ?: @"Twitch";
+    player.channelLogin = item[@"user_login"] ?: @"";
+    [self.navigationController pushViewController:player animated:YES];
 }
 
 - (void)removeLiveStreamViews {
@@ -1164,17 +1377,24 @@
     }
 }
 
+
 - (void)loadTopStreams {
     if (self.streamRequestInProgress) return;
-    if ([[TWINOAuthManager sharedManager] storedAccessToken].length == 0) {
+    NSString *clientID = [self configuredTwitchClientID];
+    NSString *token = [[TWINOAuthManager sharedManager] storedAccessToken];
+    if (clientID.length == 0 || token.length == 0) {
+        UIView *card = [self cardWithTitle:@"Подключи Twitch" detail:@"Для загрузки списка прямых эфиров нужен Client ID и вход через Twitch. После подключения эфиры появятся здесь."];
+        [self.contentStack addArrangedSubview:card];
+        [self.liveStreamViews addObject:card];
         return;
     }
-    if (!self.liveStreamViews) {
-        self.liveStreamViews = [NSMutableArray array];
-    }
-    if (!self.streamItems) {
-        self.streamItems = [NSMutableArray array];
-    }
+
+    // Always configure the Helix client before requesting streams. Previously this
+    // happened only after opening the Profile tab, leaving Home with an empty feed.
+    [[TWINTwitchAPIClient sharedClient] configureWithClientID:clientID accessToken:token];
+
+    if (!self.liveStreamViews) self.liveStreamViews = [NSMutableArray array];
+    if (!self.streamItems) self.streamItems = [NSMutableArray array];
     [self removeLiveStreamViews];
     self.streamRequestInProgress = YES;
     NSUInteger requestGeneration = self.streamRequestGeneration;
@@ -1183,25 +1403,45 @@
     [[TWINTwitchAPIClient sharedClient] getTopStreamsWithCompletion:^(NSArray<NSDictionary *> * _Nullable items, NSError * _Nullable error) {
         dispatch_async(dispatch_get_main_queue(), ^{
             __strong typeof(weakSelf) strongSelf = weakSelf;
-            if (!strongSelf || strongSelf.screenType != TWINScreenTypeHome || !strongSelf.isViewLoaded || strongSelf.streamRequestGeneration != requestGeneration) return;
+            if (!strongSelf || strongSelf.screenType != TWINScreenTypeHome || !strongSelf.isViewLoaded ||
+                strongSelf.streamRequestGeneration != requestGeneration) return;
             strongSelf.streamRequestInProgress = NO;
+
             if (error) {
-                UIView *card = [strongSelf cardWithTitle:@"Не удалось загрузить эфиры" detail:error.localizedDescription];
+                UIView *card = [strongSelf cardWithTitle:@"Не удалось загрузить эфиры" detail:error.localizedDescription ?: @"Проверь подключение к интернету и авторизацию Twitch."];
                 [strongSelf.contentStack addArrangedSubview:card];
                 [strongSelf.liveStreamViews addObject:card];
+                UIButton *retry = [UIButton buttonWithType:UIButtonTypeSystem];
+                [retry setTitle:@"Повторить загрузку" forState:UIControlStateNormal];
+                [retry setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
+                retry.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+                [retry addTarget:strongSelf action:@selector(refreshVisibleStreams) forControlEvents:UIControlEventTouchUpInside];
+                [strongSelf.contentStack addArrangedSubview:retry];
+                [strongSelf.liveStreamViews addObject:retry];
                 return;
             }
+
             if (items.count == 0) {
-                UIView *card = [strongSelf cardWithTitle:@"Сейчас нет активных эфиров" detail:@"Попробуй обновить список позже."];
+                UIView *card = [strongSelf cardWithTitle:@"Сейчас нет активных эфиров" detail:@"Twitch не вернул текущие трансляции. Обнови ленту позже."];
                 [strongSelf.contentStack addArrangedSubview:card];
                 [strongSelf.liveStreamViews addObject:card];
                 return;
             }
+
+            NSMutableArray<NSString *> *userIDs = [NSMutableArray array];
             for (NSDictionary *item in items) {
-                UIView *button = [strongSelf streamButtonForItem:item];
-                [strongSelf.contentStack addArrangedSubview:button];
-                [strongSelf.liveStreamViews addObject:button];
+                if (![item isKindOfClass:[NSDictionary class]]) continue;
+                UIView *card = [strongSelf streamButtonForItem:item];
+                [strongSelf.contentStack addArrangedSubview:card];
+                [strongSelf.liveStreamViews addObject:card];
+                NSString *userID = [item[@"user_id"] isKindOfClass:[NSString class]] ? item[@"user_id"] : @"";
+                if (userID.length > 0) [userIDs addObject:userID];
             }
+
+            [[TWINTwitchAPIClient sharedClient] getUsersForIDs:userIDs completion:^(NSArray<NSDictionary *> * _Nullable users, NSError * _Nullable avatarError) {
+                if (avatarError || strongSelf.streamRequestGeneration != requestGeneration) return;
+                [strongSelf applyUserAvatars:users ?: @[]];
+            }];
         });
     }];
 }
@@ -1373,6 +1613,11 @@
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }
+
+    NSString *clientID = [self configuredTwitchClientID];
+    NSString *token = [[TWINOAuthManager sharedManager] storedAccessToken];
+    if (clientID.length == 0 || token.length == 0) return;
+    [[TWINTwitchAPIClient sharedClient] configureWithClientID:clientID accessToken:token];
 
     if (!self.liveStreamViews) self.liveStreamViews = [NSMutableArray array];
     if (!self.streamItems) self.streamItems = [NSMutableArray array];
