@@ -327,6 +327,11 @@ require("credentialGeneration = self.credentialGeneration;" in videos_method and
 require(videos_method.count("hasCurrentCredentialsForClientID:clientID accessToken:accessToken generation:credentialGeneration") >= 2, "both stages of channel video loading must reject responses from a superseded Twitch session")
 require('[userRequest setValue:clientID forHTTPHeaderField:@"Client-Id"]' in videos_method and '[videosRequest setValue:clientID forHTTPHeaderField:@"Client-Id"]' in videos_method and 'forHTTPHeaderField:@"Authorization"]' in videos_method, "both channel video API requests must use their captured credentials")
 require('value:@"100"' in api_client and 'queryItemWithName:@"after"' in api_client, "followed-channels cursor pagination is missing")
+followed_channels_method = api_client.split("- (void)getFollowedChannelsAfterCursor:", 1)[1].split("- (void)getTopStreamsWithCompletion:", 1)[0]
+require("captureCredentialsWithClientID:&clientID accessToken:&accessToken generation:&credentialGeneration" in followed_channels_method, "each followed-channel page must capture one atomic Client ID/access-token snapshot")
+require("hasCurrentCredentialsForClientID:clientID accessToken:accessToken generation:credentialGeneration" in followed_channels_method and "currentUserID isEqualToString:userID" in followed_channels_method, "followed-channel pages must reject responses after either credentials or the Twitch account changes")
+require('[request setValue:clientID forHTTPHeaderField:@"Client-Id"]' in followed_channels_method and 'forHTTPHeaderField:@"Authorization"]' in followed_channels_method, "followed-channel requests must use their captured credentials")
+require("captureCredentialsWithClientID:" in api_client and "@synchronized (self)" in api_client, "Twitch credential snapshots must be read atomically with their generation")
 require("loadFollowedChannels" in screen and "loadMoreFollowedChannels" in screen, "Following screen must show and paginate all followed channels")
 require("broadcaster_login" in screen and "broadcaster_name" in screen, "followed channel cards must use Twitch broadcaster fields")
 require("updateFollowedChannelLiveBadges" in screen and "● В ЭФИРЕ" in screen and "liveFollowedChannelLogins" in screen, "followed channels must show which followed creators are currently live")
