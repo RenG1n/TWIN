@@ -167,6 +167,11 @@ require("irc.chat.twitch.tv" in chat_manager and "kCFStreamSSLPeerName" in chat_
 tls_setup = chat_manager.split("NSDictionary *sslSettings", 1)[1].split("CFStreamEventType events", 1)[0]
 require("BOOL readTLSConfigured = CFReadStreamSetProperty" in tls_setup and "BOOL writeTLSConfigured = CFWriteStreamSetProperty" in tls_setup, "both IRC streams must confirm TLS configuration")
 require("if (!readTLSConfigured || !writeTLSConfigured)" in tls_setup and "[self closeStreams]" in tls_setup and "Соединение закрыто." in tls_setup, "IRC must fail closed when certificate validation settings cannot be applied")
+require("BOOL readClientConfigured = CFReadStreamSetClient" in chat_manager and "BOOL writeClientConfigured = CFWriteStreamSetClient" in chat_manager, "IRC read and write stream callbacks must confirm successful registration")
+require("BOOL readQueueConfigured = CFReadStreamSetDispatchQueue" in chat_manager and "BOOL writeQueueConfigured = CFWriteStreamSetDispatchQueue" in chat_manager, "IRC streams must confirm queue installation before opening")
+require("if (!readClientConfigured || !writeClientConfigured || !readQueueConfigured || !writeQueueConfigured)" in chat_manager and "Не удалось настроить защищённое соединение" in chat_manager, "IRC must close both streams immediately if callback or queue setup fails")
+require("BOOL didOpenReadStream = CFReadStreamOpen" in chat_manager and "BOOL didOpenWriteStream = CFWriteStreamOpen" in chat_manager, "IRC stream opens must check both Core Foundation return values")
+require("if (!didOpenReadStream || !didOpenWriteStream)" in chat_manager and "Не удалось открыть защищённое соединение" in chat_manager, "IRC must close partially opened streams immediately")
 require("RECONNECT" in chat_manager and "ircCommandFromLine" in chat_manager, "IRC server reconnect handling is missing")
 require("if (stream != self.readStream) return;" in chat_manager and "Do not query the old stream again after that transition" in chat_manager, "IRC read loop must stop immediately when processing a frame closes or replaces its stream")
 require("CFReadStreamRef sourceStream = self.readStream;" in chat_manager and "if (sourceStream != self.readStream)" in chat_manager and "consumed = length;" in chat_manager, "IRC parser must discard trailing buffered frames after ERROR or RECONNECT closes the source stream")

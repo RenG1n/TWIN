@@ -124,12 +124,23 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 
         CFStreamEventType events = kCFStreamEventOpenCompleted | kCFStreamEventHasBytesAvailable | kCFStreamEventErrorOccurred | kCFStreamEventEndEncountered;
         CFStreamClientContext streamContext = {0, (__bridge void *)self, NULL, NULL, NULL};
-        CFReadStreamSetClient(self.readStream, events, TWINChatReadCallback, &streamContext);
-        CFWriteStreamSetClient(self.writeStream, kCFStreamEventOpenCompleted | kCFStreamEventCanAcceptBytes | kCFStreamEventErrorOccurred | kCFStreamEventEndEncountered, TWINChatWriteCallback, &streamContext);
-        CFReadStreamSetDispatchQueue(self.readStream, self.ioQueue);
-        CFWriteStreamSetDispatchQueue(self.writeStream, self.ioQueue);
-        CFReadStreamOpen(self.readStream);
-        CFWriteStreamOpen(self.writeStream);
+        BOOL readClientConfigured = CFReadStreamSetClient(self.readStream, events, TWINChatReadCallback, &streamContext);
+        BOOL writeClientConfigured = CFWriteStreamSetClient(self.writeStream, kCFStreamEventOpenCompleted | kCFStreamEventCanAcceptBytes | kCFStreamEventErrorOccurred | kCFStreamEventEndEncountered, TWINChatWriteCallback, &streamContext);
+        BOOL readQueueConfigured = CFReadStreamSetDispatchQueue(self.readStream, self.ioQueue);
+        BOOL writeQueueConfigured = CFWriteStreamSetDispatchQueue(self.writeStream, self.ioQueue);
+        if (!readClientConfigured || !writeClientConfigured || !readQueueConfigured || !writeQueueConfigured) {
+            [self closeStreams];
+            [self notifyStatus:@"Не удалось настроить защищённое соединение с чатом Twitch."];
+            return;
+        }
+
+        BOOL didOpenReadStream = CFReadStreamOpen(self.readStream);
+        BOOL didOpenWriteStream = CFWriteStreamOpen(self.writeStream);
+        if (!didOpenReadStream || !didOpenWriteStream) {
+            [self closeStreams];
+            [self notifyStatus:@"Не удалось открыть защищённое соединение с чатом Twitch."];
+            return;
+        }
         [self notifyStatus:@"Подключение к чату Twitch…"];
         [self scheduleConnectionTimeoutForGeneration:connectionGeneration];
     });
