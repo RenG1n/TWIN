@@ -5,7 +5,8 @@ typedef NS_ENUM(NSInteger, TWINScreenType) {
     TWINScreenTypeFollowing = 1,
     TWINScreenTypeSearch = 2,
     TWINScreenTypeProfile = 3,
-    TWINScreenTypeSettings = 4
+    TWINScreenTypeSettings = 4,
+    TWINScreenTypeAccessibility = 5
 };
 
 @interface TWINScreenViewController : UIViewController <UISearchBarDelegate>
