@@ -100,7 +100,7 @@ authorization_callback = oauth.split("@implementation TWINOAuthManager", 1)[1].s
 require("components.scheme.length > 0" in authorization_callback and "components.host.length > 0" in authorization_callback and "components.port == nil" in authorization_callback and "components.fragment.length == 0" in authorization_callback, "PKCE callback must match a fully formed registered redirect URL without extra authority or fragment components")
 require("seenParameterNames" in authorization_callback and "hasDuplicateParameter" in authorization_callback, "PKCE callback must reject duplicate query parameters instead of accepting ambiguous OAuth state/code values")
 require('parameters[@"error"].length > 0 || code.length == 0' in authorization_callback, "PKCE callback must reject an OAuth error even if a code parameter is also present")
-current_user_method = oauth.split("- (void)fetchCurrentUserWithAccessToken:", 1)[1].split("- (void)validateStoredSessionIfNeeded", 1)[0]
+current_user_method = current_user_lookup
 require("isCurrentInteractiveAttempt:attempt" in current_user_method and "fetchCurrentUserWithAccessToken:accessToken attempt:attempt" in oauth, "stale OAuth user lookups must not overwrite the current Twitch identity")
 require("isCurrentDeviceFlowGeneration:generation attempt:attempt" in oauth, "Device Code Flow responses and poll timers must reject stale attempts")
 require("generation:generation attempt:attempt" in oauth, "Device Code Flow retries must preserve the originating attempt identifier")
