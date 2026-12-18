@@ -304,7 +304,7 @@ require("self.followedLiveStreamItems = @[];" in screen and "self.visibleFollowe
 followed_streams_method = api_client.split("- (void)getFollowedStreamsWithCompletion:", 1)[1].split("- (void)requestFollowedStreamsForUserID:", 1)[0]
 followed_streams_pager = api_client.split("- (void)requestFollowedStreamsForUserID:", 1)[1].split("- (void)getFollowedChannelsAfterCursor:", 1)[0]
 require('queryItemWithName:@"first" value:@"100"' in followed_streams_pager and 'queryItemWithName:@"after" value:cursor' in followed_streams_pager, "followed live streams must use the documented 100-item cursor pagination")
-require("pagination[@"cursor"]" in followed_streams_pager and "requestFollowedStreamsForUserID:userID" in followed_streams_pager, "followed live streams must fetch subsequent pages before completing")
+require('pagination[@"cursor"]' in followed_streams_pager and "requestFollowedStreamsForUserID:userID" in followed_streams_pager, "followed live streams must fetch subsequent pages before completing")
 require("seenCursors" in followed_streams_pager and "containsObject:nextCursor" in followed_streams_pager, "followed live stream pagination must stop on repeated cursors")
 require("pageNumber >= 20" in followed_streams_pager and "[uniqueItems copy]" in followed_streams_pager, "followed live stream aggregation must stay within Twitch's documented 2,000-broadcaster limit")
 require("indexByBroadcasterIdentity" in followed_streams_pager and "user:" in followed_streams_pager and "login:" in followed_streams_pager, "live streams repeated by Twitch cursor pagination must be deduplicated by broadcaster identity")
