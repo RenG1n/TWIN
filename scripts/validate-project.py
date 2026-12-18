@@ -235,6 +235,8 @@ require("configuration.allowsInlineMediaPlayback = YES" in player, "TWIN custom 
 require("new Twitch.Player" in player and "Twitch.Player[name]" in player and "['READY','PLAY','PLAYING','PAUSE','ENDED','OFFLINE','ONLINE','PLAYBACK_BLOCKED','SEEK']" in player, "official Twitch Embed JavaScript API and playback events must initialize")
 require("getQualities()" in player and "setQuality(" in player, "custom player must expose Twitch-provided quality options")
 require("getCurrentTime()" in player and "getDuration()" in player and "seek(" in player, "VOD playback must expose time, duration and seeking")
+require("normalizedVideoID" in player and 'contentValue = [@"v" stringByAppendingString:normalizedVideoID];' in player, "Twitch VOD embed must prefix Helix numeric video IDs with v before creating the player")
+require('@"Некорректный ID записи Twitch."' in player and "[digits invertedSet]" in player, "VOD embed must reject malformed video IDs before interpolating them into the player configuration")
 require("if (!self.isVOD || self.playbackDuration <= 0.0) return;" in player, "live streams must not expose unsupported VOD seeking")
 require("togglePlayback" in player and "stopPlayback" in player and "showQualitySettings" in player, "custom player controls are incomplete")
 require("WKScriptMessageHandler" in player and "addScriptMessageHandler:handler name:@\"twinPlayer\"" in player, "Twitch player events must be bridged to UIKit")

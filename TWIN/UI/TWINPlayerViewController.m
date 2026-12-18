@@ -797,8 +797,22 @@
         return;
     }
 
-    NSString *contentValue = self.videoID.length > 0 ? self.videoID : login;
-    NSString *contentKey = self.videoID.length > 0 ? @"video" : @"channel";
+    NSString *contentValue = login;
+    NSString *contentKey = @"channel";
+    if (self.videoID.length > 0) {
+        NSString *normalizedVideoID = [self.videoID hasPrefix:@"v"]
+            ? [self.videoID substringFromIndex:1] : self.videoID;
+        NSCharacterSet *digits = [NSCharacterSet characterSetWithCharactersInString:@"0123456789"];
+        if (normalizedVideoID.length == 0 ||
+            [normalizedVideoID rangeOfCharacterFromSet:[digits invertedSet]].location != NSNotFound) {
+            self.statusLabel.text = @"Некорректный ID записи Twitch.";
+            return;
+        }
+        // Helix returns a numeric video ID; Twitch's embed player expects the
+        // same ID with a leading "v" when it is supplied as the video option.
+        contentValue = [@"v" stringByAppendingString:normalizedVideoID];
+        contentKey = @"video";
+    }
     NSError *jsonError = nil;
     NSData *valueData = [NSJSONSerialization dataWithJSONObject:@[contentValue] options:0 error:&jsonError];
     if (!valueData || jsonError) {
