@@ -44,15 +44,17 @@
           var options={width:400,height:300,parent:[window.location.hostname],autoplay:false,muted:false,allowfullscreen:true,theme:'dark'};
           if(video){options.video='v'+video.replace(/^v/,'');}else{options.channel=channel;}
           window.twinPlayer=new Twitch.Player('twin-player',options);
-          var frameObserver=new MutationObserver(function(){
+          function ensureNativeFullscreenPermission(){
             var frame=document.querySelector('#twin-player iframe');
             if(frame){
               frame.setAttribute('allowfullscreen','');
               frame.setAttribute('webkitallowfullscreen','');
               frame.setAttribute('allow','autoplay; fullscreen; picture-in-picture');
             }
-          });
-          frameObserver.observe(document.getElementById('twin-player'),{childList:true,subtree:true});
+          }
+          var fullscreenObserver=new MutationObserver(ensureNativeFullscreenPermission);
+          fullscreenObserver.observe(document.getElementById('twin-player'),{childList:true,subtree:true});
+          ensureNativeFullscreenPermission();
           ['READY','PLAY','PLAYING','PAUSE','ENDED','OFFLINE','ONLINE','PLAYBACK_BLOCKED','SEEK'].forEach(function(name){
             var code=Twitch.Player[name];
             if(code)window.twinPlayer.addEventListener(code,function(){
