@@ -28,7 +28,7 @@
     self.tabBar.tintColor = TWINColorPurple();
     self.tabBar.unselectedItemTintColor = TWINColorTextSecondary();
 
-    NSArray<NSString *> *titles = @[@"Главная", @"Подписки", @"Поиск", @"Профиль", @"Настройки"];
+    NSArray<NSString *> *titles = @[@"Главная", @"Подписки", @"Поиск", @"Профиль", @"Настройки", @"Спец. возможности"];
     NSMutableArray<UIViewController *> *controllers = [NSMutableArray array];
 
     for (NSInteger index = 0; index < titles.count; index++) {
@@ -45,7 +45,7 @@
         [item setTitleTextAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:9.0 weight:UIFontWeightMedium]} forState:UIControlStateNormal];
         [item setTitleTextAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:9.0 weight:UIFontWeightSemibold]} forState:UIControlStateSelected];
         navigation.tabBarItem = item;
-        navigation.tabBarItem.accessibilityLabel = titles[index];
+        navigation.tabBarItem.accessibilityLabel = index == 5 ? @"Специальные возможности" : titles[index];
 
         [controllers addObject:navigation];
     }
