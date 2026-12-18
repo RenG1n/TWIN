@@ -112,3 +112,33 @@ The profile screen now retrieves the signed-in Twitch account's display name, bi
 - Build commit: `fc764a1326363d8d333f19614c6bcb512afcf0c7` on `feature/custom-twitch-player` (PR #2).
 - The generated IPA is unsigned and has no embedded provisioning profile. It is not installable on a standard iPhone until it is signed with a suitable Apple certificate and provisioning profile, or installed through a compatible jailbroken-device workflow.
 - A successful CI build verifies compilation and packaging, not actual Twitch playback, chat connectivity, or memory behavior on physical iPhone 6 hardware running iOS 12.5.8.
+
+## Diagnostics and error history
+
+The **Special Features** tab (Russian UI: «Спец. возможности», accessibility label: «Специальные возможности») contains **Check for errors**. It runs a staged check with a progress bar and does not display or autoplay the Twitch player:
+
+1. Validates the stored Twitch OAuth token with Twitch's `/oauth2/validate` endpoint and checks that its Client ID matches the configured Client ID.
+2. Requests the current top live streams through Helix and selects one random live channel for diagnostics.
+3. Sends an HTTPS request to `player.twitch.tv` using the hosted GitHub Pages parent domain. This verifies endpoint reachability only; it does **not** prove that an actual video can decode or play on the device.
+4. If the OAuth token includes `chat:read`, opens a read-only TLS/IRC connection and joins the selected channel. No chat messages are sent. If `chat:read` is missing, the chat test is reported as skipped/failed with a permission code.
+
+The Settings screen contains **Error history**. The app stores the latest 100 diagnostic and player errors locally on the device. Entries contain a code, a short message and a timestamp; access tokens and Client Secrets are never stored in the error history. The history can be cleared from Settings.
+
+### Error codes
+
+| Code | Meaning | What to check |
+|---|---|---|
+| `TWIN-D001` | Twitch Client ID is not configured. | Add the public Client ID in Settings → Twitch connection. |
+| `TWIN-D002` | No saved Twitch access token was found. | Sign in again from the Profile tab. |
+| `TWIN-D003` | Twitch OAuth token validation failed or could not reach Twitch. | Check internet/DNS, sign in again, and confirm the token has not expired or been revoked. |
+| `TWIN-D004` | The token belongs to a different Twitch Client ID. | Use the Client ID for the same Twitch developer application that issued the token, then authorize again. |
+| `TWIN-D005` | The token does not include `chat:read`. | Enable chat in Settings and re-authorize TWIN to grant the chat read scope. |
+| `TWIN-D006` | Helix could not return a usable list of live streams. | Check Client ID, token validity, network access and Twitch API availability. |
+| `TWIN-D007` | The HTTPS request to the Twitch Embed endpoint failed. | Check access to `player.twitch.tv`, DNS, filtering and network restrictions. |
+| `TWIN-D008` | Chat diagnostics could not start or IRC reported a connection/authentication failure. | Check the account login, `chat:read` permission, network and TLS filtering. |
+| `TWIN-D009` | Twitch IRC did not confirm joining the test channel before the timeout. | Check network stability, Twitch IRC reachability and `chat:read`; retry later. |
+| `TWIN-P001` | A JavaScript error occurred in the hosted player page. | Check the saved message, GitHub Pages availability and WebKit/Twitch Embed compatibility. |
+| `TWIN-P002` | Twitch Embed failed to initialize or reported a player error. | Check Twitch availability, `player.twitch.tv`, the channel status, embed restrictions and iOS WebKit compatibility. |
+
+A successful diagnostic run confirms the checks listed above only. It cannot guarantee that Twitch will render and play video on every iOS 12 device or network; the final playback check must still be performed on the iPhone.
+
