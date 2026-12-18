@@ -115,6 +115,9 @@ require("authorizeWithDeviceCode" in oauth and "pollDeviceCode" in oauth, "Devic
 require("CIQRCodeGenerator" in screen and "showDeviceCodeLogin" in screen, "QR-based Twitch sign-in UI is missing")
 require("CoreImage.framework" in project, "Core Image must be linked for QR generation")
 require("parent:['localhost']" in player and 'https://localhost/' in player, "Twitch embed wrapper must declare its localhost parent origin")
+require("Math.max(400," in player and "Math.max(300," in player and "width:size.width,height:size.height" in player, "Twitch embed must be initialized at its documented minimum 400x300 dimensions")
+require("fitTwitchPlayer" in player and "window.addEventListener('resize',fitTwitchPlayer)" in player, "Twitch minimum-size embed must scale on device orientation changes")
+
 require("configuration.allowsInlineMediaPlayback = YES" in player, "TWIN custom player must support inline rectangular playback")
 require("new Twitch.Player" in player and "Twitch.Player.READY" in player, "official Twitch Embed JavaScript API must initialize")
 require("getQualities()" in player and "setQuality(" in player, "custom player must expose Twitch-provided quality options")
