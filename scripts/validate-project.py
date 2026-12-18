@@ -72,6 +72,7 @@ oauth = sources.get(APP / "Services" / "TWINOAuthManager.m", "")
 keychain = sources.get(APP / "Services" / "TWINKeychainStore.m", "")
 api_client = sources.get(APP / "Services" / "TWINTwitchAPIClient.m", "")
 player = sources.get(APP / "UI" / "TWINPlayerViewController.m", "")
+root_controller = sources.get(APP / "UI" / "TWINRootTabBarController.m", "")
 api_header = (APP / "Services" / "TWINTwitchAPIClient.h").read_text(encoding="utf-8")
 
 require("refreshVisibleStreams" in screen, "stream refresh action is missing")
