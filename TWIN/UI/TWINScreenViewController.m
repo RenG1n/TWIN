@@ -996,14 +996,24 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
 
 
 - (UIView *)buildErrorHistoryCard {
-    UIView *card = [self cardWithTitle:@"История ошибок" detail:@"Здесь сохраняются коды ошибок диагностики и проблемы воспроизведения. Токены и Client Secret не записываются."];
+    UIView *card = [[UIView alloc] initWithFrame:CGRectZero];
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    card.backgroundColor = TWINColorSurface();
+    card.layer.cornerRadius = 16.0;
+    UILabel *title = [self labelWithText:@"История ошибок" size:16.0 weight:UIFontWeightSemibold color:TWINColorTextPrimary()];
+    UILabel *detail = [self labelWithText:@"Сохраняются коды диагностики и проблемы плеера. OAuth-токены и Client Secret не записываются." size:12.0 weight:UIFontWeightRegular color:TWINColorTextSecondary()];
     UIButton *open = [self primaryButtonWithTitle:@"Открыть историю ошибок" action:@selector(showErrorHistory)];
     open.translatesAutoresizingMaskIntoConstraints = NO;
-    [card addSubview:open];
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[title, detail, open]];
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.spacing = 9.0;
+    [card addSubview:stack];
     [NSLayoutConstraint activateConstraints:@[
-        [open.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:14.0],
-        [open.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-14.0],
-        [open.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-12.0],
+        [stack.topAnchor constraintEqualToAnchor:card.topAnchor constant:14.0],
+        [stack.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:14.0],
+        [stack.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-14.0],
+        [stack.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-14.0],
         [open.heightAnchor constraintEqualToConstant:38.0]
     ]];
     return card;
