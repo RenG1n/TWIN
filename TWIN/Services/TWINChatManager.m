@@ -54,6 +54,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 @property (nonatomic, assign) BOOL serverReconnectScheduled;
 @property (nonatomic, assign) BOOL stopping;
 @property (atomic, assign) NSUInteger connectionGeneration;
+@property (nonatomic, assign) NSUInteger streamGeneration;
 - (void)reconnectAfterServerRequest;
 - (void)scheduleConnectionTimeoutForGeneration:(NSUInteger)generation;
 - (NSString *)ircCommandFromLine:(NSString *)line;
@@ -98,6 +99,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         // A later start/stop request supersedes this queued connection attempt.
         if (self.connectionGeneration != connectionGeneration) return;
         [self closeStreams];
+        self.streamGeneration = connectionGeneration;
         self.channel = cleanChannel;
         self.username = cleanUsername;
         self.accessToken = [accessToken copy];
@@ -173,7 +175,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 }
 
 - (void)handleReadStream:(CFReadStreamRef)stream event:(CFStreamEventType)event {
-    if (stream != self.readStream) return;
+    if (stream != self.readStream || self.streamGeneration != self.connectionGeneration) return;
     if (event == kCFStreamEventOpenCompleted) {
         self.readOpened = YES;
         [self authenticateIfReady];
@@ -191,7 +193,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
                 [self processBufferedLines];
                 // Processing a complete IRC frame can close or replace this stream.
                 // Do not query the old stream again after that transition.
-                if (stream != self.readStream) return;
+                if (stream != self.readStream || self.streamGeneration != self.connectionGeneration) return;
             } else if (count < 0) {
                 [self failWithMessage:@"Ошибка чтения защищённого соединения чата."];
                 return;
@@ -205,7 +207,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 }
 
 - (void)handleWriteStream:(CFWriteStreamRef)stream event:(CFStreamEventType)event {
-    if (stream != self.writeStream) return;
+    if (stream != self.writeStream || self.streamGeneration != self.connectionGeneration) return;
     if (event == kCFStreamEventOpenCompleted) {
         self.writeOpened = YES;
         [self authenticateIfReady];
@@ -637,7 +639,8 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         return;
     }
     dispatch_async(self.ioQueue, ^{
-        if (!self.authenticated || !self.joinedChannel || !self.writeStream) {
+        if (!self.authenticated || !self.joinedChannel || !self.writeStream ||
+            self.streamGeneration != self.connectionGeneration) {
             NSError *stateError = [NSError errorWithDomain:@"TWIN.Chat" code:2 userInfo:@{NSLocalizedDescriptionKey:@"Чат ещё не подключён. Дождись подключения и попробуй снова."}];
             if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(stateError); });
             return;
@@ -697,6 +700,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 }
 
 - (void)closeStreams {
+    self.streamGeneration = 0;
     if (self.readStream) {
         CFReadStreamSetClient(self.readStream, 0, NULL, NULL);
         CFReadStreamSetDispatchQueue(self.readStream, NULL);
