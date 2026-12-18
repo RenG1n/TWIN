@@ -43,7 +43,7 @@
         [item setTitleTextAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:10.0 weight:UIFontWeightMedium]} forState:UIControlStateNormal];
         [item setTitleTextAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:10.0 weight:UIFontWeightSemibold]} forState:UIControlStateSelected];
         navigation.tabBarItem = item;
-        navigation.tabBarItem.accessibilityLabel = [NSString stringWithFormat:@"%@ %@", glyphs[index], titles[index]];
+        navigation.tabBarItem.accessibilityLabel = titles[index];
 
         [controllers addObject:navigation];
     }
@@ -77,6 +77,7 @@
     webView.translatesAutoresizingMaskIntoConstraints = NO;
     webView.scrollView.scrollEnabled = NO;
     webView.userInteractionEnabled = NO;
+    webView.accessibilityElementsHidden = YES;
     [preview addSubview:webView];
 
     UILabel *name = [[UILabel alloc] initWithFrame:CGRectZero];
@@ -95,6 +96,8 @@
     UIButton *expand = [UIButton buttonWithType:UIButtonTypeSystem];
     expand.translatesAutoresizingMaskIntoConstraints = NO;
     [expand setTitle:@"Развернуть" forState:UIControlStateNormal];
+    expand.accessibilityLabel = @"Развернуть мини-плеер";
+    expand.accessibilityHint = @"Возвращает просмотр к полному плееру Twitch";
     [expand setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
     expand.titleLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightSemibold];
     [expand addTarget:self action:@selector(openMiniPlayer) forControlEvents:UIControlEventTouchUpInside];
@@ -102,6 +105,8 @@
     UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
     close.translatesAutoresizingMaskIntoConstraints = NO;
     [close setTitle:@"×" forState:UIControlStateNormal];
+    close.accessibilityLabel = @"Закрыть мини-плеер";
+    close.accessibilityHint = @"Останавливает мини-плеер и закрывает трансляцию";
     [close setTitleColor:TWINColorTextSecondary() forState:UIControlStateNormal];
     close.titleLabel.font = [UIFont systemFontOfSize:23.0 weight:UIFontWeightRegular];
     [close addTarget:self action:@selector(closeMiniPlayer) forControlEvents:UIControlEventTouchUpInside];
