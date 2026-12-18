@@ -1126,30 +1126,67 @@
 
 
 - (void)loadFeedImageFromURL:(NSString *)urlString intoImageView:(UIImageView *)imageView {
-    if (urlString.length == 0 || !imageView) return;
-    NSURL *url = [NSURL URLWithString:urlString];
-    if (!url || ![@[@"https", @"http"] containsObject:url.scheme.lowercaseString]) return;
+    [self loadFeedImageFromURL:urlString intoImageView:imageView completion:nil];
+}
 
-    static NSCache<NSString *, UIImage *> *imageCache;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{ imageCache = [[NSCache alloc] init]; });
-    UIImage *cached = [imageCache objectForKey:urlString];
-    if (cached) {
-        imageView.image = cached;
+- (void)loadFeedImageFromURL:(NSString *)urlString
+               intoImageView:(UIImageView *)imageView
+                  completion:(void (^)(BOOL success))completion {
+    if (urlString.length == 0 || !imageView) {
+        if (completion) completion(NO);
+        return;
+    }
+    NSURL *url = [NSURL URLWithString:urlString];
+    if (!url || ![url.scheme.lowercaseString isEqualToString:@"https"]) {
+        if (completion) completion(NO);
         return;
     }
 
+    static NSCache<NSString *, UIImage *> *imageCache;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        imageCache = [[NSCache alloc] init];
+        imageCache.countLimit = 48;
+        imageCache.totalCostLimit = 12 * 1024 * 1024;
+    });
+
     imageView.accessibilityIdentifier = urlString;
+    UIImage *cached = [imageCache objectForKey:urlString];
+    if (cached) {
+        imageView.image = cached;
+        if (completion) completion(YES);
+        return;
+    }
+
     __weak UIImageView *weakImageView = imageView;
     NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-        if (error || data.length == 0) return;
+        BOOL validResponse = [response isKindOfClass:[NSHTTPURLResponse class]] &&
+            ((NSHTTPURLResponse *)response).statusCode >= 200 &&
+            ((NSHTTPURLResponse *)response).statusCode < 300;
+        if (error || !validResponse || data.length == 0 || data.length > 8 * 1024 * 1024) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                UIImageView *target = weakImageView;
+                if (completion && target && [target.accessibilityIdentifier isEqualToString:urlString]) completion(NO);
+            });
+            return;
+        }
+
         UIImage *image = [UIImage imageWithData:data];
-        if (!image) return;
-        [imageCache setObject:image forKey:urlString];
+        if (!image) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                UIImageView *target = weakImageView;
+                if (completion && target && [target.accessibilityIdentifier isEqualToString:urlString]) completion(NO);
+            });
+            return;
+        }
+
+        NSUInteger cost = (NSUInteger)(image.size.width * image.scale * image.size.height * image.scale * 4.0);
+        [imageCache setObject:image forKey:urlString cost:cost];
         dispatch_async(dispatch_get_main_queue(), ^{
-            UIImageView *strongImageView = weakImageView;
-            if (strongImageView && [strongImageView.accessibilityIdentifier isEqualToString:urlString]) {
-                strongImageView.image = image;
+            UIImageView *target = weakImageView;
+            if (target && [target.accessibilityIdentifier isEqualToString:urlString]) {
+                target.image = image;
+                if (completion) completion(YES);
             }
         });
     }];
