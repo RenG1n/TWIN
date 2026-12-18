@@ -12,12 +12,12 @@ static NSString * const TWINChatSendHistoryKey = @"TWINChatSendHistory";
 // CFStream callbacks may already be queued when the chat screen starts tearing down.
  // Retain the Objective-C manager for as long as either stream owns this context;
  // closeStreams removes both clients and releases their context references.
-static const void *TWINChatStreamContextRetain(const void *info) {
+static void *TWINChatStreamContextRetain(void *info) {
     id object = (__bridge id)info;
-    return (__bridge_retained const void *)object;
+    return (__bridge_retained void *)object;
 }
 
-static void TWINChatStreamContextRelease(const void *info) {
+static void TWINChatStreamContextRelease(void *info) {
     id object = (__bridge_transfer id)info;
     (void)object;
 }
