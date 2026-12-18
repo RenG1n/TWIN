@@ -167,7 +167,7 @@ require("pendingOutgoingChatEchoes" in chat_manager and "timestamp" in chat_mana
 require("[pending[@" + '"message"' + "] isEqualToString:message]" in chat_manager and "caseInsensitiveCompare:self.username" in chat_manager, "only exact messages from the active account may be deduplicated")
 require("while (self.pendingOutgoingChatEchoes.count > 20)" in chat_manager, "pending self-echo tracking must remain bounded")
 require('self.chatButton.accessibilityLabel = @"Открыть чат Twitch"' in player and 'self.vodButton.accessibilityLabel = @"Записи канала"' in player, "player secondary controls need VoiceOver labels")
-require('self.retryButton.accessibilityLabel = @"Повторить загрузку плеера"' in player and 'self.externalButton.accessibilityLabel = @"Открыть трансляцию в Safari"' in player, "player recovery controls need VoiceOver labels")
+require('self.retryButton.accessibilityLabel = @"Повторить загрузку плеера"' in player and "externalButton" not in player and "openInSafari" not in player, "player must use its in-app retry action without a Safari escape button")
 require('self.timelineSlider.accessibilityLabel = @"Позиция записи"' in player and "timelineSlider.accessibilityValue" in player, "VOD timeline must expose its position to VoiceOver")
 require('self.playButton.accessibilityLabel = self.isPlaying ? @"Пауза" : @"Воспроизвести"' in player, "player Play/Pause accessibility label must track playback state")
 require('self.playButton.accessibilityLabel = @"Воспроизвести"' in player, "player recovery and stop states must restore the Play accessibility label")
