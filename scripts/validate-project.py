@@ -98,8 +98,9 @@ require("NSMutableArray<NSString *> *grantedScopes" in validation_method and "is
 require("if (![response isKindOfClass:[NSHTTPURLResponse class]])" in validation_method and "strongSelf.validationInProgress = NO;" in validation_method, "OAuth validation must reject a non-HTTP response and release its in-progress guard")
 refresh_method = oauth.split("- (void)refreshStoredSession", 1)[1].split("- (NSData *)formURLEncodedBodyWithFields", 1)[0]
 require("if (![response isKindOfClass:[NSHTTPURLResponse class]])" in refresh_method and "strongSelf.refreshInProgress = NO;" in refresh_method, "OAuth refresh must reject a non-HTTP response and release its in-progress guard")
-authorization_exchange = oauth.split("- (void)exchangeAuthorizationCode:", 1)[1].split("- (void)fetchCurrentUserWithAccessToken:", 1)[0]
-device_poll = oauth.split("- (void)pollDeviceCode:", 1)[1].split("- (void)cancelDeviceAuthorization", 1)[0]
+oauth_implementation = oauth.split("@implementation TWINOAuthManager", 1)[1]
+authorization_exchange = oauth_implementation.split("- (void)exchangeAuthorizationCode:", 1)[1].split("- (void)fetchCurrentUserWithAccessToken:", 1)[0]
+device_poll = oauth_implementation.split("- (void)pollDeviceCode:", 1)[1].split("- (void)cancelDeviceAuthorization", 1)[0]
 require("strongSelf.sessionGeneration++;" in authorization_exchange and "strongSelf.validationInProgress = NO;" in authorization_exchange and "strongSelf.refreshInProgress = NO;" in authorization_exchange, "PKCE token replacement must invalidate old validation and refresh requests")
 require("self.sessionGeneration++;" in device_poll and "self.validationInProgress = NO;" in device_poll and "self.refreshInProgress = NO;" in device_poll, "Device Code token replacement must invalidate old validation and refresh requests")
 token_pair_helper = oauth.split("static BOOL TWINStoreOAuthTokenPair", 1)[1].split("@interface", 1)[0]
