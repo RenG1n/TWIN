@@ -254,6 +254,10 @@ require("self.activeNavigation = [self.webView loadHTMLString:html" in player an
 require("self.webView.userInteractionEnabled = YES" in player and "self.webView.accessibilityElementsHidden = NO" in player, "expanding mini-player must restore WebView interaction and accessibility")
 require("navigation:self.activeNavigation" in player and "self.miniPlayerNavigation" in root_controller, "mini-player transfer must preserve the active WKNavigation identity")
 require("navigation:(WKNavigation *)navigation" in root_controller, "mini-player controller must retain the document navigation identity while compacted")
+popup_navigation = player.split("- (WKWebView *)webView:(WKWebView *)webView createWebViewWithConfiguration", 1)[1].split("- (void)webView:(WKWebView *)webView decidePolicyForNavigationAction", 1)[0]
+main_navigation_policy = player.split("- (void)webView:(WKWebView *)webView decidePolicyForNavigationAction", 1)[1].split("- (void)webView:(WKWebView *)webView didStartProvisionalNavigation", 1)[0]
+require("target=_blank link must not replace TWIN's active video document" in popup_navigation and "loadRequest:navigationAction.request" not in popup_navigation, "Twitch popups must not replace the active video document")
+require("targetFrame.isMainFrame" in main_navigation_policy and 'destinationURL.host.lowercaseString isEqualToString:@"localhost"' in main_navigation_policy, "only TWIN's local wrapper may navigate the WebView main frame; remote HTTPS assets remain subframes")
 require("self.miniPlayerGeneration = generation;" in root_controller and "self.miniPlayerVideoID = [videoID copy];" in root_controller, "mini-player must preserve both the native page generation and active VOD ID")
 require("self.playerLoadGeneration = generation;" in player and "self.videoID = [videoID copy];" in player, "expanded mini-player must restore generation and VOD identity before reinstalling the event bridge")
 require("self.playerReady = YES" in player and "self.playerReady = NO" in player, "player readiness state must be tracked separately from page navigation")
