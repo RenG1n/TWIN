@@ -752,6 +752,7 @@
         [self.webView stopLoading];
         if (self.isFullscreen) {
             [NSLayoutConstraint deactivateConstraints:self.fullscreenConstraints];
+            [NSLayoutConstraint deactivateConstraints:self.fullscreenControlConstraints];
         }
         self.webView.navigationDelegate = nil;
         self.webView.UIDelegate = nil;
