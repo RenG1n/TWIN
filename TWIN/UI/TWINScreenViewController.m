@@ -1606,6 +1606,7 @@
             strongSelf.followedChannelRequestGeneration != generation) return;
 
         strongSelf.followedChannelRequestInProgress = NO;
+        [strongSelf finishFeedRefreshIfIdle];
         if (error) {
             if (cursor.length == 0) [strongSelf clearFollowedChannelStack];
             NSString *detail = error.localizedDescription ?: @"Не удалось загрузить список подписок.";
