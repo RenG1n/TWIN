@@ -1,11 +1,23 @@
 #import "TWINScreenViewController.h"
 #import <ImageIO/ImageIO.h>
+#import <objc/runtime.h>
 #import "TWINTheme.h"
 #import "TWINPlayerViewController.h"
 #import "../Services/TWINOAuthManager.h"
 #import "../Services/TWINTwitchAPIClient.h"
 #import <CoreImage/CoreImage.h>
 
+
+static char TWINFeedImageTaskAssociationKey;
+static char TWINFeedImageRequestAssociationKey;
+
+static void TWINCancelImageTaskForView(UIImageView *imageView) {
+    if (!imageView) return;
+    NSURLSessionDataTask *previousTask = objc_getAssociatedObject(imageView, &TWINFeedImageTaskAssociationKey);
+    [previousTask cancel];
+    objc_setAssociatedObject(imageView, &TWINFeedImageTaskAssociationKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(imageView, &TWINFeedImageRequestAssociationKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
 
 static NSURLSession *TWINImageLoadingSession(void) {
     static NSURLSession *session;
@@ -1191,7 +1203,16 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
 - (void)loadFeedImageFromURL:(NSString *)urlString
                intoImageView:(UIImageView *)imageView
                   completion:(void (^)(BOOL success))completion {
-    if (urlString.length == 0 || !imageView) {
+    if (!imageView) {
+        if (completion) completion(NO);
+        return;
+    }
+
+    // A reused image view should never keep downloading an obsolete thumbnail.
+    TWINCancelImageTaskForView(imageView);
+    imageView.accessibilityIdentifier = urlString ?: @"";
+
+    if (urlString.length == 0) {
         if (completion) completion(NO);
         return;
     }
@@ -1202,7 +1223,6 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
     }
 
     NSCache<NSString *, UIImage *> *imageCache = [TWINScreenViewController feedImageCache];
-    imageView.accessibilityIdentifier = urlString;
     UIImage *cached = [imageCache objectForKey:urlString];
     if (cached) {
         imageView.image = cached;
@@ -1211,6 +1231,9 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
     }
 
     __weak UIImageView *weakImageView = imageView;
+    NSString *requestIdentifier = NSUUID.UUID.UUIDString;
+    objc_setAssociatedObject(imageView, &TWINFeedImageRequestAssociationKey, requestIdentifier, OBJC_ASSOCIATION_COPY_NONATOMIC);
+
     NSURLSessionDataTask *task = [TWINImageLoadingSession() dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         NSHTTPURLResponse *httpResponse = [response isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)response : nil;
         BOOL validResponse = httpResponse.statusCode >= 200 && httpResponse.statusCode < 300 &&
@@ -1219,7 +1242,12 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
         if (error || !validResponse || data.length == 0 || data.length > 8 * 1024 * 1024) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 UIImageView *target = weakImageView;
-                if (completion && target && [target.accessibilityIdentifier isEqualToString:urlString]) completion(NO);
+                NSString *currentIdentifier = target ? objc_getAssociatedObject(target, &TWINFeedImageRequestAssociationKey) : nil;
+                if (target && [currentIdentifier isEqualToString:requestIdentifier]) {
+                    objc_setAssociatedObject(target, &TWINFeedImageTaskAssociationKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                    objc_setAssociatedObject(target, &TWINFeedImageRequestAssociationKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                    if (completion) completion(NO);
+                }
             });
             return;
         }
@@ -1229,20 +1257,31 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
         if (!image || !image.CGImage) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 UIImageView *target = weakImageView;
-                if (target && [target.accessibilityIdentifier isEqualToString:urlString] && completion) completion(NO);
+                NSString *currentIdentifier = target ? objc_getAssociatedObject(target, &TWINFeedImageRequestAssociationKey) : nil;
+                if (target && [currentIdentifier isEqualToString:requestIdentifier]) {
+                    objc_setAssociatedObject(target, &TWINFeedImageTaskAssociationKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                    objc_setAssociatedObject(target, &TWINFeedImageRequestAssociationKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                    if (completion) completion(NO);
+                }
             });
             return;
         }
+
         NSUInteger cost = (NSUInteger)CGImageGetBytesPerRow(image.CGImage) * (NSUInteger)CGImageGetHeight(image.CGImage);
         [imageCache setObject:image forKey:urlString cost:cost];
         dispatch_async(dispatch_get_main_queue(), ^{
             UIImageView *target = weakImageView;
-            if (target && [target.accessibilityIdentifier isEqualToString:urlString]) {
+            NSString *currentIdentifier = target ? objc_getAssociatedObject(target, &TWINFeedImageRequestAssociationKey) : nil;
+            if (target && [currentIdentifier isEqualToString:requestIdentifier]) {
+                objc_setAssociatedObject(target, &TWINFeedImageTaskAssociationKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                objc_setAssociatedObject(target, &TWINFeedImageRequestAssociationKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
                 target.image = image;
                 if (completion) completion(YES);
             }
         });
     }];
+
+    objc_setAssociatedObject(imageView, &TWINFeedImageTaskAssociationKey, task, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [task resume];
 }
 

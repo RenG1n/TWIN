@@ -89,6 +89,10 @@ require("static NSURLSession *TWINImageLoadingSession(void)" in screen and "time
 require("TWINDownsampleImage(data, 128)" in screen and "TWINDownsampleImage(data, maximumPixelSize)" in screen, "profile avatars and feed thumbnails must both use bounded ImageIO downsampling")
 require("UIImage *avatar = TWINDownsampleImage(data, 128)" in screen, "profile avatar must not decode a full-sized source image")
 require("httpResponse.MIMEType.lowercaseString" in screen and 'hasPrefix:@"image/"' in screen and "response.URL.scheme.lowercaseString" in screen, "remote images must validate MIME type and HTTPS after redirects")
+require("#import <objc/runtime.h>" in screen and "TWINCancelImageTaskForView(imageView)" in screen, "reused feed image views must cancel their previous network request")
+require("TWINFeedImageTaskAssociationKey" in screen and "TWINFeedImageRequestAssociationKey" in screen, "feed image request cancellation state must be stored per image view")
+require("NSUUID.UUID.UUIDString" in screen and "currentIdentifier isEqualToString:requestIdentifier" in screen, "late image callbacks must not overwrite a newer image request")
+require("objc_setAssociatedObject(imageView, &TWINFeedImageTaskAssociationKey, task" in screen, "feed image views must retain the active cancellable task")
 device_code_controller = screen.split("@implementation TWINDeviceCodeViewController", 1)[1].split("@end", 1)[0]
 require("handleFeedMemoryWarning" not in device_code_controller, "QR login controller must not register an unimplemented feed memory-warning selector")
 main_screen_controller = screen.split("@implementation TWINScreenViewController", 1)[1]
