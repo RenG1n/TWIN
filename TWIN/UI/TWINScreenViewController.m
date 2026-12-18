@@ -1181,10 +1181,32 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
             return;
         }
         strongSelf.diagnosticChannelLogin = login;
-        [strongSelf addDiagnosticResult:@"Twitch API работает" detail:[NSString stringWithFormat:@"Найден активный эфир: %@. Видео не запускалось.", name] success:YES code:nil];
-        [strongSelf setDiagnosticProgress:0.5 status:@"3/4 · Проверяем доступность Twitch Embed…"];
-        [strongSelf runEmbedEndpointCheckForGeneration:generation channel:login];
+        [strongSelf addDiagnosticResult:@"Twitch API работает" detail:[NSString stringWithFormat:@"Найден активный эфир: %@. API подтвердил, что канал сейчас в эфире.", name] success:YES code:nil];
+        [strongSelf setDiagnosticProgress:0.5 status:@"3/5 · Проверяем опубликованную страницу плеера…"];
+        [strongSelf runHostedPlayerPageCheckForGeneration:generation channel:login];
     }];
+}
+
+- (void)runHostedPlayerPageCheckForGeneration:(NSUInteger)generation channel:(NSString *)channel {
+    NSURL *url = [NSURL URLWithString:@"https://rengin.github.io/TWIN/"];
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:15.0];
+    request.HTTPMethod = @"GET";
+    __weak typeof(self) weakSelf = self;
+    [[[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || strongSelf.diagnosticGeneration != generation) return;
+        NSHTTPURLResponse *http = [response isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)response : nil;
+        BOOL available = !error && http.statusCode >= 200 && http.statusCode < 400 && data.length > 0;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (available) {
+                [strongSelf addDiagnosticResult:@"Страница плеера TWIN опубликована" detail:@"GitHub Pages отвечает по HTTPS. Это проверяет страницу-оболочку, но не декодирование видео." success:YES code:nil];
+            } else {
+                [strongSelf addDiagnosticResult:@"Страница плеера TWIN недоступна" detail:error.localizedDescription ?: [NSString stringWithFormat:@"HTTP %ld. Проверь GitHub Pages → Source: GitHub Actions.", (long)http.statusCode] success:NO code:@"TWIN-D010"];
+            }
+            [strongSelf setDiagnosticProgress:0.65 status:@"4/5 · Проверяем узел Twitch Embed…"];
+            [strongSelf runEmbedEndpointCheckForGeneration:generation channel:channel];
+        });
+    }] resume];
 }
 
 - (void)runEmbedEndpointCheckForGeneration:(NSUInteger)generation channel:(NSString *)channel {
@@ -1207,7 +1229,7 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
             } else {
                 [strongSelf addDiagnosticResult:@"Twitch Embed недоступен" detail:error.localizedDescription ?: [NSString stringWithFormat:@"HTTP %ld от player.twitch.tv.", (long)http.statusCode] success:NO code:@"TWIN-D007"];
             }
-            [strongSelf setDiagnosticProgress:0.7 status:@"4/4 · Проверяем подключение к чату…"];
+            [strongSelf setDiagnosticProgress:0.82 status:@"5/5 · Проверяем подключение к чату…"];
             [strongSelf runChatCheckForGeneration:generation];
         });
     }] resume];
