@@ -4,6 +4,16 @@
 
 static NSString * const TWINChatSendHistoryKey = @"TWINChatSendHistory";
 
+static void TWINRecordChatError(NSString *code, NSString *message) {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    NSMutableArray *history = [[defaults arrayForKey:@"TWINErrorHistory"] mutableCopy] ?: [NSMutableArray array];
+    [history insertObject:@{@"code": code ?: @"TWIN-C000",
+                            @"message": message ?: @"",
+                            @"date": @([[NSDate date] timeIntervalSince1970])} atIndex:0];
+    if (history.count > 100) [history removeObjectsInRange:NSMakeRange(100, history.count - 100)];
+    [defaults setObject:history forKey:@"TWINErrorHistory"];
+}
+
 @interface TWINChatManager (StreamCallbacks)
 - (void)handleReadStream:(CFReadStreamRef)stream event:(CFStreamEventType)event;
 - (void)handleWriteStream:(CFWriteStreamRef)stream event:(CFStreamEventType)event;
@@ -86,6 +96,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     if (cleanChannel.length == 0 || cleanUsername.length == 0 || accessToken.length == 0 ||
         [cleanChannel rangeOfCharacterFromSet:[allowed invertedSet]].location != NSNotFound ||
         [cleanUsername rangeOfCharacterFromSet:[allowed invertedSet]].location != NSNotFound) {
+        TWINRecordChatError(@"TWIN-C002", @"Для чата нужны корректный канал, имя аккаунта, access token и разрешение chat:read.");
         [self notifyStatus:@"Для чата нужен вход Twitch с разрешением chat:read."];
         return;
     }
@@ -542,6 +553,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 }
 
 - (void)failWithMessage:(NSString *)message {
+    TWINRecordChatError(@"TWIN-C001", message ?: @"Соединение Twitch IRC завершилось ошибкой.");
     @synchronized (self) {
         self.connectionGeneration += 1;
     }
