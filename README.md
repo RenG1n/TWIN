@@ -91,7 +91,7 @@ The QR login displays Twitch's verification URL and user code on the iPhone. Sca
 
 
 ## App icon choices
-The primary **AppIconStar** now uses the new purple four-point star artwork supplied for this update. Its source is `assets/TWINIconStar-2x.png`, prepared as a fully opaque 120 × 120 RGB PNG for the iPhone 6's 2× icon scale. Transparent corners and edge alpha are flattened by extending adjacent artwork pixels to the canvas edge; iOS therefore applies only its native rounded-corner mask, avoiding the thin dark seam visible around the previous icon on the Home Screen.
+The primary **AppIconStar** now uses the new purple four-point star artwork supplied for this update. Its source is `assets/TWINIconStar-2x.png`, prepared as a fully opaque 120 × 120 PNG without an alpha channel for the iPhone 6's 2× icon scale. Transparent corners and edge alpha are flattened by extending adjacent artwork pixels to the canvas edge; iOS therefore applies only its native rounded-corner mask, avoiding the thin dark seam visible around the previous icon on the Home Screen.
 
 The earlier **AppIconFrame** artwork remains available as the alternate icon. The Settings screen switches between the primary and alternate icons using iOS's native alternate-icon API. The build script generates asset-catalog entries and previews, plus a 1024 × 1024 marketing variant when macOS `sips` is available. Run `python3 scripts/prepare-app-icons.py` before building locally; GitHub Actions runs it automatically.
 

@@ -165,9 +165,9 @@ require("CUSTOM_STAR_ICON" in icon_generator and "decoded[\"TWINIconStar-2x.png\
 custom_icon_path = ROOT / "assets" / "TWINIconStar-2x.png"
 require(custom_icon_path.is_file(), "new TWIN primary app icon asset is missing")
 custom_icon_data = custom_icon_path.read_bytes()
-require(len(custom_icon_data) >= 26 and custom_icon_data[:8] == b"\\x89PNG\\r\\n\\x1a\\n", "new TWIN icon must be a valid PNG")
+require(len(custom_icon_data) >= 26 and custom_icon_data[:8] == bytes((137, 80, 78, 71, 13, 10, 26, 10)), "new TWIN icon must be a valid PNG")
 require(custom_icon_data[16:24] == bytes((0, 0, 0, 120, 0, 0, 0, 120)), "new TWIN icon must be 120x120 pixels for iPhone 6 @2x")
-require(custom_icon_data[25] == 2, "new TWIN icon must be opaque RGB without alpha to prevent dark edge seams")
+require(custom_icon_data[25] in (2, 3) and b"tRNS" not in custom_icon_data, "new TWIN icon must be opaque and contain no transparency to prevent dark edge seams")
 
 require("verify-ipa.py" in (ROOT / ".github" / "workflows" / "ios-build.yml").read_text(encoding="utf-8"), "normal build must verify the packaged IPA")
 require("actions/checkout@v7.0.1" in (ROOT / ".github" / "workflows" / "ios-build.yml").read_text(encoding="utf-8"), "build workflow must use the current Node 24-compatible checkout action")

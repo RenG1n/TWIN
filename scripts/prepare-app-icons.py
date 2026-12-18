@@ -60,7 +60,7 @@ def main() -> None:
     if CUSTOM_STAR_ICON.is_file():
         custom_star_data = CUSTOM_STAR_ICON.read_bytes()
         validate_png(custom_star_data, (120, 120))
-        if custom_star_data[25] not in (0, 2):
+        if custom_star_data[25] not in (0, 2, 3) or b"tRNS" in custom_star_data:
             raise ValueError("The primary TWIN icon must be an opaque PNG without an alpha channel.")
         decoded["TWINIconStar-2x.png"] = custom_star_data
 
