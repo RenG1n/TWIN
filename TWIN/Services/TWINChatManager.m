@@ -40,7 +40,9 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 @property (nonatomic, assign) NSTimeInterval channelSlowModeSeconds;
 @property (nonatomic, assign) BOOL serverReconnectScheduled;
 @property (nonatomic, assign) BOOL stopping;
+@property (nonatomic, assign) NSUInteger connectionGeneration;
 - (void)reconnectAfterServerRequest;
+- (void)scheduleConnectionTimeoutForGeneration:(NSUInteger)generation;
 - (NSString *)ircCommandFromLine:(NSString *)line;
 - (BOOL)sendLine:(NSString *)line;
 - (BOOL)enqueueLine:(NSString *)line completion:(nullable void (^)(BOOL success))completion;
@@ -76,6 +78,8 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 
     dispatch_async(self.ioQueue, ^{
         [self closeStreams];
+        self.connectionGeneration += 1;
+        NSUInteger connectionGeneration = self.connectionGeneration;
         self.channel = cleanChannel;
         self.username = cleanUsername;
         self.accessToken = [accessToken copy];
@@ -122,6 +126,15 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         CFReadStreamOpen(self.readStream);
         CFWriteStreamOpen(self.writeStream);
         [self notifyStatus:@"Подключение к чату Twitch…"];
+        [self scheduleConnectionTimeoutForGeneration:connectionGeneration];
+    });
+}
+
+- (void)scheduleConnectionTimeoutForGeneration:(NSUInteger)generation {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(20.0 * NSEC_PER_SEC)), self.ioQueue, ^{
+        if (self.connectionGeneration != generation || self.stopping || self.joinedChannel ||
+            (!self.readStream && !self.writeStream)) return;
+        [self failWithMessage:@"Twitch не ответил за 20 секунд. Проверь интернет и нажми «Переподключить»."];
     });
 }
 
@@ -608,6 +621,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 - (void)stop {
     dispatch_async(self.ioQueue, ^{
         self.stopping = YES;
+        self.connectionGeneration += 1;
         self.serverReconnectScheduled = NO;
         [self closeStreams];
         self.accessToken = nil;
