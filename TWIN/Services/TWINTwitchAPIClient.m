@@ -544,4 +544,72 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
     [task resume];
 }
 
+
+- (void)getUsersForIDs:(NSArray<NSString *> *)userIDs completion:(TWINAPICompletion)completion {
+    NSMutableArray<NSString *> *cleanIDs = [NSMutableArray array];
+    for (NSString *userID in userIDs) {
+        if (![userID isKindOfClass:[NSString class]] || userID.length == 0) continue;
+        if (![cleanIDs containsObject:userID]) [cleanIDs addObject:userID];
+        if (cleanIDs.count >= 100) break;
+    }
+    if (cleanIDs.count == 0 || self.clientID.length == 0 || self.accessToken.length == 0) {
+        NSError *error = [NSError errorWithDomain:@"TWIN.API" code:31
+            userInfo:@{NSLocalizedDescriptionKey:@"Twitch user lookup requires a Client ID, access token and user IDs."}];
+        dispatch_async(dispatch_get_main_queue(), ^{ if (completion) completion(nil, error); });
+        return;
+    }
+
+    NSURLComponents *components = [NSURLComponents componentsWithString:[TWINHelixBaseURL stringByAppendingString:@"/users"]];
+    NSMutableArray<NSURLQueryItem *> *queryItems = [NSMutableArray array];
+    for (NSString *userID in cleanIDs) {
+        [queryItems addObject:[NSURLQueryItem queryItemWithName:@"id" value:userID]];
+    }
+    components.queryItems = queryItems;
+    if (!components.URL) {
+        NSError *error = [NSError errorWithDomain:@"TWIN.API" code:32
+            userInfo:@{NSLocalizedDescriptionKey:@"Could not create Twitch user lookup URL."}];
+        dispatch_async(dispatch_get_main_queue(), ^{ if (completion) completion(nil, error); });
+        return;
+    }
+
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:components.URL
+        cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:20.0];
+    request.HTTPMethod = @"GET";
+    [request setValue:self.clientID forHTTPHeaderField:@"Client-Id"];
+    [request setValue:[NSString stringWithFormat:@"Bearer %@", self.accessToken] forHTTPHeaderField:@"Authorization"];
+    [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
+
+    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request
+        completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
+        if (error) {
+            dispatch_async(dispatch_get_main_queue(), ^{ if (completion) completion(nil, error); });
+            return;
+        }
+        if (![response isKindOfClass:[NSHTTPURLResponse class]]) {
+            NSError *invalid = [NSError errorWithDomain:@"TWIN.API" code:33
+                userInfo:@{NSLocalizedDescriptionKey:@"Twitch returned an invalid user lookup response."}];
+            dispatch_async(dispatch_get_main_queue(), ^{ if (completion) completion(nil, invalid); });
+            return;
+        }
+        NSHTTPURLResponse *http = (NSHTTPURLResponse *)response;
+        NSError *jsonError = nil;
+        NSDictionary *payload = data.length > 0 ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError] : nil;
+        NSArray *items = [payload isKindOfClass:[NSDictionary class]] && [payload[@"data"] isKindOfClass:[NSArray class]] ? payload[@"data"] : nil;
+        if (http.statusCode < 200 || http.statusCode >= 300) {
+            NSString *message = [payload isKindOfClass:[NSDictionary class]] && [payload[@"message"] isKindOfClass:[NSString class]]
+                ? payload[@"message"] : [NSString stringWithFormat:@"Twitch API returned HTTP %ld.", (long)http.statusCode];
+            NSError *apiError = [NSError errorWithDomain:@"TWIN.API" code:http.statusCode
+                userInfo:@{NSLocalizedDescriptionKey:message}];
+            dispatch_async(dispatch_get_main_queue(), ^{ if (completion) completion(nil, apiError); });
+            return;
+        }
+        if (!items && !jsonError) {
+            jsonError = [NSError errorWithDomain:@"TWIN.API" code:34
+                userInfo:@{NSLocalizedDescriptionKey:@"Twitch returned an unexpected users response."}];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{ if (completion) completion(items, jsonError); });
+    }];
+    [task resume];
+}
+
 @end
