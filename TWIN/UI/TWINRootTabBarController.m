@@ -19,6 +19,7 @@
 
     self.view.backgroundColor = TWINColorBackground();
     self.tabBar.barTintColor = TWINColorSurface();
+    self.tabBar.itemPositioning = UITabBarItemPositioningFill;
     self.tabBar.backgroundColor = TWINColorSurface();
     self.tabBar.translucent = NO;
     self.tabBar.tintColor = TWINColorPurple();
@@ -39,9 +40,9 @@
 
         UIImage *tabImage = [self imageForGlyph:glyphs[index]];
         UITabBarItem *item = [[UITabBarItem alloc] initWithTitle:titles[index] image:tabImage selectedImage:tabImage];
-        item.titlePositionAdjustment = UIOffsetMake(0, -2);
-        [item setTitleTextAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:10.0 weight:UIFontWeightMedium]} forState:UIControlStateNormal];
-        [item setTitleTextAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:10.0 weight:UIFontWeightSemibold]} forState:UIControlStateSelected];
+        item.titlePositionAdjustment = UIOffsetMake(0, -1);
+        [item setTitleTextAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:9.0 weight:UIFontWeightMedium]} forState:UIControlStateNormal];
+        [item setTitleTextAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:9.0 weight:UIFontWeightSemibold]} forState:UIControlStateSelected];
         navigation.tabBarItem = item;
         navigation.tabBarItem.accessibilityLabel = titles[index];
 
