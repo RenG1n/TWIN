@@ -1186,9 +1186,31 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
 - (void)settingChanged:(UISwitch *)sender {
     NSArray<NSString *> *keys = @[@"TWINChatEnabled"];
     NSInteger index = sender.tag - 1;
-    if (index >= 0 && index < (NSInteger)keys.count) {
-        [[NSUserDefaults standardUserDefaults] setBool:sender.isOn forKey:keys[(NSUInteger)index]];
-    }
+    if (index < 0 || index >= (NSInteger)keys.count) return;
+
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    NSString *key = keys[(NSUInteger)index];
+    [defaults setBool:sender.isOn forKey:key];
+    if (![key isEqualToString:@"TWINChatEnabled"] || !sender.isOn) return;
+
+    NSString *token = [[TWINOAuthManager sharedManager] storedAccessToken];
+    NSArray<NSString *> *granted = [defaults arrayForKey:@"TWINGrantedOAuthScopes"] ?: @[];
+    BOOL hasRead = [granted containsObject:@"chat:read"];
+    BOOL hasWrite = [granted containsObject:@"chat:edit"];
+    if (token.length == 0 || (hasRead && hasWrite)) return;
+
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Нужно обновить доступ Twitch"
+        message:@"Текущая сессия не разрешает читать и отправлять сообщения. Переподключи Twitch по QR-коду — TWIN запросит chat:read и chat:edit."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Позже" style:UIAlertActionStyleCancel handler:^(UIAlertAction *action) {
+        [defaults setBool:NO forKey:@"TWINChatEnabled"];
+        sender.on = NO;
+    }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Войти по QR-коду" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        [[TWINOAuthManager sharedManager] signOut];
+        [self showDeviceCodeLogin];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)openPlayerPreview {
