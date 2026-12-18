@@ -87,7 +87,7 @@ sign_out_method = oauth.split("- (void)signOut", 1)[1].split("- (void)finishInte
 require("self.interactiveAttemptGeneration++" in sign_out_method and "sessionToCancel cancel" in sign_out_method and "pendingCompletion = nil" in sign_out_method, "sign-out must invalidate and cancel any in-flight interactive authorization")
 require("beginInteractiveAuthorizationWithCompletion" in oauth and "previousSession cancel" in oauth, "starting a new OAuth flow must cancel the prior session")
 require("isCurrentInteractiveAttempt:attempt" in oauth and "finishInteractiveAttempt:attempt" in oauth, "PKCE callbacks and completion must be tied to the active attempt")
-authorization_callback = oauth.split("- (void)handleAuthorizationCallback:", 1)[1].split("- (void)exchangeAuthorizationCode:", 1)[0]
+authorization_callback = oauth.split("@implementation TWINOAuthManager", 1)[1].split("- (void)handleAuthorizationCallback:", 1)[1].split("- (void)exchangeAuthorizationCode:", 1)[0]
 require("components.scheme.length > 0" in authorization_callback and "components.host.length > 0" in authorization_callback and "components.port == nil" in authorization_callback and "components.fragment.length == 0" in authorization_callback, "PKCE callback must match a fully formed registered redirect URL without extra authority or fragment components")
 require("seenParameterNames" in authorization_callback and "hasDuplicateParameter" in authorization_callback, "PKCE callback must reject duplicate query parameters instead of accepting ambiguous OAuth state/code values")
 require('parameters[@"error"].length > 0 || code.length == 0' in authorization_callback, "PKCE callback must reject an OAuth error even if a code parameter is also present")
