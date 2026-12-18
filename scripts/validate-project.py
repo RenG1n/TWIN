@@ -180,6 +180,7 @@ require("strongSelf.canSendChatMessages && strongSelf.chatIsConnected" in chat_v
 require("connectionFailures" in chat_view and "Подключение к чату Twitch" in chat_view, "IRC reconnecting and connection-loss statuses must disable send until the channel rejoins")
 require("UIDataDetectorTypeLink" in chat_view, "chat links are not enabled")
 require("TWINChatEnabled" in screen and "defaultValue:NO" in screen, "chat must remain opt-in")
+require("публичный API Twitch не предоставляет TWIN прямой поток для отдельного нативного AVPlayer" in screen and "Системный fullscreen зависит от WebKit и версии iOS." in screen, "settings must clearly describe Twitch playback and native-player limitations")
 require("chat:read" in screen and "chat:edit" in screen and "showDeviceCodeLogin" in screen, "enabling chat for an existing Twitch session must request the missing chat scopes again")
 require("irc.chat.twitch.tv" in chat_manager and "kCFStreamSSLPeerName" in chat_manager, "chat must use TLS to Twitch IRC")
 tls_setup = chat_manager.split("NSDictionary *sslSettings", 1)[1].split("CFStreamEventType events", 1)[0]
