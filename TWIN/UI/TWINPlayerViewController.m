@@ -508,6 +508,9 @@
         __strong typeof(weakSelf) self = weakSelf;
         if (!self || error || ![result isKindOfClass:[NSDictionary class]]) return;
         NSDictionary *state = (NSDictionary *)result;
+        self.playerReady = YES;
+        self.retryButton.hidden = YES;
+        self.externalButton.hidden = YES;
         self.isPlaying = ![state[@"paused"] boolValue];
         self.isVOD = ![state[@"live"] boolValue];
         self.playbackDuration = [state[@"duration"] doubleValue];
@@ -536,18 +539,58 @@
 }
 
 - (void)togglePlayback {
+    if (!self.webView || self.playbackCommandInProgress) return;
+    if (!self.playerReady) {
+        self.statusLabel.text = @"Плеер Twitch ещё загружается. Подожди немного.";
+        return;
+    }
+
     NSString *method = self.isPlaying ? @"pause" : @"play";
-    [self.webView evaluateJavaScript:[NSString stringWithFormat:@"window.twinPlayer && window.twinPlayer.%@()", method] completionHandler:nil];
-    [self refreshPlaybackState];
+    NSString *script = [NSString stringWithFormat:@"if(!window.twinPlayerReady||!window.twinPlayer){throw new Error('Twitch player is not ready');}window.twinPlayer.%@();true;", method];
+    self.playbackCommandInProgress = YES;
+    self.playButton.enabled = NO;
+    __weak typeof(self) weakSelf = self;
+    [self.webView evaluateJavaScript:script completionHandler:^(id result, NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) self = weakSelf;
+            if (!self) return;
+            self.playbackCommandInProgress = NO;
+            self.playButton.enabled = YES;
+            if (error) {
+                self.statusLabel.text = [NSString stringWithFormat:@"Twitch не принял команду %@: %@", method, error.localizedDescription ?: @"ошибка"];
+                [self refreshPlaybackState];
+                return;
+            }
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [self refreshPlaybackState];
+            });
+        });
+    }];
 }
 
 - (void)stopPlayback {
+    if (!self.webView || !self.playerReady || self.playbackCommandInProgress) return;
     NSString *script = self.isVOD
-        ? @"if(window.twinPlayer){window.twinPlayer.pause();window.twinPlayer.seek(0);}"
-        : @"if(window.twinPlayer){window.twinPlayer.pause();}";
-    [self.webView evaluateJavaScript:script completionHandler:nil];
-    [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
-    [self refreshPlaybackState];
+        ? @"if(!window.twinPlayer){throw new Error('Twitch player is not ready');}window.twinPlayer.pause();window.twinPlayer.seek(0);true;"
+        : @"if(!window.twinPlayer){throw new Error('Twitch player is not ready');}window.twinPlayer.pause();true;";
+    self.playbackCommandInProgress = YES;
+    self.stopButton.enabled = NO;
+    __weak typeof(self) weakSelf = self;
+    [self.webView evaluateJavaScript:script completionHandler:^(id result, NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) self = weakSelf;
+            if (!self) return;
+            self.playbackCommandInProgress = NO;
+            self.stopButton.enabled = YES;
+            if (error) {
+                self.statusLabel.text = [NSString stringWithFormat:@"Не удалось остановить видео: %@", error.localizedDescription ?: @"ошибка"];
+                return;
+            }
+            self.isPlaying = NO;
+            [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
+            [self refreshPlaybackState];
+        });
+    }];
 }
 
 - (void)timelineValueChanged:(UISlider *)slider {
@@ -623,8 +666,12 @@
     NSString *html = [NSString stringWithFormat:
         @"<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'><style>html,body{margin:0;width:100%%;height:100%%;overflow:hidden;background:#000}#twin-player{position:absolute;left:50%%;top:50%%;width:400px;height:300px;transform:translate(-50%%,-50%%) scale(1);transform-origin:center center;background:#000}iframe{position:absolute;top:0;left:0;right:0;bottom:0;width:100%%;height:100%%;border:0}</style></head><body><div id='twin-player'></div><script src='https://player.twitch.tv/js/embed/v1.js'></script><script>window.twinPlayerReady=false;window.twinPlayer=null;function notifyTwin(event,message){try{window.webkit.messageHandlers.twinPlayer.postMessage({event:event,message:String(message||'')});}catch(e){}}window.onerror=function(message){notifyTwin('PAGE_ERROR',message);};function fitTwitchPlayer(){var box=document.getElementById('twin-player');var vw=Math.max(1,window.innerWidth||400);var vh=Math.max(1,window.innerHeight||300);var baseWidth=Math.max(400,Math.floor(vw));var baseHeight=Math.max(300,Math.round(baseWidth*9/16));var scale=Math.min(vw/baseWidth,vh/baseHeight,1);box.style.width=baseWidth+'px';box.style.height=baseHeight+'px';box.style.transform='translate(-50%%,-50%%) scale('+scale+')';return {width:baseWidth,height:baseHeight};}window.onload=function(){try{if(!window.Twitch||!Twitch.Player){notifyTwin('PLAYER_ERROR','Не загрузилась библиотека Twitch Player');return;}var size=fitTwitchPlayer();var opts={width:size.width,height:size.height,parent:['localhost'],autoplay:false,muted:false,theme:'dark'};opts['%@']=%@;window.twinPlayer=new Twitch.Player('twin-player',opts);['READY','PLAY','PLAYING','PAUSE','ENDED','OFFLINE','ONLINE','PLAYBACK_BLOCKED','SEEK'].forEach(function(name){var eventCode=Twitch.Player[name];if(eventCode){window.twinPlayer.addEventListener(eventCode,function(){if(name==='READY')window.twinPlayerReady=true;notifyTwin(name);});}});window.addEventListener('resize',fitTwitchPlayer);}catch(e){window.twinPlayerError=String(e);notifyTwin('PLAYER_ERROR',e);}};</script></body></html>",
         contentKey, safeValue];
-    self.externalButton.hidden = NO;
+    self.externalButton.hidden = YES;
     self.retryButton.hidden = YES;
+    self.playerReady = NO;
+    self.playbackCommandInProgress = NO;
+    self.playerLoadGeneration += 1;
+    NSUInteger loadGeneration = self.playerLoadGeneration;
     self.isPlaying = NO;
     self.isVOD = self.videoID.length > 0;
     self.availableQualities = @[];
@@ -635,6 +682,13 @@
     self.statusLabel.text = self.isVOD ? @"Загружаем запись Twitch…" : @"Загружаем эфир Twitch…";
     [self.loadingIndicator startAnimating];
     [self.webView loadHTMLString:html baseURL:[NSURL URLWithString:@"https://localhost/"]];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(30.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (self.playerLoadGeneration != loadGeneration || self.playerReady || !self.isViewLoaded || !self.view.window) return;
+        [self.loadingIndicator stopAnimating];
+        self.statusLabel.text = @"Twitch не ответил на запрос за 30 секунд. Проверь интернет или попробуй открыть эфир в Safari.";
+        self.retryButton.hidden = NO;
+        self.externalButton.hidden = NO;
+    });
 }
 
 - (void)openChannelVideos {
@@ -766,9 +820,8 @@
 }
 
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
-    [self.loadingIndicator stopAnimating];
-    self.retryButton.hidden = YES;
-    self.statusLabel.text = @"Плеер Twitch загружен. Управление воспроизведением, шкала времени и качество — в интерфейсе TWIN. Для лучшего размера поверни iPhone горизонтально.";
+    self.statusLabel.text = @"Страница загружена. Подключаем видеоплеер Twitch…";
+    [self.loadingIndicator startAnimating];
 }
 
 - (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
@@ -806,6 +859,7 @@
     if (![root isKindOfClass:[TWINRootTabBarController class]]) return;
     [NSLayoutConstraint deactivateConstraints:self.webViewConstraints];
     [root showMiniPlayerWithWebView:self.webView channelName:self.channelName ?: @"Twitch" channelLogin:self.channelLogin ?: @""];
+    [self removePlayerScriptBridge];
     self.webView.navigationDelegate = nil;
     self.webView.UIDelegate = nil;
     self.webView = nil;
@@ -837,8 +891,10 @@
             [NSLayoutConstraint deactivateConstraints:self.fullscreenConstraints];
             [NSLayoutConstraint deactivateConstraints:self.fullscreenControlConstraints];
         }
+        [self removePlayerScriptBridge];
         self.webView.navigationDelegate = nil;
         self.webView.UIDelegate = nil;
+        [self.webView stopLoading];
         [self.webView removeFromSuperview];
         [self.controlPanel removeFromSuperview];
         [self.fullscreenSurface removeFromSuperview];
