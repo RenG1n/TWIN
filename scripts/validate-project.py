@@ -86,7 +86,7 @@ require('setTitle:@"В избранное"' in screen, "stream card action must 
 
 require("getUsersForIDs" in api_client and 'stringByAppendingString:@"/users"' in api_client, "live feed must fetch Twitch channel avatars")
 require("profile_image_url" in screen and "viewer_count" in screen and "В эфире" in screen, "live cards must show avatar, viewer count and live status")
-require("toggleFavoriteFromStream" in screen and "Отслеживать" in screen, "live feed follow action must be wired")
+require("toggleFavoriteFromStream" in screen and 'setTitle:@"В избранное"' in screen, "live feed local favorite action must be wired")
 require("Повторить загрузку" in screen, "live feed must provide a retry action when Twitch API fails")
 search_method = api_client.split("- (void)performSearchAtPath", 1)[-1]
 require("isKindOfClass:[NSHTTPURLResponse class]" in search_method[:3000], "Twitch search must validate the HTTP response type")
