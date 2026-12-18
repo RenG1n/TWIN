@@ -197,6 +197,10 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 }
 
 - (void)processBufferedLines {
+    CFReadStreamRef sourceStream = self.readStream;
+    if (!sourceStream) return;
+    CFRetain(sourceStream);
+
     const uint8_t *bytes = self.inputBuffer.bytes;
     NSUInteger length = self.inputBuffer.length;
     NSUInteger consumed = 0;
@@ -207,11 +211,19 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
             if (line.length > 0) [self processLine:line];
             consumed = index + 2;
             index += 1;
+
+            // ERROR/RECONNECT can close this stream. Discard the rest of the
+            // old packet instead of delivering its trailing messages.
+            if (sourceStream != self.readStream) {
+                consumed = length;
+                break;
+            }
         }
     }
     if (consumed > 0) {
         [self.inputBuffer replaceBytesInRange:NSMakeRange(0, consumed) withBytes:NULL length:0];
     }
+    CFRelease(sourceStream);
 }
 
 - (NSString *)ircCommandFromLine:(NSString *)line {

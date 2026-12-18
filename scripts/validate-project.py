@@ -159,6 +159,7 @@ require("BOOL readTLSConfigured = CFReadStreamSetProperty" in tls_setup and "BOO
 require("if (!readTLSConfigured || !writeTLSConfigured)" in tls_setup and "[self closeStreams]" in tls_setup and "Соединение закрыто." in tls_setup, "IRC must fail closed when certificate validation settings cannot be applied")
 require("RECONNECT" in chat_manager and "ircCommandFromLine" in chat_manager, "IRC server reconnect handling is missing")
 require("if (stream != self.readStream) return;" in chat_manager and "Do not query the old stream again after that transition" in chat_manager, "IRC read loop must stop immediately when processing a frame closes or replaces its stream")
+require("CFReadStreamRef sourceStream = self.readStream;" in chat_manager and "if (sourceStream != self.readStream)" in chat_manager and "consumed = length;" in chat_manager, "IRC parser must discard trailing buffered frames after ERROR or RECONNECT closes the source stream")
 require("@property (nonatomic, assign) NSUInteger connectionGeneration;" in chat_manager, "chat connection attempts must have a generation guard")
 require("[self scheduleConnectionTimeoutForGeneration:connectionGeneration];" in chat_manager and "20.0 * NSEC_PER_SEC" in chat_manager, "chat connection and IRC authentication must have a bounded timeout")
 require("self.connectionGeneration != generation || self.stopping || self.joinedChannel" in chat_manager, "stale chat timeouts must not close a newer or already joined session")
