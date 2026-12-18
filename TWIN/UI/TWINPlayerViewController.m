@@ -584,6 +584,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         } else if ([event isEqualToString:@"ONLINE"]) {
             self.statusLabel.text = @"Канал вышел в эфир. Нажми Play.";
         } else if ([event isEqualToString:@"PLAYBACK_BLOCKED"]) {
+            TWINRecordPlayerError(@"TWIN-P006", @"Twitch заблокировал программный запуск видео. Требуется ручное нажатие Play.");
             self.isPlaying = NO;
             [self.loadingIndicator stopAnimating];
             self.playButton.enabled = YES;
