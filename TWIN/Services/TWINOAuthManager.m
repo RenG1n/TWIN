@@ -14,6 +14,16 @@ static NSString *TWINOAuthStringValue(id value) {
     return [value isKindOfClass:[NSString class]] ? (NSString *)value : nil;
 }
 
+static BOOL TWINIsTrustedDeviceVerificationURL(NSString *value) {
+    NSURLComponents *components = [NSURLComponents componentsWithString:value ?: @""];
+    BOOL trustedScheme = components.scheme.length > 0 && [components.scheme caseInsensitiveCompare:@"https"] == NSOrderedSame;
+    BOOL trustedHost = components.host.length > 0 && [components.host caseInsensitiveCompare:@"www.twitch.tv"] == NSOrderedSame;
+    BOOL trustedPath = [components.path isEqualToString:@"/activate"];
+    BOOL standardPort = components.port == nil || components.port.integerValue == 443;
+    return components && trustedScheme && trustedHost && trustedPath && standardPort &&
+        components.user.length == 0 && components.password.length == 0 && components.fragment.length == 0;
+}
+
 @interface TWINOAuthManager () <ASWebAuthenticationPresentationContextProviding>
 @property (nonatomic, strong) ASWebAuthenticationSession *session;
 @property (nonatomic, weak) UIViewController *presentingViewController;
@@ -521,14 +531,16 @@ static NSString *TWINOAuthStringValue(id value) {
         if (!strongSelf || generation != strongSelf.deviceFlowGeneration) return;
         NSHTTPURLResponse *http = (NSHTTPURLResponse *)response;
         NSDictionary *payload = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-        NSString *deviceCode = [payload isKindOfClass:[NSDictionary class]] ? TWINOAuthStringValue(payload[@"device_code"]) : nil;
-        NSString *userCode = [payload isKindOfClass:[NSDictionary class]] ? TWINOAuthStringValue(payload[@"user_code"]) : nil;
-        NSString *verificationURL = [payload isKindOfClass:[NSDictionary class]] ? TWINOAuthStringValue(payload[@"verification_uri"]) : nil;
-        NSTimeInterval expiresIn = [payload[@"expires_in"] isKindOfClass:[NSNumber class]] ? [payload[@"expires_in"] doubleValue] : 0;
-        NSTimeInterval interval = [payload[@"interval"] isKindOfClass:[NSNumber class]] ? [payload[@"interval"] doubleValue] : 5.0;
+        NSDictionary *devicePayload = [payload isKindOfClass:[NSDictionary class]] ? payload : nil;
+        NSString *deviceCode = TWINOAuthStringValue(devicePayload[@"device_code"]);
+        NSString *userCode = TWINOAuthStringValue(devicePayload[@"user_code"]);
+        NSString *verificationURL = TWINOAuthStringValue(devicePayload[@"verification_uri"]);
+        NSTimeInterval expiresIn = [devicePayload[@"expires_in"] isKindOfClass:[NSNumber class]] ? [devicePayload[@"expires_in"] doubleValue] : 0;
+        NSTimeInterval interval = [devicePayload[@"interval"] isKindOfClass:[NSNumber class]] ? [devicePayload[@"interval"] doubleValue] : 5.0;
 
-        if (error || http.statusCode < 200 || http.statusCode >= 300 || deviceCode.length == 0 || userCode.length == 0 || verificationURL.length == 0 || expiresIn <= 0) {
-            NSString *message = [payload isKindOfClass:[NSDictionary class]] ? (TWINOAuthStringValue(payload[@"message"]) ?: TWINOAuthStringValue(payload[@"error"])) : nil;
+        if (error || http.statusCode < 200 || http.statusCode >= 300 || deviceCode.length == 0 || userCode.length == 0 || !TWINIsTrustedDeviceVerificationURL(verificationURL) || expiresIn <= 0) {
+            NSString *message = devicePayload ? (TWINOAuthStringValue(devicePayload[@"message"]) ?: TWINOAuthStringValue(devicePayload[@"error"])) : nil;
+            if (!TWINIsTrustedDeviceVerificationURL(verificationURL)) message = @"Twitch вернул недопустимую ссылку для входа.";
             if (message.length == 0) message = error.localizedDescription ?: [NSString stringWithFormat:@"Twitch не выдал код авторизации (HTTP %ld).", (long)http.statusCode];
             dispatch_async(dispatch_get_main_queue(), ^{
                 [strongSelf finishWithSuccess:NO error:[NSError errorWithDomain:@"TWIN.OAuth" code:http.statusCode userInfo:@{NSLocalizedDescriptionKey: message}]];
