@@ -228,7 +228,7 @@ require("getFollowedChannelsAfterCursor" in api_header and "/channels/followed" 
 require('value:@"100"' in api_client and 'queryItemWithName:@"after"' in api_client, "followed-channels cursor pagination is missing")
 require("loadFollowedChannels" in screen and "loadMoreFollowedChannels" in screen, "Following screen must show and paginate all followed channels")
 require("broadcaster_login" in screen and "broadcaster_name" in screen, "followed channel cards must use Twitch broadcaster fields")
-require("updateFollowedChannelLiveBadges" in screen and "🔴 В ЭФИРЕ" in screen and "liveFollowedChannelLogins" in screen, "followed channels must show which followed creators are currently live")
+require("updateFollowedChannelLiveBadges" in screen and "● В ЭФИРЕ" in screen and "liveFollowedChannelLogins" in screen, "followed channels must show which followed creators are currently live")
 require("loadedFollowedChannelLogins" in screen and "containsObject:normalizedLogin" in screen, "followed channels must be deduplicated across pages")
 require("seenFollowedChannelCursors" in screen and "containsObject:nextCursor" in screen, "pagination must remember cursors to avoid loops")
 require("followedChannelTransientViews" in screen, "pagination retry UI must clean up after retry")
