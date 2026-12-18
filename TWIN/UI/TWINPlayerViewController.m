@@ -82,7 +82,9 @@
     configuration.allowsInlineMediaPlayback = YES;
     configuration.allowsAirPlayForMediaPlayback = YES;
     configuration.allowsPictureInPictureMediaPlayback = YES;
-    configuration.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeAll;
+    // The Twitch Embed API is controlled from TWIN's native Play button. Allow the JS play() call,
+    // while the embed itself keeps autoplay disabled until the user taps Play.
+    configuration.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
 
     if (!self.webView) {
         self.webView = [[WKWebView alloc] initWithFrame:CGRectZero configuration:configuration];
