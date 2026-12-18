@@ -192,6 +192,8 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *searchItems;
 @property (nonatomic, strong) NSMutableArray<UIView *> *searchResultViews;
 @property (nonatomic, strong) NSMutableArray<UIButton *> *appIconChoiceButtons;
+@property (nonatomic, strong) NSMutableArray<UIButton *> *followedChannelButtons;
+@property (nonatomic, strong) NSMutableSet<NSString *> *liveFollowedChannelLogins;
 @property (nonatomic, strong) UIImageView *profileAvatarView;
 @property (nonatomic, strong) UILabel *profileNameLabel;
 @property (nonatomic, strong) UILabel *profileDetailLabel;
@@ -202,6 +204,21 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
 - (void)loadFollowedChannels;
 - (void)loadMoreFollowedChannels;
 - (void)requestFollowedChannelsAfterCursor:(nullable NSString *)cursor;
+- (void)updateFollowedChannelLiveBadges {
+    if (!self.followedChannelButtons || !self.liveFollowedChannelLogins) return;
+    NSUInteger count = MIN(self.followedChannelButtons.count, self.followedChannelItems.count);
+    for (NSUInteger index = 0; index < count; index++) {
+        UIButton *button = self.followedChannelButtons[index];
+        NSDictionary *channel = self.followedChannelItems[index];
+        NSString *login = [channel[@"broadcaster_login"] isKindOfClass:[NSString class]] ? [channel[@"broadcaster_login"] lowercaseString] : @"";
+        NSString *title = [button titleForState:UIControlStateNormal] ?: @"";
+        title = [title stringByReplacingOccurrencesOfString:@"\n🔴 В ЭФИРЕ" withString:@""];
+        if ([self.liveFollowedChannelLogins containsObject:login]) title = [title stringByAppendingString:@"\n🔴 В ЭФИРЕ"];
+        [button setTitle:title forState:UIControlStateNormal];
+        button.accessibilityValue = [self.liveFollowedChannelLogins containsObject:login] ? @"В эфире" : @"Не в эфире";
+    }
+}
+
 - (void)openSelectedFollowedChannel:(UIButton *)sender;
 @end
 
@@ -1665,6 +1682,7 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
     }
     self.loadMoreFollowedChannelsButton = nil;
     self.followedChannelTransientViews = [NSMutableArray array];
+    self.followedChannelButtons = [NSMutableArray array];
 }
 
 - (void)loadFollowedChannels {
@@ -1775,6 +1793,9 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
             channelButton.tag = (NSInteger)strongSelf.followedChannelItems.count - 1;
             [channelButton addTarget:strongSelf action:@selector(openSelectedFollowedChannel:) forControlEvents:UIControlEventTouchUpInside];
             [strongSelf.followedChannelStack addArrangedSubview:channelButton];
+            if (!strongSelf.followedChannelButtons) strongSelf.followedChannelButtons = [NSMutableArray array];
+            [strongSelf.followedChannelButtons addObject:channelButton];
+            [strongSelf updateFollowedChannelLiveBadges];
         }
 
         BOOL hasAnotherPage = nextCursor.length > 0 && ![strongSelf.seenFollowedChannelCursors containsObject:nextCursor];
@@ -1842,6 +1863,12 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
                 [strongSelf.liveStreamViews addObject:errorCard];
                 return;
             }
+            strongSelf.liveFollowedChannelLogins = [NSMutableSet set];
+            for (NSDictionary *liveItem in items ?: @[]) {
+                NSString *liveLogin = [liveItem[@"user_login"] isKindOfClass:[NSString class]] ? [liveItem[@"user_login"] lowercaseString] : @"";
+                if (liveLogin.length > 0) [strongSelf.liveFollowedChannelLogins addObject:liveLogin];
+            }
+            [strongSelf updateFollowedChannelLiveBadges];
             if (items.count == 0) {
                 UIView *emptyCard = [strongSelf cardWithTitle:@"Сейчас никто не в эфире" detail:@"Среди каналов, на которые ты подписан, нет активных трансляций."];
                 [strongSelf.contentStack addArrangedSubview:emptyCard];
