@@ -371,7 +371,7 @@
         self.fullscreenSurface = nil;
 
         [self.videoSurface addSubview:self.webView];
-        [self.videoSurface addSubview:self.controlPanel];
+        [self.view addSubview:self.controlPanel];
         [NSLayoutConstraint activateConstraints:self.webViewConstraints];
         [NSLayoutConstraint activateConstraints:self.controlPanelConstraints];
         self.view.backgroundColor = TWINColorBackground();
@@ -749,6 +749,8 @@
         self.webView.navigationDelegate = nil;
         self.webView.UIDelegate = nil;
         [self.webView removeFromSuperview];
+        [self.controlPanel removeFromSuperview];
+        [self.fullscreenSurface removeFromSuperview];
         self.webView = nil;
     }
 }
