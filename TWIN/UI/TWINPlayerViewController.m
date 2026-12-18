@@ -18,6 +18,7 @@
 @interface TWINPlayerViewController () <WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler>
 @property (nonatomic, strong) WKWebView *webView;
 @property (nonatomic, strong) WKNavigation *activeNavigation;
+@property (nonatomic, assign) NSUInteger vodRequestGeneration;
 @property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UIButton *retryButton;
 @property (nonatomic, strong) UIActivityIndicatorView *loadingIndicator;
@@ -800,8 +801,15 @@
     [self schedulePlayerReadyTimeoutForGeneration:loadGeneration];
 }
 
+- (BOOL)isActivePlayerScreen {
+    if (!self.isViewLoaded || !self.view.window || self.presentedViewController) return NO;
+    if (self.navigationController.topViewController != self) return NO;
+    if (self.tabBarController.selectedViewController != self.navigationController) return NO;
+    return YES;
+}
+
 - (void)openChannelVideos {
-    if (self.channelLogin.length == 0) {
+    if (self.channelLogin.length == 0 || ![self isActivePlayerScreen]) {
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Записи недоступны" message:@"Для этого экрана не определён логин Twitch-канала." preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
@@ -809,9 +817,16 @@
     }
     self.vodButton.enabled = NO;
     [self.vodButton setTitle:@"Загрузка записей…" forState:UIControlStateNormal];
-    [[TWINTwitchAPIClient sharedClient] getVideosForChannelLogin:self.channelLogin completion:^(NSArray<NSDictionary *> * _Nullable items, NSError * _Nullable error) {
+    NSUInteger requestGeneration = ++self.vodRequestGeneration;
+    NSString *requestedChannel = [self.channelLogin copy];
+    [[TWINTwitchAPIClient sharedClient] getVideosForChannelLogin:requestedChannel completion:^(NSArray<NSDictionary *> * _Nullable items, NSError * _Nullable error) {
+        if (self.vodRequestGeneration != requestGeneration || !self.isViewLoaded) return;
         self.vodButton.enabled = YES;
         [self.vodButton setTitle:@"Записи канала" forState:UIControlStateNormal];
+        if (![self isActivePlayerScreen]) {
+            self.statusLabel.text = @"Вернись к плееру, чтобы открыть записи Twitch.";
+            return;
+        }
         if (error) {
             UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Не удалось загрузить записи" message:error.localizedDescription preferredStyle:UIAlertControllerStyleAlert];
             [alert addAction:[UIAlertAction actionWithTitle:@"Понятно" style:UIAlertActionStyleDefault handler:nil]];
@@ -1024,6 +1039,8 @@
 - (void)viewDidDisappear:(BOOL)animated {
     [super viewDidDisappear:animated];
     if (self.isMovingFromParentViewController) {
+        // Ignore an outstanding VOD response after this player has been popped.
+        self.vodRequestGeneration += 1;
         [self.webView stopLoading];
         if (self.isFullscreen) {
             [NSLayoutConstraint deactivateConstraints:self.fullscreenConstraints];
