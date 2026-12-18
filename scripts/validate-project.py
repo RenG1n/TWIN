@@ -195,7 +195,11 @@ require("CFReadStreamRef sourceStream = self.readStream;" in chat_manager and "i
 require("@property (nonatomic, assign) NSUInteger connectionGeneration;" in chat_manager, "chat connection attempts must have a generation guard")
 require("[self scheduleConnectionTimeoutForGeneration:connectionGeneration];" in chat_manager and "20.0 * NSEC_PER_SEC" in chat_manager, "chat connection and IRC authentication must have a bounded timeout")
 require("self.connectionGeneration != generation || self.stopping || self.joinedChannel" in chat_manager, "stale chat timeouts must not close a newer or already joined session")
+chat_status_handler = chat_view.split("- (void)chatManager:(TWINChatManager *)manager didUpdateStatus:", 1)[1].split("- (void)closeChat", 1)[0]
+reconnect_fragments = chat_status_handler.split("recoverableFailures = @[", 1)[1].split("];", 1)[0]
 require('@"не ответил за 20 секунд"' in chat_view, "chat connection timeout must expose the manual reconnect action")
+require('localizedCaseInsensitiveContainsString:@"отклонил вход"' in chat_status_handler and "Twitch не принял текущую авторизацию" in chat_status_handler and "self.reconnectButton.hidden = YES;" in chat_status_handler, "rejected IRC authentication must direct the user to sign in again instead of retrying the same invalid token")
+require('"отклонил вход"' not in reconnect_fragments, "rejected authentication must not expose the ordinary reconnect action")
 require("self.connectionGeneration += 1;" in chat_manager, "starting and stopping chat must invalidate stale connection timeouts")
 require("consumePendingOutgoingEchoFromSender:" in chat_manager and "message:(NSString *)message" in chat_manager and "[self consumePendingOutgoingEchoFromSender:sender message:message]) return;" in chat_manager, "Twitch self-echo must be deduplicated against TWIN's local chat echo")
 require("pendingOutgoingChatEchoes" in chat_manager and "timestamp" in chat_manager and "now - timestamp > 10.0" in chat_manager, "self-echo deduplication must be bounded by a short time window")

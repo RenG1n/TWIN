@@ -307,10 +307,15 @@
 
 - (void)chatManager:(TWINChatManager *)manager didUpdateStatus:(NSString *)status {
     self.statusLabel.text = status ?: @"";
+    if ([status localizedCaseInsensitiveContainsString:@"отклонил вход"]) {
+        self.statusLabel.text = @"Twitch не принял текущую авторизацию. Закрой чат и повторно войди в аккаунт на вкладке «Профиль».";
+        self.reconnectButton.hidden = YES;
+        return;
+    }
     NSArray<NSString *> *recoverableFailures = @[
         @"закрыто", @"Ошибка", @"Не удалось", @"завершил соединение",
         @"не ответил за 20 секунд", @"слишком большой пакет", @"ещё не подключён",
-        @"очередь отправки", @"отклонил вход"
+        @"очередь отправки"
     ];
     BOOL canReconnect = NO;
     for (NSString *fragment in recoverableFailures) {
