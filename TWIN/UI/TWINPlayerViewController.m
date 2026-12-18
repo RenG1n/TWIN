@@ -890,8 +890,6 @@
 
 - (void)retryLoading {
     if (!self.webView || (self.channelLogin.length == 0 && self.videoID.length == 0)) return;
-    self.playerLoadGeneration++;
-    NSUInteger retryGeneration = self.playerLoadGeneration;
     self.playerReady = NO;
     self.playbackCommandInProgress = NO;
     self.isPlaying = NO;
@@ -900,8 +898,11 @@
     self.playButton.accessibilityLabel = @"Воспроизвести";
     self.statusLabel.text = @"Повторная загрузка Twitch…";
     [self.loadingIndicator startAnimating];
-    [self schedulePlayerReadyTimeoutForGeneration:retryGeneration];
-    [self.webView reload];
+
+    // Rebuild the HTML with a fresh generation token. Reloading the previous
+    // document would keep its old JavaScript generation and all bridge events
+    // would be rejected by the native stale-event guard.
+    [self loadChannelWhenAvailable];
 }
 
 - (WKWebView *)webView:(WKWebView *)webView createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration
