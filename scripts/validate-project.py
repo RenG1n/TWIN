@@ -200,7 +200,7 @@ require("togglePlayback" in player and "stopPlayback" in player and "showQuality
 require("WKScriptMessageHandler" in player and "addScriptMessageHandler:handler name:@\"twinPlayer\"" in player, "Twitch player events must be bridged to UIKit")
 require("TWINWeakScriptMessageHandler" in player and "removeScriptMessageHandlerForName:@\"twinPlayer\"" in player, "WKWebView event bridge must not retain the player controller")
 require("PLAYBACK_BLOCKED" in player and "OFFLINE" in player and "PLAYING" in player, "Twitch playback events must produce actionable UI states")
-require("schedulePlayerReadyTimeoutForGeneration" in player and "Twitch не ответил на запрос за 30 секунд" in player, "player must expose a bounded readiness timeout")
+require("schedulePlayerReadyTimeoutForGeneration" in player and "Twitch не ответил за 30 секунд" in player, "player must expose a bounded readiness timeout")
 require("self.playerReady = YES" in player and "self.playerReady = NO" in player, "player readiness state must be tracked separately from page navigation")
 require("playbackCommandInProgress" in player, "player controls must prevent overlapping playback commands")
 require("window.twinLoadGeneration=%lu" in player and "generation:window.twinLoadGeneration" in player, "player bridge events must identify their originating page generation")
@@ -209,7 +209,7 @@ require("removePlayerScriptBridge" in player and "viewDidDisappear" in player, "
 
 require("mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone" in player and "autoplay:false" in player, "TWIN Play control must be able to start media without automatic playback")
 require("iframe{position:absolute;top:0;left:0;right:0;bottom:0" in player, "Twitch embed wrapper must use iOS 12-compatible positioning CSS")
-require("var baseWidth=400" in player and "var baseHeight=300" in player and "scale=Math.min(1,vw/baseWidth,vh/baseHeight)" in player, "Twitch iframe must retain its 400x300 CSS viewport while fitting the visible device area")
+require("var baseWidth=400" in player and "var baseHeight=300" in player and "var scale=Math.min(1,vw/baseWidth,vh/baseHeight)" in player, "Twitch iframe must retain its 400x300 CSS viewport while fitting the visible device area")
 require("controls:false" not in player, "do not pass undocumented Twitch embed options")
 require('[livePill.topAnchor constraintEqualToAnchor:preview.topAnchor' in screen, "live badge must appear in the top-right overlay position")
 
