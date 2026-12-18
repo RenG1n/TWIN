@@ -1504,6 +1504,10 @@
                 strongSelf.streamRequestGeneration != requestGeneration) return;
             strongSelf.streamRequestInProgress = NO;
             [strongSelf finishFeedRefreshIfIdle];
+            // Remove the loading placeholder before rendering the result state.
+            [strongSelf.contentStack removeArrangedSubview:loadingCard];
+            [loadingCard removeFromSuperview];
+            [strongSelf.liveStreamViews removeObjectIdenticalTo:loadingCard];
 
             if (error) {
                 NSString *detail = error.localizedDescription ?: @"Проверь подключение к интернету и авторизацию Twitch.";
