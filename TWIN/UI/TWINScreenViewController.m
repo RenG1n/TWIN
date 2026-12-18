@@ -117,8 +117,10 @@
 
 @end
 
-@interface TWINScreenViewController ()
+@interface TWINScreenViewController () <UIGestureRecognizerDelegate>
 @property (nonatomic, strong) UIStackView *contentStack;
+@property (nonatomic, weak) UIScrollView *mainScrollView;
+@property (nonatomic, strong) UIRefreshControl *feedRefreshControl;
 @property (nonatomic, strong) NSMutableArray<UIView *> *followedStreamCards;
 @property (nonatomic, strong) UISegmentedControl *searchTypeControl;
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *streamItems;
@@ -174,9 +176,15 @@
 
 - (void)buildBaseLayout {
     UIScrollView *scrollView = [[UIScrollView alloc] initWithFrame:CGRectZero];
+    self.mainScrollView = scrollView;
     scrollView.translatesAutoresizingMaskIntoConstraints = NO;
     scrollView.alwaysBounceVertical = YES;
     scrollView.showsVerticalScrollIndicator = NO;
+    if (self.screenType == TWINScreenTypeHome || self.screenType == TWINScreenTypeFollowing) {
+        self.feedRefreshControl = [[UIRefreshControl alloc] init];
+        [self.feedRefreshControl addTarget:self action:@selector(refreshVisibleStreams) forControlEvents:UIControlEventValueChanged];
+        [scrollView addSubview:self.feedRefreshControl];
+    }
     [self.view addSubview:scrollView];
 
     [NSLayoutConstraint activateConstraints:@[
@@ -353,7 +361,6 @@
 
     if (apiReady) {
         [self.contentStack addArrangedSubview:[self labelWithText:@"ПРЯМО СЕЙЧАС" size:11.0 weight:UIFontWeightBold color:TWINColorTextSecondary()]];
-        [self.contentStack addArrangedSubview:[self primaryButtonWithTitle:@"Обновить эфиры" action:@selector(refreshVisibleStreams)]];
         self.streamItems = [NSMutableArray array];
         self.liveStreamViews = [NSMutableArray array];
         [self loadTopStreams];
@@ -1210,6 +1217,8 @@
     [self.streamItems addObject:item];
 
     UITapGestureRecognizer *openTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(openStreamCard:)];
+    openTap.delegate = self;
+    openTap.cancelsTouchesInView = NO;
     [card addGestureRecognizer:openTap];
     card.userInteractionEnabled = YES;
 
@@ -1280,7 +1289,7 @@
     followButton.layer.cornerRadius = 19.0;
     followButton.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
     [followButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    [followButton setTitle:@"Отслеживать" forState:UIControlStateNormal];
+    [followButton setTitle:@"В избранное" forState:UIControlStateNormal];
     followButton.tag = (NSInteger)self.streamItems.count - 1;
     [followButton addTarget:self action:@selector(toggleFavoriteFromStream:) forControlEvents:UIControlEventTouchUpInside];
     if ([[self savedFavoriteChannels] containsObject:login.lowercaseString]) {
@@ -1344,6 +1353,15 @@
 
     [self loadFeedImageFromURL:[self thumbnailURLForStream:item] intoImageView:preview];
     return card;
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
+    UIView *view = touch.view;
+    while (view && view != gestureRecognizer.view) {
+        if ([view isKindOfClass:[UIControl class]]) return NO;
+        view = view.superview;
+    }
+    return ![view isKindOfClass:[UIControl class]];
 }
 
 - (void)openStreamCard:(UITapGestureRecognizer *)recognizer {
