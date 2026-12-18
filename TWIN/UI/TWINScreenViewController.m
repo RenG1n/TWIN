@@ -1010,7 +1010,7 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
     card.layer.masksToBounds = YES;
 
     UILabel *title = [self labelWithText:@"Иконка приложения" size:16.0 weight:UIFontWeightSemibold color:TWINColorTextPrimary()];
-    UILabel *detail = [self labelWithText:@"Выбери один из двух вариантов TWIN. iOS покажет системное подтверждение смены." size:12.0 weight:UIFontWeightRegular color:TWINColorTextSecondary()];
+    UILabel *detail = [self labelWithText:@"Выбери одну из трёх иконок TWIN. iOS покажет системное подтверждение смены." size:12.0 weight:UIFontWeightRegular color:TWINColorTextSecondary()];
     UIStackView *labels = [[UIStackView alloc] initWithArrangedSubviews:@[title, detail]];
     labels.translatesAutoresizingMaskIntoConstraints = NO;
     labels.axis = UILayoutConstraintAxisVertical;
@@ -1018,9 +1018,10 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
 
     UIButton *starButton = [self appIconChoiceButtonWithTitle:@"Вариант 1" imageName:@"TWINIconStarPreview" tag:0];
     UIButton *frameButton = [self appIconChoiceButtonWithTitle:@"Вариант 2" imageName:@"TWINIconFramePreview" tag:1];
-    self.appIconChoiceButtons = [NSMutableArray arrayWithObjects:starButton, frameButton, nil];
+    UIButton *purpleStarButton = [self appIconChoiceButtonWithTitle:@"Вариант 3" imageName:@"TWINIconPurpleStarPreview" tag:2];
+    self.appIconChoiceButtons = [NSMutableArray arrayWithObjects:starButton, frameButton, purpleStarButton, nil];
 
-    UIStackView *choices = [[UIStackView alloc] initWithArrangedSubviews:@[starButton, frameButton]];
+    UIStackView *choices = [[UIStackView alloc] initWithArrangedSubviews:@[starButton, frameButton, purpleStarButton]];
     choices.translatesAutoresizingMaskIntoConstraints = NO;
     choices.axis = UILayoutConstraintAxisHorizontal;
     choices.spacing = 12.0;
@@ -1037,7 +1038,8 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
         [choices.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-14.0],
         [choices.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-14.0],
         [starButton.heightAnchor constraintEqualToConstant:112.0],
-        [frameButton.heightAnchor constraintEqualToConstant:112.0]
+        [frameButton.heightAnchor constraintEqualToConstant:112.0],
+        [purpleStarButton.heightAnchor constraintEqualToConstant:112.0]
     ]];
     [self updateAppIconChoiceButtons];
     return card;
@@ -1082,7 +1084,7 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
         return;
     }
     NSString *activeAlternate = [UIApplication sharedApplication].alternateIconName;
-    NSInteger selectedTag = [activeAlternate isEqualToString:@"AppIconFrame"] ? 1 : 0;
+    NSInteger selectedTag = [activeAlternate isEqualToString:@"AppIconFrame"] ? 1 : ([activeAlternate isEqualToString:@"AppIconPurpleStar"] ? 2 : 0);
     for (UIButton *button in self.appIconChoiceButtons) {
         BOOL selected = button.tag == selectedTag;
         button.layer.borderWidth = selected ? 2.0 : 1.0;
@@ -1102,7 +1104,7 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
         return;
     }
 
-    NSString *iconName = sender.tag == 1 ? @"AppIconFrame" : nil;
+    NSString *iconName = sender.tag == 1 ? @"AppIconFrame" : (sender.tag == 2 ? @"AppIconPurpleStar" : nil);
     NSString *currentIconName = application.alternateIconName;
     if ((iconName == nil && currentIconName == nil) || [iconName isEqualToString:currentIconName]) {
         [self updateAppIconChoiceButtons];
