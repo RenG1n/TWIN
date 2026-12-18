@@ -185,9 +185,9 @@ require("authorizeWithDeviceCode" in oauth and "pollDeviceCode" in oauth, "Devic
 require("CIQRCodeGenerator" in screen and "showDeviceCodeLogin" in screen, "QR-based Twitch sign-in UI is missing")
 require("CoreImage.framework" in project, "Core Image must be linked for QR generation")
 require("parent:['localhost']" in player and 'https://localhost/' in player, "Twitch embed wrapper must declare its localhost parent origin")
-require("Math.max(400," in player and "Math.max(300," in player and "width:size.width,height:size.height" in player, "Twitch embed must be initialized at its documented minimum 400x300 dimensions")
+require("var baseWidth=400" in player and "var baseHeight=300" in player and "width:size.width,height:size.height" in player, "Twitch embed must keep its internal 400x300 CSS viewport")
 require("fitTwitchPlayer" in player and "window.addEventListener('resize',fitTwitchPlayer)" in player, "Twitch embed size must update on device orientation changes")
-require("var scale=Math.min" not in player and "scale('+scale" not in player, "Twitch embed must never be scaled below its documented minimum")
+require("var scale=Math.min(1,vw/baseWidth,vh/baseHeight)" in player and "scale('+scale" in player and "var baseWidth=400" in player and "var baseHeight=300" in player, "Twitch embed may visually fit the device but must retain its internal 400x300 CSS viewport")
 require("LAYOUT_SMALL" in player and "LAYOUT_OK" in player and "Поверни iPhone горизонтально" in player, "narrow portrait layouts must explain how to show the full Twitch player")
 require("viewDidLayoutSubviews" in player and "self.view.bounds.size" in player and "viewportSize.width < 400.0" in player, "UIKit must detect the physical narrow viewport even when WKWebView reports a wider CSS viewport")
 
@@ -209,7 +209,7 @@ require("removePlayerScriptBridge" in player and "viewDidDisappear" in player, "
 
 require("mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone" in player and "autoplay:false" in player, "TWIN Play control must be able to start media without automatic playback")
 require("iframe{position:absolute;top:0;left:0;right:0;bottom:0" in player, "Twitch embed wrapper must use iOS 12-compatible positioning CSS")
-require("Math.max(400," in player and "Math.max(300," in player and "scale=Math.min" not in player, "Twitch iframe must retain 400x300 minimum dimensions without CSS downscaling")
+require("var baseWidth=400" in player and "var baseHeight=300" in player and "scale=Math.min(1,vw/baseWidth,vh/baseHeight)" in player, "Twitch iframe must retain its 400x300 CSS viewport while fitting the visible device area")
 require("controls:false" not in player, "do not pass undocumented Twitch embed options")
 require('[livePill.topAnchor constraintEqualToAnchor:preview.topAnchor' in screen, "live badge must appear in the top-right overlay position")
 
@@ -217,7 +217,7 @@ require("controlPanelInternalConstraints" in player and "fullscreenControlConstr
 require("constraintEqualToAnchor:self.view.widthAnchor constant:-20.0" in player and "constraintGreaterThanOrEqualToConstant:400.0" in player, "regular Twitch player viewport must preserve its 400pt minimum width")
 require("fullscreenPlayerSizeForContainerSize" in player and "fullscreenWebViewWidthConstraint.constant" in player and "fullscreenWebViewHeightConstraint.constant" in player, "fullscreen Twitch player must recompute dimensions on rotation")
 require("constraintEqualToAnchor:self.fullscreenSurface.centerYAnchor constant:-29.0" in player and "self.controlPanel.bottomAnchor constraintEqualToAnchor:self.fullscreenSurface.bottomAnchor" in player, "fullscreen controls must fit below the video instead of falling off-screen")
-require("Math.max(400," in player and "Math.max(300," in player and "scale('+scale" not in player, "Twitch embed must not shrink below the documented viewport size")
+require("var baseWidth=400" in player and "var baseHeight=300" in player and "scale('+scale" in player, "Twitch embed must keep the documented CSS viewport while scaling its visual presentation")
 require("[self.view addSubview:self.controlPanel]" in player and "[self.videoSurface addSubview:self.controlPanel]" not in player, "TWIN controls must not cover or obscure the Twitch embed")
 require("self.controlPanel.topAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor" in player, "custom controls must be placed below the Twitch video")
 require("self.controlPanel.topAnchor constraintEqualToAnchor:self.webView.bottomAnchor" in player, "fullscreen controls must remain outside the Twitch embed")
