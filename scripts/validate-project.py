@@ -269,3 +269,8 @@ require("gh run download" in release_workflow and "TWIN_IPA_PATH" in release_wor
 
 
 print(f"PASS: validated Info.plist, iOS 12 target, {len(objc_files)} Objective-C files, {len(selectors)} selector references, OAuth/chat invariants, and native fullscreen Twitch player configuration.")
+
+require("self.playButton.leadingAnchor constraintEqualToAnchor:self.timeLabel.trailingAnchor" in player, "player controls must use a stable horizontal sequence on narrow screens")
+require("followedChannelPreviewViews" in screen and "followedStreamsByLogin" in screen and "loadFeedImageFromURL:url intoImageView:preview" in screen, "Following cards must show live Twitch preview thumbnails")
+require("followedChannelLiveLabels" in screen and "● В ЭФИРЕ" in screen, "Following cards must expose a dedicated live badge")
+require("twitchScript.onerror" in player and "twitchScript.onload=createTwitchPlayer" in player, "Twitch embed script loading must report network failures and initialize after load")
