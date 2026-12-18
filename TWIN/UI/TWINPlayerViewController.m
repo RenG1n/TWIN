@@ -569,13 +569,20 @@
     });
 }
 
+- (BOOL)isCurrentPlayerGeneration:(NSUInteger)generation webView:(WKWebView *)webView {
+    return webView != nil && self.playerLoadGeneration == generation && self.webView == webView &&
+        self.isViewLoaded && self.view.window != nil;
+}
+
 - (void)refreshPlaybackState {
     if (!self.webView || !self.isViewLoaded || !self.view.window) return;
+    NSUInteger stateGeneration = self.playerLoadGeneration;
+    __weak WKWebView *weakWebView = self.webView;
     NSString *script = @"(function(){var p=window.twinPlayer;if(!p||!window.twinPlayerReady)return null;var live=!!p.getChannel();var d=live?0:Number(p.getDuration()||0);return {paused:!!p.isPaused(),live:live,duration:d,current:live?0:Number(p.getCurrentTime()||0),qualities:p.getQualities()||[],quality:p.getQuality()||''};})()";
     __weak typeof(self) weakSelf = self;
     [self.webView evaluateJavaScript:script completionHandler:^(id result, NSError *error) {
         __strong typeof(weakSelf) self = weakSelf;
-        if (!self || error || ![result isKindOfClass:[NSDictionary class]]) return;
+        if (![self isCurrentPlayerGeneration:stateGeneration webView:weakWebView] || error || ![result isKindOfClass:[NSDictionary class]]) return;
         NSDictionary *state = (NSDictionary *)result;
         self.playerReady = YES;
         self.retryButton.hidden = YES;
@@ -621,11 +628,13 @@
     NSString *script = [NSString stringWithFormat:@"if(!window.twinPlayerReady||!window.twinPlayer){throw new Error('Twitch player is not ready');}window.twinPlayer.%@();true;", method];
     self.playbackCommandInProgress = YES;
     self.playButton.enabled = NO;
+    NSUInteger commandGeneration = self.playerLoadGeneration;
+    __weak WKWebView *weakWebView = self.webView;
     __weak typeof(self) weakSelf = self;
     [self.webView evaluateJavaScript:script completionHandler:^(id result, NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
             __strong typeof(weakSelf) self = weakSelf;
-            if (!self) return;
+            if (![self isCurrentPlayerGeneration:commandGeneration webView:weakWebView]) return;
             self.playbackCommandInProgress = NO;
             self.playButton.enabled = YES;
             if (error) {
@@ -647,11 +656,13 @@
         : @"if(!window.twinPlayer){throw new Error('Twitch player is not ready');}window.twinPlayer.pause();true;";
     self.playbackCommandInProgress = YES;
     self.stopButton.enabled = NO;
+    NSUInteger commandGeneration = self.playerLoadGeneration;
+    __weak WKWebView *weakWebView = self.webView;
     __weak typeof(self) weakSelf = self;
     [self.webView evaluateJavaScript:script completionHandler:^(id result, NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
             __strong typeof(weakSelf) self = weakSelf;
-            if (!self) return;
+            if (![self isCurrentPlayerGeneration:commandGeneration webView:weakWebView]) return;
             self.playbackCommandInProgress = NO;
             self.stopButton.enabled = YES;
             if (error) {
@@ -721,15 +732,19 @@
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }
+    NSUInteger qualityGeneration = self.playerLoadGeneration;
+    __weak WKWebView *qualityWebView = self.webView;
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Качество видео" message:@"Выбери доступное качество Twitch." preferredStyle:UIAlertControllerStyleActionSheet];
     for (NSString *quality in qualities) {
         if (![quality isKindOfClass:[NSString class]] || quality.length == 0) continue;
         NSString *title = [self displayQuality:quality];
         [sheet addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+            if (![self isCurrentPlayerGeneration:qualityGeneration webView:qualityWebView]) return;
             NSString *escaped = [quality stringByReplacingOccurrencesOfString:@"\\" withString:@"\\\\"];
             escaped = [escaped stringByReplacingOccurrencesOfString:@"'" withString:@"\\'"];
             NSString *script = [NSString stringWithFormat:@"window.twinPlayer && window.twinPlayer.setQuality('%@')", escaped];
             [self.webView evaluateJavaScript:script completionHandler:^(id result, NSError *error) {
+                if (![self isCurrentPlayerGeneration:qualityGeneration webView:qualityWebView]) return;
                 if (error) {
                     UIAlertController *failure = [UIAlertController alertControllerWithTitle:@"Не удалось изменить качество" message:@"Twitch не принял выбранный вариант. Попробуй другое качество." preferredStyle:UIAlertControllerStyleAlert];
                     [failure addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
@@ -787,6 +802,8 @@
     self.retryButton.hidden = YES;
     self.playerReady = NO;
     self.playbackCommandInProgress = NO;
+    self.playButton.enabled = YES;
+    self.stopButton.enabled = YES;
     self.isPlaying = NO;
     self.isVOD = self.videoID.length > 0;
     self.availableQualities = @[];

@@ -213,6 +213,11 @@ require("navigation:self.activeNavigation" in player and "self.miniPlayerNavigat
 require("navigation:(WKNavigation *)navigation" in root_controller, "mini-player controller must retain the document navigation identity while compacted")
 require("self.playerReady = YES" in player and "self.playerReady = NO" in player, "player readiness state must be tracked separately from page navigation")
 require("playbackCommandInProgress" in player, "player controls must prevent overlapping playback commands")
+require("- (BOOL)isCurrentPlayerGeneration:(NSUInteger)generation webView:(WKWebView *)webView" in player, "player JavaScript callbacks must have a shared generation and WebView identity guard")
+require("isCurrentPlayerGeneration:stateGeneration webView:weakWebView" in player, "playback-state polling must ignore results from an older Twitch document")
+require("isCurrentPlayerGeneration:commandGeneration webView:weakWebView" in player, "Play/Pause and Stop completions must not update a replacement stream")
+require("isCurrentPlayerGeneration:qualityGeneration webView:qualityWebView" in player, "quality-change actions and completions must not target an older Twitch document")
+require("self.playButton.enabled = YES;" in player and "self.stopButton.enabled = YES;" in player, "a player reload must recover controls disabled by an interrupted JavaScript command")
 require("window.twinLoadGeneration=%lu" in player and "generation:window.twinLoadGeneration" in player, "player bridge events must identify their originating page generation")
 require("eventGeneration.unsignedIntegerValue != self.playerLoadGeneration" in player, "stale Twitch player events must not mutate the active player UI");
 require("removePlayerScriptBridge" in player and "viewDidDisappear" in player, "player event handlers must be removed during teardown")
