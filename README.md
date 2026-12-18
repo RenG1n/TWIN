@@ -119,8 +119,9 @@ The **Special Features** tab (Russian UI: «Спец. возможности», 
 
 1. Validates the stored Twitch OAuth token with Twitch's `/oauth2/validate` endpoint and checks that its Client ID matches the configured Client ID.
 2. Requests the current top live streams through Helix and selects one random live channel for diagnostics.
-3. Sends an HTTPS request to `player.twitch.tv` using the hosted GitHub Pages parent domain. This verifies endpoint reachability only; it does **not** prove that an actual video can decode or play on the device.
-4. If the OAuth token includes `chat:read`, opens a read-only TLS/IRC connection and joins the selected channel. No chat messages are sent. If `chat:read` is missing, the chat test is reported as skipped/failed with a permission code.
+3. Requests the hosted TWIN player page from GitHub Pages and checks that it returns a non-empty successful response.
+4. Sends an HTTPS request to `player.twitch.tv` using the hosted GitHub Pages parent domain. This verifies endpoint reachability only; it does **not** prove that an actual video can decode or play on the device.
+5. If the OAuth token includes `chat:read`, opens a read-only TLS/IRC connection and joins the selected channel. No chat messages are sent. If `chat:read` is missing, the chat test is reported as skipped/failed with a permission code.
 
 The Settings screen contains **Error history**. The app stores the latest 100 diagnostic and player errors locally on the device. Entries contain a code, a short message and a timestamp; access tokens and Client Secrets are never stored in the error history. The history can be cleared from Settings.
 
@@ -137,8 +138,12 @@ The Settings screen contains **Error history**. The app stores the latest 100 di
 | `TWIN-D007` | The HTTPS request to the Twitch Embed endpoint failed. | Check access to `player.twitch.tv`, DNS, filtering and network restrictions. |
 | `TWIN-D008` | Chat diagnostics could not start or IRC reported a connection/authentication failure. | Check the account login, `chat:read` permission, network and TLS filtering. |
 | `TWIN-D009` | Twitch IRC did not confirm joining the test channel before the timeout. | Check network stability, Twitch IRC reachability and `chat:read`; retry later. |
+| `TWIN-D010` | The TWIN player page on GitHub Pages is unavailable or returned an empty response. | Enable GitHub Pages with Source set to GitHub Actions, then check `https://rengin.github.io/TWIN/`. |
 | `TWIN-P001` | A JavaScript error occurred in the hosted player page. | Check the saved message, GitHub Pages availability and WebKit/Twitch Embed compatibility. |
 | `TWIN-P002` | Twitch Embed failed to initialize or reported a player error. | Check Twitch availability, `player.twitch.tv`, the channel status, embed restrictions and iOS WebKit compatibility. |
+| `TWIN-P003` | The WebKit navigation to the hosted Twitch player page failed before it loaded. | Check network/DNS, GitHub Pages availability and the saved network error. |
+| `TWIN-P004` | The WebKit player page failed during navigation. | Retry the player and check connection stability, page availability and iOS WebKit compatibility. |
+| `TWIN-P005` | The WebKit content process for the player terminated. | Close other apps, retry playback and check available memory; iPhone 6 has limited RAM. |
 
 A successful diagnostic run confirms the checks listed above only. It cannot guarantee that Twitch will render and play video on every iOS 12 device or network; the final playback check must still be performed on the iPhone.
 
