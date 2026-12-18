@@ -27,6 +27,7 @@
 @property (nonatomic, strong) NSTimer *playbackTimer;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *webViewConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *controlPanelConstraints;
+@property (nonatomic, copy) NSArray<NSLayoutConstraint *> *controlPanelInternalConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenControlConstraints;
 @property (nonatomic, assign, getter=isFullscreen) BOOL fullscreen;
@@ -287,6 +288,8 @@
         [self.controlPanel.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
         [self.controlPanel.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor],
         [self.controlPanel.bottomAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor],
+    ];
+    self.controlPanelInternalConstraints = @[
         [self.playButton.centerXAnchor constraintEqualToAnchor:self.controlPanel.centerXAnchor],
         [self.playButton.centerYAnchor constraintEqualToAnchor:self.controlPanel.centerYAnchor],
         [self.playButton.widthAnchor constraintEqualToConstant:76.0],
@@ -316,6 +319,7 @@
     ];
     [NSLayoutConstraint activateConstraints:self.webViewConstraints];
     [NSLayoutConstraint activateConstraints:self.controlPanelConstraints];
+    [NSLayoutConstraint activateConstraints:self.controlPanelInternalConstraints];
 }
 
 - (void)toggleFullscreen {
