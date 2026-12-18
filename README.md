@@ -12,9 +12,9 @@ Native Twitch companion client prototype for **iPhone 6 / iOS 12.5.8**.
 
 - [GitHub repository](https://github.com/RenG1n/TWIN)
 - [Latest source changes / custom player and live feed pull request](https://github.com/RenG1n/TWIN/pull/2)
-- [Latest verified PR build — run #50318645115](https://github.com/RenG1n/TWIN/actions/runs/50318645115) — successful Xcode 26.6 arm64 build for commit `fc764a1326363d8d333f19614c6bcb512afcf0c7`; includes a verified unsigned IPA artifact.
+- [Latest verified PR build — run #367](https://github.com/RenG1n/TWIN/actions/runs/50333259631) — successful source validation, Xcode Release build, alternate-icon verification, unsigned IPA packaging and artifact upload for commit `f6cc271e7dbd3b4f46fb59089562a7c2c88138b0`. Verified artifact: 2,280,415-byte ZIP; extracted IPA 1,138,657 bytes; IPA SHA-256 `a37102f65c8021e661225d00a6c3ffc78301487b29432295b8d6338e9bf35eb4`; artifact expires 2027-01-01.
 - [iOS build workflow](https://github.com/RenG1n/TWIN/actions/workflows/ios-build.yml)
-- [Unsigned IPA artifact from run #350](https://github.com/RenG1n/TWIN/actions/runs/50318645115) — download `TWIN-iOS-unsigned`; the package is not code-signed.
+- [Unsigned IPA artifact from latest verified run #367](https://github.com/RenG1n/TWIN/actions/runs/50333259631) — download `TWIN-iOS-unsigned`; this CI package is not code-signed and has no embedded provisioning profile.
 - [Published releases](https://github.com/RenG1n/TWIN/releases)
 - [iOS CI workflow](https://github.com/RenG1n/TWIN/actions/workflows/ios-build.yml) — run #350 completed successfully and uploaded an unsigned IPA. This is a build artifact, not a published GitHub Release.
 - [Initial v0.1.1 release](https://github.com/RenG1n/TWIN/releases/tag/v0.1.1)
