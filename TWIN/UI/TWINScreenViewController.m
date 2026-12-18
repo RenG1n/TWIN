@@ -1181,7 +1181,7 @@
             return;
         }
 
-        size_t maximumPixelSize = (weakImageView && weakImageView.tag == 9101) ? 128 : 720;
+        size_t maximumPixelSize = (weakImageView && weakImageView.tag == 9101) ? 128 : 640;
         CGImageSourceRef imageSource = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
         if (!imageSource) {
             dispatch_async(dispatch_get_main_queue(), ^{
@@ -1205,7 +1205,7 @@
             });
             return;
         }
-        UIImage *image = [UIImage imageWithCGImage:decodedImage scale:1.0 orientation:UIImageOrientationUp];
+        UIImage *image = [UIImage imageWithCGImage:decodedImage scale:MAX(1.0, UIScreen.mainScreen.scale) orientation:UIImageOrientationUp];
         NSUInteger cost = (NSUInteger)CGImageGetBytesPerRow(decodedImage) * (NSUInteger)CGImageGetHeight(decodedImage);
         CGImageRelease(decodedImage);
         if (!image) return;
