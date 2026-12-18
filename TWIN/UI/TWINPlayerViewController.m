@@ -582,7 +582,21 @@
     __weak typeof(self) weakSelf = self;
     [self.webView evaluateJavaScript:script completionHandler:^(id result, NSError *error) {
         __strong typeof(weakSelf) self = weakSelf;
-        if (![self isCurrentPlayerGeneration:stateGeneration webView:weakWebView] || error || ![result isKindOfClass:[NSDictionary class]]) return;
+        if (![self isCurrentPlayerGeneration:stateGeneration webView:weakWebView]) return;
+        if (error) {
+            // The WebKit content process may have exited while the player was
+            // minimized, when this controller was not the navigation delegate.
+            self.playerReady = NO;
+            self.isPlaying = NO;
+            self.playbackCommandInProgress = NO;
+            self.playButton.enabled = YES;
+            self.stopButton.enabled = YES;
+            [self.loadingIndicator stopAnimating];
+            self.statusLabel.text = @"Не удалось восстановить видеоплеер Twitch. Нажми «Повторить загрузку».";
+            self.retryButton.hidden = NO;
+            return;
+        }
+        if (![result isKindOfClass:[NSDictionary class]]) return;
         NSDictionary *state = (NSDictionary *)result;
         self.playerReady = YES;
         self.retryButton.hidden = YES;

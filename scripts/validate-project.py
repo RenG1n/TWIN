@@ -217,6 +217,7 @@ require("self.playerReady = YES" in player and "self.playerReady = NO" in player
 require("playbackCommandInProgress" in player, "player controls must prevent overlapping playback commands")
 require("- (BOOL)isCurrentPlayerGeneration:(NSUInteger)generation webView:(WKWebView *)webView" in player, "player JavaScript callbacks must have a shared generation and WebView identity guard")
 require("isCurrentPlayerGeneration:stateGeneration webView:weakWebView" in player, "playback-state polling must ignore results from an older Twitch document")
+require("Не удалось восстановить видеоплеер Twitch. Нажми «Повторить загрузку»." in player and "WebKit content process may have exited while the player was" in player, "player polling must expose a retry path if WebKit terminated while the mini-player was active")
 require("isCurrentPlayerGeneration:commandGeneration webView:weakWebView" in player, "Play/Pause and Stop completions must not update a replacement stream")
 require("isCurrentPlayerGeneration:qualityGeneration webView:qualityWebView" in player, "quality-change actions and completions must not target an older Twitch document")
 require("self.playButton.enabled = YES;" in player and "self.stopButton.enabled = YES;" in player, "a player reload must recover controls disabled by an interrupted JavaScript command")
