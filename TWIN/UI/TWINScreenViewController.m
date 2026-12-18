@@ -195,6 +195,8 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
 @property (nonatomic, strong) NSMutableArray<UIButton *> *followedChannelButtons;
 @property (nonatomic, strong) NSMutableArray<UIImageView *> *followedChannelPreviewViews;
 @property (nonatomic, strong) NSMutableArray<UILabel *> *followedChannelLiveLabels;
+@property (nonatomic, strong) NSMutableArray<UILabel *> *followedChannelStreamTitleLabels;
+@property (nonatomic, strong) NSMutableArray<UILabel *> *followedChannelStreamDetailLabels;
 @property (nonatomic, strong) NSMutableSet<NSString *> *liveFollowedChannelLogins;
 @property (nonatomic, strong) NSDictionary<NSString *, NSDictionary *> *followedStreamsByLogin;
 @property (nonatomic, strong) UIImageView *profileAvatarView;
@@ -223,20 +225,32 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
         BOOL isLive = [self.liveFollowedChannelLogins containsObject:login];
         UILabel *badge = index < self.followedChannelLiveLabels.count ? self.followedChannelLiveLabels[index] : nil;
         badge.hidden = !isLive;
+        UILabel *streamTitleLabel = index < self.followedChannelStreamTitleLabels.count ? self.followedChannelStreamTitleLabels[index] : nil;
+        UILabel *streamDetailLabel = index < self.followedChannelStreamDetailLabels.count ? self.followedChannelStreamDetailLabels[index] : nil;
         UIButton *button = self.followedChannelButtons[index];
         button.accessibilityValue = isLive ? @"В эфире" : @"Не в эфире";
         NSDictionary *stream = self.followedStreamsByLogin[login];
         UIImageView *preview = index < self.followedChannelPreviewViews.count ? self.followedChannelPreviewViews[index] : nil;
         if (!isLive) {
+            streamTitleLabel.text = [channel[@"broadcaster_login"] isKindOfClass:[NSString class]] ? [NSString stringWithFormat:@"@%@", channel[@"broadcaster_login"]] : @"Канал Twitch";
+            NSString *followedAt = [channel[@"followed_at"] isKindOfClass:[NSString class]] ? channel[@"followed_at"] : @"";
+            streamDetailLabel.text = followedAt.length > 0 ? @"Подписка на канал" : @"Не в эфире";
             if (preview) {
                 TWINCancelImageTaskForView(preview);
                 preview.image = nil;
                 preview.accessibilityIdentifier = nil;
             }
-        } else if (stream && preview) {
-            NSString *url = [self thumbnailURLForStream:stream];
-            if (url.length > 0 && ![preview.accessibilityIdentifier isEqualToString:url]) {
-                [self loadFeedImageFromURL:url intoImageView:preview];
+        } else if (stream) {
+            NSString *streamTitle = [stream[@"title"] isKindOfClass:[NSString class]] ? stream[@"title"] : @"Прямой эфир";
+            NSString *game = [stream[@"game_name"] isKindOfClass:[NSString class]] ? stream[@"game_name"] : @"Категория не указана";
+            NSNumber *viewers = [stream[@"viewer_count"] isKindOfClass:[NSNumber class]] ? stream[@"viewer_count"] : @0;
+            streamTitleLabel.text = streamTitle;
+            streamDetailLabel.text = [NSString stringWithFormat:@"%@ · %@ зрителей", game, viewers];
+            if (preview) {
+                NSString *url = [self thumbnailURLForStream:stream];
+                if (url.length > 0 && ![preview.accessibilityIdentifier isEqualToString:url]) {
+                    [self loadFeedImageFromURL:url intoImageView:preview];
+                }
             }
         }
     }
@@ -1735,6 +1749,8 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
     self.followedChannelButtons = [NSMutableArray array];
     self.followedChannelPreviewViews = [NSMutableArray array];
     self.followedChannelLiveLabels = [NSMutableArray array];
+    self.followedChannelStreamTitleLabels = [NSMutableArray array];
+    self.followedChannelStreamDetailLabels = [NSMutableArray array];
     self.loadedFollowedChannelLogins = [NSMutableSet set];
     self.seenFollowedChannelCursors = [NSMutableSet set];
     self.followedChannelsCursor = nil;
@@ -1844,15 +1860,15 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
             preview.layer.cornerRadius = 8.0;
             preview.accessibilityLabel = [NSString stringWithFormat:@"Предпросмотр эфира канала %@", name];
 
-            UILabel *channelNameLabel = [strongSelf labelWithText:name size:14.0 weight:UIFontWeightSemibold color:TWINColorTextPrimary()];
+            UILabel *channelNameLabel = [strongSelf labelWithText:[NSString stringWithFormat:@"%@ · @%@", name, login] size:13.0 weight:UIFontWeightSemibold color:TWINColorTextPrimary()];
             channelNameLabel.translatesAutoresizingMaskIntoConstraints = NO;
             channelNameLabel.numberOfLines = 1;
             channelNameLabel.lineBreakMode = NSLineBreakByTruncatingTail;
 
-            UILabel *loginLabel = [strongSelf labelWithText:[NSString stringWithFormat:@"@%@", login] size:12.0 weight:UIFontWeightMedium color:TWINColorTextSecondary()];
+            UILabel *loginLabel = [strongSelf labelWithText:@"Загрузка эфира…" size:11.0 weight:UIFontWeightMedium color:TWINColorTextSecondary()];
             loginLabel.translatesAutoresizingMaskIntoConstraints = NO;
 
-            UILabel *dateDetailLabel = [strongSelf labelWithText:dateLabel size:11.0 weight:UIFontWeightRegular color:TWINColorTextSecondary()];
+            UILabel *dateDetailLabel = [strongSelf labelWithText:dateLabel size:10.0 weight:UIFontWeightRegular color:TWINColorTextSecondary()];
             dateDetailLabel.translatesAutoresizingMaskIntoConstraints = NO;
             dateDetailLabel.numberOfLines = 1;
             dateDetailLabel.lineBreakMode = NSLineBreakByTruncatingTail;
@@ -1894,9 +1910,13 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
             if (!strongSelf.followedChannelButtons) strongSelf.followedChannelButtons = [NSMutableArray array];
             if (!strongSelf.followedChannelPreviewViews) strongSelf.followedChannelPreviewViews = [NSMutableArray array];
             if (!strongSelf.followedChannelLiveLabels) strongSelf.followedChannelLiveLabels = [NSMutableArray array];
+            if (!strongSelf.followedChannelStreamTitleLabels) strongSelf.followedChannelStreamTitleLabels = [NSMutableArray array];
+            if (!strongSelf.followedChannelStreamDetailLabels) strongSelf.followedChannelStreamDetailLabels = [NSMutableArray array];
             [strongSelf.followedChannelButtons addObject:channelButton];
             [strongSelf.followedChannelPreviewViews addObject:preview];
             [strongSelf.followedChannelLiveLabels addObject:liveBadge];
+            [strongSelf.followedChannelStreamTitleLabels addObject:loginLabel];
+            [strongSelf.followedChannelStreamDetailLabels addObject:dateDetailLabel];
             [strongSelf updateFollowedChannelLiveBadges];
         }
 
@@ -2075,6 +2095,8 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
     self.followedChannelButtons = nil;
     self.followedChannelPreviewViews = nil;
     self.followedChannelLiveLabels = nil;
+    self.followedChannelStreamTitleLabels = nil;
+    self.followedChannelStreamDetailLabels = nil;
     self.liveFollowedChannelLogins = nil;
     self.followedStreamsByLogin = nil;
     self.loadedFollowedChannelLogins = nil;
