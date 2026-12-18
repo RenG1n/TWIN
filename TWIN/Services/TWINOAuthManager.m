@@ -441,6 +441,12 @@ static BOOL TWINStoreOAuthTokenPair(NSString *accessToken, NSString *refreshToke
             }
             return;
         }
+        if (![response isKindOfClass:[NSHTTPURLResponse class]]) {
+            @synchronized (strongSelf) {
+                if (requestGeneration == strongSelf.sessionGeneration) strongSelf.validationInProgress = NO;
+            }
+            return;
+        }
 
         NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)response;
         NSInteger statusCode = httpResponse.statusCode;
@@ -540,6 +546,12 @@ static BOOL TWINStoreOAuthTokenPair(NSString *accessToken, NSString *refreshToke
         }
 
         if (error) {
+            @synchronized (strongSelf) {
+                if (requestGeneration == strongSelf.sessionGeneration) strongSelf.refreshInProgress = NO;
+            }
+            return;
+        }
+        if (![response isKindOfClass:[NSHTTPURLResponse class]]) {
             @synchronized (strongSelf) {
                 if (requestGeneration == strongSelf.sessionGeneration) strongSelf.refreshInProgress = NO;
             }
