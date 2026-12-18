@@ -1273,7 +1273,7 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
         manager.delegate = nil;
         self.diagnosticChatManager = nil;
         [self finishDiagnostics:self.diagnosticGeneration summary:@"Проверка завершена успешно."];
-    } else if ([status containsString:@"не удалось"] || [status containsString:@"закрыто"] || [status containsString:@"завершил соединение"] || [status containsString:@"не ответил"]) {
+    } else if ([status containsString:@"не удалось"] || [status containsString:@"закрыто"] || [status containsString:@"завершил соединение"] || [status containsString:@"не ответил"] || [status containsString:@"отклонил вход"] || [status containsString:@"чата этого канала"]) {
         [self addDiagnosticResult:@"Ошибка подключения к чату" detail:status success:NO code:@"TWIN-D008"];
         [manager stop];
         manager.delegate = nil;
