@@ -15,7 +15,7 @@ Native Twitch companion client prototype for **iPhone 6 / iOS 12.5.8**.
 - [iOS build workflow](https://github.com/RenG1n/TWIN/actions/workflows/ios-build.yml)
 - [Latest unsigned IPA artifact](https://github.com/RenG1n/TWIN/actions) — open the newest successful **TWIN iOS Build** run and download `TWIN-iOS-unsigned`.
 - [Published releases](https://github.com/RenG1n/TWIN/releases)
-- [Latest v0.2.0 beta release — download IPA](https://github.com/RenG1n/TWIN/releases/tag/v0.2.0)
+- [Latest v0.2.0 beta CI build — download the unsigned IPA artifact](https://github.com/RenG1n/TWIN/actions/runs/50226996613) — this is a build artifact, not a published GitHub Release.
 - [Initial v0.1.1 release](https://github.com/RenG1n/TWIN/releases/tag/v0.1.1)
 
 ## Target
