@@ -152,6 +152,7 @@ require("messages.count > 25" in chat_view and "removeObjectsInRange" in chat_vi
 require("newLength > 500" in chat_view, "chat composer must enforce the 500-character limit")
 require("UIDataDetectorTypeLink" in chat_view, "chat links are not enabled")
 require("TWINChatEnabled" in screen and "defaultValue:NO" in screen, "chat must remain opt-in")
+require("chat:read" in screen and "chat:edit" in screen and "showDeviceCodeLogin" in screen, "enabling chat for an existing Twitch session must request the missing chat scopes again")
 require("irc.chat.twitch.tv" in chat_manager and "kCFStreamSSLPeerName" in chat_manager, "chat must use TLS to Twitch IRC")
 tls_setup = chat_manager.split("NSDictionary *sslSettings", 1)[1].split("CFStreamEventType events", 1)[0]
 require("BOOL readTLSConfigured = CFReadStreamSetProperty" in tls_setup and "BOOL writeTLSConfigured = CFWriteStreamSetProperty" in tls_setup, "both IRC streams must confirm TLS configuration")
