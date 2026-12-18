@@ -3,12 +3,14 @@
 static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
 
 @interface TWINTwitchAPIClient ()
-@property (nonatomic, copy) NSString *clientID;
-@property (nonatomic, copy) NSString *accessToken;
+@property (atomic, copy) NSString *clientID;
+@property (atomic, copy) NSString *accessToken;
+@property (atomic, assign) NSUInteger credentialGeneration;
 - (NSURLSession *)networkSession;
 - (void)requestFollowedStreamsForUserID:(NSString *)userID
                               clientID:(NSString *)clientID
                            accessToken:(NSString *)accessToken
+                  credentialGeneration:(NSUInteger)credentialGeneration
                                 cursor:(nullable NSString *)cursor
                             pageNumber:(NSUInteger)pageNumber
                        accumulatedItems:(NSMutableArray<NSDictionary *> *)accumulatedItems
@@ -44,8 +46,15 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
 }
 
 - (void)configureWithClientID:(NSString *)clientID accessToken:(NSString *)accessToken {
-    self.clientID = [clientID copy] ?: @"";
-    self.accessToken = [accessToken copy] ?: @"";
+    NSString *nextClientID = [clientID copy] ?: @"";
+    NSString *nextAccessToken = [accessToken copy] ?: @"";
+    @synchronized (self) {
+        BOOL changed = ![self.clientID isEqualToString:nextClientID] ||
+            ![self.accessToken isEqualToString:nextAccessToken];
+        if (changed) self.credentialGeneration += 1;
+        self.clientID = nextClientID;
+        self.accessToken = nextAccessToken;
+    }
 }
 
 - (void)searchChannelsWithQuery:(NSString *)query completion:(TWINAPICompletion)completion {
@@ -59,8 +68,14 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
 
 - (void)getFollowedStreamsWithCompletion:(TWINAPICompletion)completion {
     NSString *userID = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINUserID"] ?: @"";
-    NSString *clientID = [self.clientID copy] ?: @"";
-    NSString *accessToken = [self.accessToken copy] ?: @"";
+    NSString *clientID = @"";
+    NSString *accessToken = @"";
+    NSUInteger credentialGeneration = 0;
+    @synchronized (self) {
+        clientID = [self.clientID copy] ?: @"";
+        accessToken = [self.accessToken copy] ?: @"";
+        credentialGeneration = self.credentialGeneration;
+    }
     if (clientID.length == 0 || accessToken.length == 0 || userID.length == 0) {
         NSError *authError = [NSError errorWithDomain:@"TWIN.API" code:4
             userInfo:@{NSLocalizedDescriptionKey:@"Sign in to Twitch to load followed streams."}];
@@ -73,6 +88,7 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
     [self requestFollowedStreamsForUserID:userID
                                  clientID:clientID
                               accessToken:accessToken
+                     credentialGeneration:credentialGeneration
                                    cursor:nil
                                pageNumber:1
                           accumulatedItems:accumulatedItems
@@ -83,6 +99,7 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
 - (void)requestFollowedStreamsForUserID:(NSString *)userID
                               clientID:(NSString *)clientID
                            accessToken:(NSString *)accessToken
+                  credentialGeneration:(NSUInteger)credentialGeneration
                                 cursor:(NSString *)cursor
                             pageNumber:(NSUInteger)pageNumber
                        accumulatedItems:(NSMutableArray<NSDictionary *> *)accumulatedItems
@@ -115,6 +132,19 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
     NSURLSessionDataTask *task = [[self networkSession] dataTaskWithRequest:request completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf) return;
+        NSString *currentUserID = [[NSUserDefaults standardUserDefaults] stringForKey:@"TWINUserID"] ?: @"";
+        BOOL credentialsStillCurrent = NO;
+        @synchronized (strongSelf) {
+            credentialsStillCurrent = strongSelf.credentialGeneration == credentialGeneration &&
+                [strongSelf.clientID isEqualToString:clientID] &&
+                [strongSelf.accessToken isEqualToString:accessToken];
+        }
+        if (!credentialsStillCurrent || ![currentUserID isEqualToString:userID]) {
+            NSError *sessionChangedError = [NSError errorWithDomain:@"TWIN.API" code:39
+                userInfo:@{NSLocalizedDescriptionKey:@"Twitch account or authorization changed while loading followed streams. Refresh the list to continue."}];
+            if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, sessionChangedError); });
+            return;
+        }
         if (error) {
             if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, error); });
             return;
@@ -188,6 +218,7 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
         [strongSelf requestFollowedStreamsForUserID:userID
                                            clientID:clientID
                                         accessToken:accessToken
+                               credentialGeneration:credentialGeneration
                                              cursor:nextCursor
                                          pageNumber:pageNumber + 1
                                     accumulatedItems:accumulatedItems
