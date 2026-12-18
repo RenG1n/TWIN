@@ -781,21 +781,25 @@
 }
 
 - (void)retryLoading {
-    if (self.channelLogin.length == 0) return;
+    if (!self.webView || (self.channelLogin.length == 0 && self.videoID.length == 0)) return;
+    self.playerLoadGeneration++;
+    self.playerReady = NO;
+    self.playbackCommandInProgress = NO;
+    self.isPlaying = NO;
     self.retryButton.hidden = YES;
+    self.externalButton.hidden = YES;
+    [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
     self.statusLabel.text = @"Повторная загрузка Twitch…";
     [self.loadingIndicator startAnimating];
     [self.webView reload];
 }
 
 - (void)openInSafari {
-    if (self.channelLogin.length == 0) {
-        return;
-    }
-    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"https://www.twitch.tv/%@", self.channelLogin]];
-    if (url) {
-        [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
-    }
+    NSString *urlString = self.videoID.length > 0
+        ? [NSString stringWithFormat:@"https://www.twitch.tv/videos/%@", self.videoID]
+        : (self.channelLogin.length > 0 ? [NSString stringWithFormat:@"https://www.twitch.tv/%@", self.channelLogin] : @"");
+    NSURL *url = urlString.length > 0 ? [NSURL URLWithString:urlString] : nil;
+    if (url) [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
 }
 
 - (WKWebView *)webView:(WKWebView *)webView createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration
@@ -820,12 +824,20 @@
 }
 
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
-    self.statusLabel.text = @"Страница загружена. Подключаем видеоплеер Twitch…";
+    if (self.playerReady) {
+        [self.loadingIndicator stopAnimating];
+        self.retryButton.hidden = YES;
+        self.externalButton.hidden = YES;
+        return;
+    }
+    self.statusLabel.text = @"Страница загружена. Ожидаем готовность Twitch Player…";
     [self.loadingIndicator startAnimating];
 }
 
 - (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
     if (error.code == NSURLErrorCancelled) return;
+    self.playerLoadGeneration++;
+    self.playerReady = NO;
     [self.loadingIndicator stopAnimating];
     self.statusLabel.text = [NSString stringWithFormat:@"Не удалось загрузить видеоплеер Twitch: %@. Проверь подключение или открой канал в Safari.", error.localizedDescription ?: @"ошибка сети"];
     self.externalButton.hidden = NO;
@@ -834,6 +846,8 @@
 
 - (void)webView:(WKWebView *)webView didFailNavigation:(WKNavigation *)navigation withError:(NSError *)error {
     if (error.code == NSURLErrorCancelled) return;
+    self.playerLoadGeneration++;
+    self.playerReady = NO;
     [self.loadingIndicator stopAnimating];
     self.statusLabel.text = [NSString stringWithFormat:@"Ошибка воспроизведения Twitch: %@", error.localizedDescription ?: @"ошибка"];
     self.externalButton.hidden = NO;
@@ -841,6 +855,9 @@
 }
 
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {
+    self.playerLoadGeneration++;
+    self.playerReady = NO;
+    self.isPlaying = NO;
     [self.loadingIndicator stopAnimating];
     self.statusLabel.text = @"Twitch перезапустил веб-плеер из-за нехватки памяти. Попробуй загрузить страницу ещё раз.";
     self.retryButton.hidden = NO;
@@ -900,6 +917,12 @@
         [self.fullscreenSurface removeFromSuperview];
         self.webView = nil;
     }
+}
+
+- (void)dealloc {
+    [self.playbackTimer invalidate];
+    self.playbackTimer = nil;
+    [self removePlayerScriptBridge];
 }
 
 @end
