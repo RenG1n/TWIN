@@ -124,6 +124,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         if (!readStream || !writeStream) {
             if (readStream) CFRelease(readStream);
             if (writeStream) CFRelease(writeStream);
+            self.streamGeneration = 0;
             [self notifyStatus:@"Не удалось создать защищённое соединение с чатом."];
             return;
         }
@@ -181,7 +182,8 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         [self authenticateIfReady];
     } else if (event == kCFStreamEventHasBytesAvailable) {
         uint8_t bytes[2048];
-        while (CFReadStreamHasBytesAvailable(self.readStream)) {
+        while (self.streamGeneration == self.connectionGeneration &&
+               CFReadStreamHasBytesAvailable(self.readStream)) {
             CFIndex count = CFReadStreamRead(self.readStream, bytes, sizeof(bytes));
             if (count > 0) {
                 [self.inputBuffer appendBytes:bytes length:(NSUInteger)count];
@@ -229,7 +231,8 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 
 - (void)processBufferedLines {
     CFReadStreamRef sourceStream = self.readStream;
-    if (!sourceStream) return;
+    NSUInteger sourceGeneration = self.streamGeneration;
+    if (!sourceStream || sourceGeneration == 0 || sourceGeneration != self.connectionGeneration) return;
     CFRetain(sourceStream);
 
     const uint8_t *bytes = self.inputBuffer.bytes;
@@ -245,7 +248,8 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 
             // ERROR/RECONNECT can close this stream. Discard the rest of the
             // old packet instead of delivering its trailing messages.
-            if (sourceStream != self.readStream) {
+            if (sourceStream != self.readStream || sourceGeneration != self.connectionGeneration ||
+                sourceGeneration != self.streamGeneration) {
                 consumed = length;
                 break;
             }
@@ -477,7 +481,8 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 }
 
 - (BOOL)enqueueLine:(NSString *)line completion:(void (^)(BOOL success))completion {
-    if (!self.writeStream || line.length == 0 || [line containsString:@"\r"] || [line containsString:@"\n"]) return NO;
+    if (!self.writeStream || self.streamGeneration != self.connectionGeneration ||
+        line.length == 0 || [line containsString:@"\r"] || [line containsString:@"\n"]) return NO;
     NSData *data = [[line stringByAppendingString:@"\r\n"] dataUsingEncoding:NSUTF8StringEncoding];
     if (data.length == 0 || self.queuedWriteBytes + data.length > 65536) return NO;
 
@@ -490,7 +495,8 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 }
 
 - (void)flushOutgoingFrames {
-    while (self.writeStream && self.outgoingFrames.count > 0 && CFWriteStreamCanAcceptBytes(self.writeStream)) {
+    while (self.writeStream && self.streamGeneration == self.connectionGeneration &&
+           self.outgoingFrames.count > 0 && CFWriteStreamCanAcceptBytes(self.writeStream)) {
         NSMutableDictionary *frame = self.outgoingFrames.firstObject;
         NSData *data = frame[@"data"];
         NSUInteger offset = [frame[@"offset"] unsignedIntegerValue];
