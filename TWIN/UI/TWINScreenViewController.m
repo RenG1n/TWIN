@@ -227,9 +227,17 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
         button.accessibilityValue = isLive ? @"В эфире" : @"Не в эфире";
         NSDictionary *stream = self.followedStreamsByLogin[login];
         UIImageView *preview = index < self.followedChannelPreviewViews.count ? self.followedChannelPreviewViews[index] : nil;
-        if (isLive && stream && preview && preview.image == nil) {
+        if (!isLive) {
+            if (preview) {
+                TWINCancelImageTaskForView(preview);
+                preview.image = nil;
+                preview.accessibilityIdentifier = nil;
+            }
+        } else if (stream && preview) {
             NSString *url = [self thumbnailURLForStream:stream];
-            if (url.length > 0) [self loadFeedImageFromURL:url intoImageView:preview];
+            if (url.length > 0 && ![preview.accessibilityIdentifier isEqualToString:url]) {
+                [self loadFeedImageFromURL:url intoImageView:preview];
+            }
         }
     }
 }
@@ -1724,6 +1732,9 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
 - (void)loadFollowedChannels {
     if (self.followedChannelRequestInProgress) return;
     self.followedChannelItems = [NSMutableArray array];
+    self.followedChannelButtons = [NSMutableArray array];
+    self.followedChannelPreviewViews = [NSMutableArray array];
+    self.followedChannelLiveLabels = [NSMutableArray array];
     self.loadedFollowedChannelLogins = [NSMutableSet set];
     self.seenFollowedChannelCursors = [NSMutableSet set];
     self.followedChannelsCursor = nil;
@@ -1938,6 +1949,9 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
     if (!self.liveStreamViews) self.liveStreamViews = [NSMutableArray array];
     if (!self.streamItems) self.streamItems = [NSMutableArray array];
     [self removeLiveStreamViews];
+    self.liveFollowedChannelLogins = [NSMutableSet set];
+    self.followedStreamsByLogin = @{};
+    [self updateFollowedChannelLiveBadges];
     self.streamRequestInProgress = YES;
     NSUInteger requestGeneration = self.streamRequestGeneration;
     __weak typeof(self) weakSelf = self;
