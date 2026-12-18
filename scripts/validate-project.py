@@ -211,6 +211,8 @@ require("self.activeNavigation = [self.webView loadHTMLString:html" in player an
 require("self.webView.userInteractionEnabled = YES" in player and "self.webView.accessibilityElementsHidden = NO" in player, "expanding mini-player must restore WebView interaction and accessibility")
 require("navigation:self.activeNavigation" in player and "self.miniPlayerNavigation" in root_controller, "mini-player transfer must preserve the active WKNavigation identity")
 require("navigation:(WKNavigation *)navigation" in root_controller, "mini-player controller must retain the document navigation identity while compacted")
+require("self.miniPlayerGeneration = generation;" in root_controller and "self.miniPlayerVideoID = [videoID copy];" in root_controller, "mini-player must preserve both the native page generation and active VOD ID")
+require("self.playerLoadGeneration = generation;" in player and "self.videoID = [videoID copy];" in player, "expanded mini-player must restore generation and VOD identity before reinstalling the event bridge")
 require("self.playerReady = YES" in player and "self.playerReady = NO" in player, "player readiness state must be tracked separately from page navigation")
 require("playbackCommandInProgress" in player, "player controls must prevent overlapping playback commands")
 require("- (BOOL)isCurrentPlayerGeneration:(NSUInteger)generation webView:(WKWebView *)webView" in player, "player JavaScript callbacks must have a shared generation and WebView identity guard")

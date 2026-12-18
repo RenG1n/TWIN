@@ -1012,9 +1012,11 @@
     self.retryButton.hidden = NO;
 }
 
-- (void)adoptWebView:(WKWebView *)webView navigation:(WKNavigation *)navigation {
+- (void)adoptWebView:(WKWebView *)webView navigation:(WKNavigation *)navigation generation:(NSUInteger)generation videoID:(NSString *)videoID {
     self.webView = webView;
     self.activeNavigation = navigation;
+    self.playerLoadGeneration = generation;
+    self.videoID = [videoID copy];
     // The mini-player disables interaction; restore the full player state on expand.
     self.webView.userInteractionEnabled = YES;
     self.webView.accessibilityElementsHidden = NO;
@@ -1029,7 +1031,7 @@
     TWINRootTabBarController *root = (TWINRootTabBarController *)self.tabBarController;
     if (![root isKindOfClass:[TWINRootTabBarController class]]) return;
     [NSLayoutConstraint deactivateConstraints:self.webViewConstraints];
-    [root showMiniPlayerWithWebView:self.webView navigation:self.activeNavigation channelName:self.channelName ?: @"Twitch" channelLogin:self.channelLogin ?: @""];
+    [root showMiniPlayerWithWebView:self.webView navigation:self.activeNavigation generation:self.playerLoadGeneration videoID:self.videoID channelName:self.channelName ?: @"Twitch" channelLogin:self.channelLogin ?: @""];
     [self removePlayerScriptBridge];
     self.webView.navigationDelegate = nil;
     self.webView.UIDelegate = nil;

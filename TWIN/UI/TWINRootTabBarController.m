@@ -8,6 +8,8 @@
 @property (nonatomic, strong) UIView *miniPlayerContainer;
 @property (nonatomic, strong) WKWebView *miniPlayerWebView;
 @property (nonatomic, strong) WKNavigation *miniPlayerNavigation;
+@property (nonatomic, assign) NSUInteger miniPlayerGeneration;
+@property (nonatomic, copy) NSString *miniPlayerVideoID;
 @property (nonatomic, copy) NSString *miniPlayerChannelName;
 @property (nonatomic, copy) NSString *miniPlayerChannelLogin;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *miniPlayerConstraints;
@@ -51,7 +53,7 @@
     self.viewControllers = controllers;
 }
 
-- (void)showMiniPlayerWithWebView:(WKWebView *)webView navigation:(WKNavigation *)navigation channelName:(NSString *)channelName channelLogin:(NSString *)channelLogin {
+- (void)showMiniPlayerWithWebView:(WKWebView *)webView navigation:(WKNavigation *)navigation generation:(NSUInteger)generation videoID:(NSString *)videoID channelName:(NSString *)channelName channelLogin:(NSString *)channelLogin {
     if (!webView) return;
     [NSLayoutConstraint deactivateConstraints:self.miniPlayerConstraints];
     self.miniPlayerConstraints = nil;
@@ -62,6 +64,8 @@
     }
     self.miniPlayerWebView = webView;
     self.miniPlayerNavigation = navigation;
+    self.miniPlayerGeneration = generation;
+    self.miniPlayerVideoID = [videoID copy];
     self.miniPlayerChannelName = [channelName copy] ?: @"Twitch";
     self.miniPlayerChannelLogin = [channelLogin copy] ?: @"";
 
@@ -157,12 +161,14 @@
     player.channelLogin = self.miniPlayerChannelLogin;
     [NSLayoutConstraint deactivateConstraints:self.miniPlayerConstraints];
     self.miniPlayerConstraints = nil;
-    [player adoptWebView:self.miniPlayerWebView navigation:self.miniPlayerNavigation];
+    [player adoptWebView:self.miniPlayerWebView navigation:self.miniPlayerNavigation generation:self.miniPlayerGeneration videoID:self.miniPlayerVideoID];
 
     [self.miniPlayerContainer removeFromSuperview];
     self.miniPlayerContainer = nil;
     self.miniPlayerWebView = nil;
     self.miniPlayerNavigation = nil;
+    self.miniPlayerGeneration = 0;
+    self.miniPlayerVideoID = nil;
     self.miniPlayerChannelName = nil;
     self.miniPlayerChannelLogin = nil;
     [navigation pushViewController:player animated:YES];
@@ -177,6 +183,8 @@
     [self.miniPlayerWebView removeFromSuperview];
     self.miniPlayerWebView = nil;
     self.miniPlayerNavigation = nil;
+    self.miniPlayerGeneration = 0;
+    self.miniPlayerVideoID = nil;
     self.miniPlayerChannelName = nil;
     self.miniPlayerChannelLogin = nil;
     [self.miniPlayerContainer removeFromSuperview];
