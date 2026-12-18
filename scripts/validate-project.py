@@ -185,6 +185,7 @@ require("authorizeWithDeviceCode" in oauth and "pollDeviceCode" in oauth, "Devic
 require("CIQRCodeGenerator" in screen and "showDeviceCodeLogin" in screen, "QR-based Twitch sign-in UI is missing")
 require("CoreImage.framework" in project, "Core Image must be linked for QR generation")
 require("parent:[window.location.hostname||'localhost']" in player and 'https://localhost/' in player, "Twitch embed wrapper must declare its localhost parent origin")
+require("timelineTouchBegan:" in player and "timelineTouchCancelled:" in player and "window.twinPlayer.seek" in player and "self.isSeeking = NO;" in player, "VOD seek must preserve drag state until Twitch confirms the seek and recover on cancellation")
 require("var baseWidth=400" in player and "var baseHeight=300" in player and "width:size.width,height:size.height" in player, "Twitch embed must keep its internal 400x300 CSS viewport")
 require("fitTwitchPlayer" in player and "window.addEventListener('resize',fitTwitchPlayer)" in player, "Twitch embed size must update on device orientation changes")
 require("var scale=Math.min(1,vw/baseWidth,vh/baseHeight)" in player and "scale('+scale" in player and "var baseWidth=400" in player and "var baseHeight=300" in player, "Twitch embed may visually fit the device but must retain its internal 400x300 CSS viewport")
