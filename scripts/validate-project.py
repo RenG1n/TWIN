@@ -238,7 +238,7 @@ require((ROOT / "scripts" / "verify-ipa.py").is_file(), "IPA verification script
 icon_generator = (ROOT / "scripts" / "prepare-app-icons.py").read_text(encoding="utf-8")
 require('"ios-marketing"' in icon_generator and '"1024x1024"' in icon_generator, "icon generator must support 1024px marketing icons")
 require("sips" in icon_generator and "validate_png(marketing_path.read_bytes(), (1024, 1024))" in icon_generator, "marketing icon generation must verify image dimensions")
-require("CUSTOM_STAR_ICON" in icon_generator and "decoded[\"TWINIconStar-2x.png\"] = custom_star_data" in icon_generator, "icon generator must use the new primary Star artwork when present")
+require("CUSTOM_STAR_ICON" in icon_generator and "decoded[\"TWINIconPurpleStar-2x.png\"] = purple_star_data" in icon_generator, "icon generator must add the new purple star as a third icon without replacing the original Star")
 custom_icon_path = ROOT / "assets" / "TWINIconStar-2x.png"
 require(custom_icon_path.is_file(), "new third TWIN purple-star icon asset is missing")
 custom_icon_data = custom_icon_path.read_bytes()
