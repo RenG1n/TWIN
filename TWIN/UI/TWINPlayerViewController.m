@@ -809,7 +809,8 @@
 }
 
 - (void)openChannelVideos {
-    if (self.channelLogin.length == 0 || ![self isActivePlayerScreen]) {
+    if (![self isActivePlayerScreen]) return;
+    if (self.channelLogin.length == 0) {
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Записи недоступны" message:@"Для этого экрана не определён логин Twitch-канала." preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
