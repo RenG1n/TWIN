@@ -1072,6 +1072,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.activeNavigation = nil;
     self.playerLoadGeneration++;
     self.playerReady = NO;
+    TWINRecordPlayerError(@"TWIN-P003", error.localizedDescription ?: @"Не удалось загрузить страницу плеера.");
     [self.loadingIndicator stopAnimating];
     self.statusLabel.text = [NSString stringWithFormat:@"Не удалось загрузить видеоплеер Twitch: %@.", error.localizedDescription ?: @"ошибка сети"];
     self.retryButton.hidden = NO;
@@ -1082,6 +1083,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.activeNavigation = nil;
     self.playerLoadGeneration++;
     self.playerReady = NO;
+    TWINRecordPlayerError(@"TWIN-P004", error.localizedDescription ?: @"Ошибка навигации плеера.");
     [self.loadingIndicator stopAnimating];
     self.statusLabel.text = [NSString stringWithFormat:@"Ошибка воспроизведения Twitch: %@", error.localizedDescription ?: @"ошибка"];
     self.retryButton.hidden = NO;
@@ -1093,6 +1095,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.playerLoadGeneration++;
     self.playerReady = NO;
     self.isPlaying = NO;
+    TWINRecordPlayerError(@"TWIN-P005", @"WebKit завершил процесс содержимого плеера. Возможна нехватка памяти.");
     [self.loadingIndicator stopAnimating];
     self.statusLabel.text = @"Twitch перезапустил веб-плеер из-за нехватки памяти. Попробуй загрузить страницу ещё раз.";
     self.retryButton.hidden = NO;
