@@ -126,9 +126,9 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         CFStreamClientContext streamContext = {0, (__bridge void *)self, NULL, NULL, NULL};
         BOOL readClientConfigured = CFReadStreamSetClient(self.readStream, events, TWINChatReadCallback, &streamContext);
         BOOL writeClientConfigured = CFWriteStreamSetClient(self.writeStream, kCFStreamEventOpenCompleted | kCFStreamEventCanAcceptBytes | kCFStreamEventErrorOccurred | kCFStreamEventEndEncountered, TWINChatWriteCallback, &streamContext);
-        BOOL readQueueConfigured = CFReadStreamSetDispatchQueue(self.readStream, self.ioQueue);
-        BOOL writeQueueConfigured = CFWriteStreamSetDispatchQueue(self.writeStream, self.ioQueue);
-        if (!readClientConfigured || !writeClientConfigured || !readQueueConfigured || !writeQueueConfigured) {
+        CFReadStreamSetDispatchQueue(self.readStream, self.ioQueue);
+        CFWriteStreamSetDispatchQueue(self.writeStream, self.ioQueue);
+        if (!readClientConfigured || !writeClientConfigured) {
             [self closeStreams];
             [self notifyStatus:@"Не удалось настроить защищённое соединение с чатом Twitch."];
             return;
