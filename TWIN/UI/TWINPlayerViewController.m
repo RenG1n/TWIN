@@ -145,15 +145,13 @@
     self.controlPanel.userInteractionEnabled = YES;
     [self.view addSubview:self.controlPanel];
 
-    self.playButton = [UIButton buttonWithType:UIButtonTypeCustom];
+    self.playButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.playButton.translatesAutoresizingMaskIntoConstraints = NO;
     [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
     [self.playButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     self.playButton.titleLabel.font = [UIFont systemFontOfSize:35.0 weight:UIFontWeightSemibold];
-    self.playButton.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.48];
-    self.playButton.layer.cornerRadius = 38.0;
-    self.playButton.layer.borderWidth = 1.0;
-    self.playButton.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.22].CGColor;
+    self.playButton.backgroundColor = UIColor.clearColor;
+    self.playButton.contentEdgeInsets = UIEdgeInsetsMake(5.0, 9.0, 5.0, 9.0);
     self.playButton.accessibilityLabel = @"Воспроизвести";
     [self.playButton addTarget:self action:@selector(togglePlayback) forControlEvents:UIControlEventTouchUpInside];
     [self.controlPanel addSubview:self.playButton];
@@ -289,9 +287,13 @@
         [self.statusLabel.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
         [self.statusLabel.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor],
         [self.chatButton.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:8.0],
-        [self.chatButton.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
+        [self.chatButton.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:14.0],
+        [self.chatButton.widthAnchor constraintEqualToConstant:68.0],
+        [self.chatButton.heightAnchor constraintEqualToConstant:36.0],
         [self.vodButton.centerYAnchor constraintEqualToAnchor:self.chatButton.centerYAnchor],
-        [self.vodButton.leadingAnchor constraintEqualToAnchor:self.chatButton.trailingAnchor constant:18.0],
+        [self.vodButton.leadingAnchor constraintEqualToAnchor:self.chatButton.trailingAnchor constant:8.0],
+        [self.vodButton.widthAnchor constraintEqualToConstant:124.0],
+        [self.vodButton.heightAnchor constraintEqualToConstant:36.0],
         [self.retryButton.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
         [self.retryButton.bottomAnchor constraintLessThanOrEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8.0],
         [self.loadingIndicator.centerYAnchor constraintEqualToAnchor:self.videoSurface.centerYAnchor],
@@ -333,8 +335,8 @@
         [self.timeLabel.widthAnchor constraintEqualToConstant:68.0],
         [self.playButton.centerXAnchor constraintEqualToAnchor:self.controlPanel.centerXAnchor],
         [self.playButton.centerYAnchor constraintEqualToAnchor:self.controlPanel.centerYAnchor],
-        [self.playButton.widthAnchor constraintEqualToConstant:42.0],
-        [self.playButton.heightAnchor constraintEqualToConstant:42.0],
+        [self.playButton.widthAnchor constraintGreaterThanOrEqualToConstant:48.0],
+        [self.playButton.heightAnchor constraintEqualToConstant:36.0],
         [self.timelineSlider.leadingAnchor constraintEqualToAnchor:self.playButton.trailingAnchor constant:6.0],
         [self.timelineSlider.trailingAnchor constraintEqualToAnchor:self.settingsButton.leadingAnchor constant:-4.0],
         [self.timelineSlider.centerYAnchor constraintEqualToAnchor:self.stopButton.centerYAnchor],
@@ -582,6 +584,7 @@
         NSString *quality = [state[@"quality"] isKindOfClass:[NSString class]] ? state[@"quality"] : @"";
         [self.playButton setTitle:(self.isPlaying ? @"Ⅱ" : @"▶") forState:UIControlStateNormal];
         self.playButton.accessibilityLabel = self.isPlaying ? @"Пауза" : @"Воспроизвести";
+        self.timelineSlider.hidden = !self.isVOD;
         self.timelineSlider.enabled = self.isVOD && self.playbackDuration > 0.0;
         if (!self.isSeeking) {
             NSTimeInterval current = [state[@"current"] doubleValue];
@@ -754,6 +757,7 @@
     self.playbackDuration = 0.0;
     self.timelineSlider.value = 0.0;
     self.timelineSlider.enabled = NO;
+    self.timelineSlider.hidden = !self.isVOD;
     self.timeLabel.text = self.isVOD ? @"0:00 / --:--" : @"LIVE";
     self.statusLabel.text = self.isVOD ? @"Загружаем запись Twitch…" : @"Загружаем эфир Twitch…";
     [self.loadingIndicator startAnimating];
