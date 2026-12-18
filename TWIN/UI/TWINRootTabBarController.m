@@ -7,6 +7,7 @@
 @interface TWINRootTabBarController ()
 @property (nonatomic, strong) UIView *miniPlayerContainer;
 @property (nonatomic, strong) WKWebView *miniPlayerWebView;
+@property (nonatomic, strong) WKNavigation *miniPlayerNavigation;
 @property (nonatomic, copy) NSString *miniPlayerChannelName;
 @property (nonatomic, copy) NSString *miniPlayerChannelLogin;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *miniPlayerConstraints;
@@ -50,15 +51,17 @@
     self.viewControllers = controllers;
 }
 
-- (void)showMiniPlayerWithWebView:(WKWebView *)webView channelName:(NSString *)channelName channelLogin:(NSString *)channelLogin {
+- (void)showMiniPlayerWithWebView:(WKWebView *)webView navigation:(WKNavigation *)navigation channelName:(NSString *)channelName channelLogin:(NSString *)channelLogin {
     if (!webView) return;
     [NSLayoutConstraint deactivateConstraints:self.miniPlayerConstraints];
     self.miniPlayerConstraints = nil;
     if (self.miniPlayerWebView && self.miniPlayerWebView != webView) {
         [self.miniPlayerWebView stopLoading];
         [self.miniPlayerWebView removeFromSuperview];
+        self.miniPlayerNavigation = nil;
     }
     self.miniPlayerWebView = webView;
+    self.miniPlayerNavigation = navigation;
     self.miniPlayerChannelName = [channelName copy] ?: @"Twitch";
     self.miniPlayerChannelLogin = [channelLogin copy] ?: @"";
 
@@ -154,11 +157,12 @@
     player.channelLogin = self.miniPlayerChannelLogin;
     [NSLayoutConstraint deactivateConstraints:self.miniPlayerConstraints];
     self.miniPlayerConstraints = nil;
-    [player adoptWebView:self.miniPlayerWebView];
+    [player adoptWebView:self.miniPlayerWebView navigation:self.miniPlayerNavigation];
 
     [self.miniPlayerContainer removeFromSuperview];
     self.miniPlayerContainer = nil;
     self.miniPlayerWebView = nil;
+    self.miniPlayerNavigation = nil;
     self.miniPlayerChannelName = nil;
     self.miniPlayerChannelLogin = nil;
     [navigation pushViewController:player animated:YES];
@@ -172,6 +176,7 @@
     self.miniPlayerWebView.UIDelegate = nil;
     [self.miniPlayerWebView removeFromSuperview];
     self.miniPlayerWebView = nil;
+    self.miniPlayerNavigation = nil;
     self.miniPlayerChannelName = nil;
     self.miniPlayerChannelLogin = nil;
     [self.miniPlayerContainer removeFromSuperview];

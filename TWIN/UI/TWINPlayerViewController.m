@@ -17,6 +17,7 @@
 
 @interface TWINPlayerViewController () <WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler>
 @property (nonatomic, strong) WKWebView *webView;
+@property (nonatomic, strong) WKNavigation *activeNavigation;
 @property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UIButton *retryButton;
 @property (nonatomic, strong) UIActivityIndicatorView *loadingIndicator;
@@ -795,7 +796,7 @@
     self.timeLabel.text = self.isVOD ? @"0:00 / --:--" : @"LIVE";
     self.statusLabel.text = self.isVOD ? @"Загружаем запись Twitch…" : @"Загружаем эфир Twitch…";
     [self.loadingIndicator startAnimating];
-    [self.webView loadHTMLString:html baseURL:[NSURL URLWithString:@"https://localhost/"]];
+    self.activeNavigation = [self.webView loadHTMLString:html baseURL:[NSURL URLWithString:@"https://localhost/"]];
     [self schedulePlayerReadyTimeoutForGeneration:loadGeneration];
 }
 
@@ -905,28 +906,39 @@
     [self loadChannelWhenAvailable];
 }
 
+- (BOOL)isCurrentNavigation:(WKNavigation *)navigation webView:(WKWebView *)webView {
+    return webView == self.webView && navigation != nil && navigation == self.activeNavigation;
+}
+
 - (WKWebView *)webView:(WKWebView *)webView createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration
  forNavigationAction:(WKNavigationAction *)navigationAction windowFeatures:(WKWindowFeatures *)windowFeatures {
+    if (webView != self.webView) return nil;
     // Reuse the existing view for Twitch popups to avoid extra web processes.
     if (navigationAction.targetFrame == nil && navigationAction.request.URL != nil) {
-        [webView loadRequest:navigationAction.request];
+        self.activeNavigation = [webView loadRequest:navigationAction.request];
     }
     return nil;
 }
 
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)navigationAction
  decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
+    if (webView != self.webView) {
+        decisionHandler(WKNavigationActionPolicyCancel);
+        return;
+    }
     NSString *scheme = navigationAction.request.URL.scheme.lowercaseString;
     BOOL allowed = [scheme isEqualToString:@"https"];
     decisionHandler(allowed ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
 }
 
 - (void)webView:(WKWebView *)webView didStartProvisionalNavigation:(WKNavigation *)navigation {
+    if (![self isCurrentNavigation:navigation webView:webView]) return;
     [self.loadingIndicator startAnimating];
     self.retryButton.hidden = YES;
 }
 
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
+    if (![self isCurrentNavigation:navigation webView:webView]) return;
     if (self.playerReady) {
         [self.loadingIndicator stopAnimating];
         self.retryButton.hidden = YES;
@@ -937,7 +949,8 @@
 }
 
 - (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
-    if (error.code == NSURLErrorCancelled) return;
+    if (![self isCurrentNavigation:navigation webView:webView] || error.code == NSURLErrorCancelled) return;
+    self.activeNavigation = nil;
     self.playerLoadGeneration++;
     self.playerReady = NO;
     [self.loadingIndicator stopAnimating];
@@ -946,7 +959,8 @@
 }
 
 - (void)webView:(WKWebView *)webView didFailNavigation:(WKNavigation *)navigation withError:(NSError *)error {
-    if (error.code == NSURLErrorCancelled) return;
+    if (![self isCurrentNavigation:navigation webView:webView] || error.code == NSURLErrorCancelled) return;
+    self.activeNavigation = nil;
     self.playerLoadGeneration++;
     self.playerReady = NO;
     [self.loadingIndicator stopAnimating];
@@ -955,6 +969,8 @@
 }
 
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {
+    if (webView != self.webView) return;
+    self.activeNavigation = nil;
     self.playerLoadGeneration++;
     self.playerReady = NO;
     self.isPlaying = NO;
@@ -963,8 +979,13 @@
     self.retryButton.hidden = NO;
 }
 
-- (void)adoptWebView:(WKWebView *)webView {
+- (void)adoptWebView:(WKWebView *)webView navigation:(WKNavigation *)navigation {
     self.webView = webView;
+    self.activeNavigation = navigation;
+    // The mini-player disables interaction; restore the full player state on expand.
+    self.webView.userInteractionEnabled = YES;
+    self.webView.accessibilityElementsHidden = NO;
+    self.webView.scrollView.scrollEnabled = NO;
 }
 
 - (void)minimizePlayer {
@@ -975,7 +996,7 @@
     TWINRootTabBarController *root = (TWINRootTabBarController *)self.tabBarController;
     if (![root isKindOfClass:[TWINRootTabBarController class]]) return;
     [NSLayoutConstraint deactivateConstraints:self.webViewConstraints];
-    [root showMiniPlayerWithWebView:self.webView channelName:self.channelName ?: @"Twitch" channelLogin:self.channelLogin ?: @""];
+    [root showMiniPlayerWithWebView:self.webView navigation:self.activeNavigation channelName:self.channelName ?: @"Twitch" channelLogin:self.channelLogin ?: @""];
     [self removePlayerScriptBridge];
     self.webView.navigationDelegate = nil;
     self.webView.UIDelegate = nil;
