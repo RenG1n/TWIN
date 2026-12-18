@@ -45,7 +45,8 @@
         [item setTitleTextAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:9.0 weight:UIFontWeightMedium]} forState:UIControlStateNormal];
         [item setTitleTextAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:9.0 weight:UIFontWeightSemibold]} forState:UIControlStateSelected];
         navigation.tabBarItem = item;
-        navigation.tabBarItem.accessibilityLabel = index == 5 ? @"Специальные возможности" : titles[index];
+        navigation.tabBarItem.accessibilityLabel = titles[index];
+        if (index == 5) navigation.tabBarItem.accessibilityLabel = @"Специальные возможности";
 
         [controllers addObject:navigation];
     }
