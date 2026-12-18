@@ -835,7 +835,7 @@
     }
     self.playerLoadGeneration += 1;
     NSUInteger loadGeneration = self.playerLoadGeneration;
-    NSURLComponents *playerComponents = [NSURLComponents componentsWithString:@"https://rengin.github.io/TWIN/player/"];
+    NSURLComponents *playerComponents = [NSURLComponents componentsWithString:@"https://rengin.github.io/TWIN/"];
     NSMutableArray<NSURLQueryItem *> *queryItems = [NSMutableArray array];
     if (self.videoID.length > 0) {
         NSString *normalizedVideoID = [self.videoID hasPrefix:@"v"] ? [self.videoID substringFromIndex:1] : self.videoID;
