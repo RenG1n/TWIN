@@ -15,6 +15,83 @@
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *miniPlayerConstraints;
 @end
 
+static UIImage *TWINCreateTabIcon(NSInteger index) {
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(26.0, 26.0), NO, 0.0);
+    CGContextRef context = UIGraphicsGetCurrentContext();
+    if (!context) { UIGraphicsEndImageContext(); return nil; }
+    CGContextSetLineWidth(context, 1.8);
+    CGContextSetLineCap(context, kCGLineCapRound);
+    CGContextSetLineJoin(context, kCGLineJoinRound);
+    UIColor *color = [UIColor whiteColor];
+    [color setStroke];
+    [color setFill];
+
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    path.lineWidth = 1.8;
+    path.lineCapStyle = kCGLineCapRound;
+    path.lineJoinStyle = kCGLineJoinRound;
+
+    switch (index) {
+        case 0: { // Home
+            [path moveToPoint:CGPointMake(3.5, 12.0)];
+            [path addLineToPoint:CGPointMake(13.0, 4.0)];
+            [path addLineToPoint:CGPointMake(22.5, 12.0)];
+            [path moveToPoint:CGPointMake(6.5, 10.0)];
+            [path addLineToPoint:CGPointMake(6.5, 21.5)];
+            [path addLineToPoint:CGPointMake(19.5, 21.5)];
+            [path addLineToPoint:CGPointMake(19.5, 10.0)];
+            [path moveToPoint:CGPointMake(10.5, 21.5)];
+            [path addLineToPoint:CGPointMake(10.5, 15.0)];
+            [path addLineToPoint:CGPointMake(15.5, 15.0)];
+            [path addLineToPoint:CGPointMake(15.5, 21.5)];
+            break;
+        }
+        case 1: { // Following / heart
+            [path moveToPoint:CGPointMake(13.0, 22.0)];
+            [path addCurveToPoint:CGPointMake(3.5, 11.0) controlPoint1:CGPointMake(8.0, 19.0) controlPoint2:CGPointMake(3.5, 15.0)];
+            [path addCurveToPoint:CGPointMake(13.0, 6.5) controlPoint1:CGPointMake(3.5, 3.5) controlPoint2:CGPointMake(9.0, 3.5)];
+            [path addCurveToPoint:CGPointMake(22.5, 11.0) controlPoint1:CGPointMake(17.0, 3.5) controlPoint2:CGPointMake(22.5, 3.5)];
+            [path addCurveToPoint:CGPointMake(13.0, 22.0) controlPoint1:CGPointMake(22.5, 15.0) controlPoint2:CGPointMake(18.0, 19.0)];
+            break;
+        }
+        case 2: { // Search
+            [path appendPath:[UIBezierPath bezierPathWithOvalInRect:CGRectMake(3.5, 3.5, 13.5, 13.5)]];
+            [path moveToPoint:CGPointMake(16.5, 16.5)];
+            [path addLineToPoint:CGPointMake(22.5, 22.5)];
+            break;
+        }
+        case 3: { // Profile
+            [path appendPath:[UIBezierPath bezierPathWithOvalInRect:CGRectMake(9.0, 3.0, 8.0, 8.0)]];
+            [path moveToPoint:CGPointMake(4.0, 22.0)];
+            [path addCurveToPoint:CGPointMake(22.0, 22.0) controlPoint1:CGPointMake(4.0, 14.0) controlPoint2:CGPointMake(22.0, 14.0)];
+            break;
+        }
+        case 4: { // Settings
+            [path appendPath:[UIBezierPath bezierPathWithOvalInRect:CGRectMake(8.0, 8.0, 10.0, 10.0)]];
+            for (NSInteger tooth = 0; tooth < 8; tooth++) {
+                CGFloat angle = (CGFloat)tooth * (CGFloat)M_PI / 4.0;
+                CGPoint a = CGPointMake(13.0 + cos(angle) * 7.0, 13.0 + sin(angle) * 7.0);
+                CGPoint b = CGPointMake(13.0 + cos(angle) * 10.0, 13.0 + sin(angle) * 10.0);
+                [path moveToPoint:a]; [path addLineToPoint:b];
+            }
+            break;
+        }
+        default: { // Accessibility / more
+            for (NSInteger dot = 0; dot < 3; dot++) {
+                CGFloat y = 6.0 + dot * 7.0;
+                [path moveToPoint:CGPointMake(4.0, y)];
+                [path addLineToPoint:CGPointMake(22.0, y)];
+                [path appendPath:[UIBezierPath bezierPathWithOvalInRect:CGRectMake(8.0 + dot * 2.0, y - 2.0, 4.0, 4.0)]];
+            }
+            break;
+        }
+    }
+    [path stroke];
+    UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
+    UIGraphicsEndImageContext();
+    return [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+}
+
 @implementation TWINRootTabBarController
 
 - (void)viewDidLoad {
@@ -40,7 +117,7 @@
         navigation.navigationBarHidden = YES;
         navigation.view.backgroundColor = TWINColorBackground();
 
-        UITabBarItem *item = [[UITabBarItem alloc] initWithTitle:titles[index] image:nil selectedImage:nil];
+        UIImage *tabIcon = TWINCreateTabIcon(index);\n        UITabBarItem *item = [[UITabBarItem alloc] initWithTitle:titles[index] image:tabIcon selectedImage:tabIcon];
         item.titlePositionAdjustment = UIOffsetMake(0, -1);
         [item setTitleTextAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:9.0 weight:UIFontWeightMedium]} forState:UIControlStateNormal];
         [item setTitleTextAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:9.0 weight:UIFontWeightSemibold]} forState:UIControlStateSelected];
