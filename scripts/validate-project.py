@@ -397,7 +397,7 @@ require("actions/upload-artifact@v7.0.2" in (ROOT / ".github" / "workflows" / "i
 release_workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
 version = info.get("CFBundleShortVersionString", "")
 require(version == "0.2.1", "marketing version must be TWIN 0.2.1")
-require(info.get("CFBundleVersion", "") == "4", "build number must be 4 for TWIN fixed 2")
+require(info.get("CFBundleVersion", "") == "5", "build number must be 5 for TWIN fixed 2")
 require("workflow_run:" in release_workflow and "TWIN iOS Build" in release_workflow, "release must be triggered by completion of the iOS build workflow")
 require("github.event.workflow_run.conclusion == 'success'" in release_workflow, "release must only run after a successful iOS build")
 require("branches:\n      - main" in release_workflow, "release workflow must only accept main-branch builds")
