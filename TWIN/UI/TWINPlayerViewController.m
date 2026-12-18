@@ -833,20 +833,25 @@
         contentValue = [@"v" stringByAppendingString:normalizedVideoID];
         contentKey = @"video";
     }
-    NSError *jsonError = nil;
-    NSData *valueData = [NSJSONSerialization dataWithJSONObject:@[contentValue] options:0 error:&jsonError];
-    if (!valueData || jsonError) {
-        self.statusLabel.text = @"Не удалось подготовить Twitch-плеер.";
-        return;
-    }
-    NSString *safeValue = [[NSString alloc] initWithData:valueData encoding:NSUTF8StringEncoding];
-    safeValue = [safeValue substringWithRange:NSMakeRange(1, safeValue.length - 2)];
-
     self.playerLoadGeneration += 1;
     NSUInteger loadGeneration = self.playerLoadGeneration;
-    NSString *html = [NSString stringWithFormat:
-        @"<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'><style>html,body{margin:0;width:100%%;height:100%%;overflow:hidden;background:#000}#twin-player{position:absolute;left:50%%;top:50%%;width:400px;height:300px;transform:translate(-50%%,-50%%) scale(1);transform-origin:center center;background:#000}iframe{position:absolute;top:0;left:0;right:0;bottom:0;width:100%%;height:100%%;border:0}</style></head><body><div id='twin-player'></div><script>window.twinLoadGeneration=%lu;window.twinPlayerReady=false;window.twinPlayer=null;function notifyTwin(event,message){try{window.webkit.messageHandlers.twinPlayer.postMessage({event:event,message:String(message||''),generation:window.twinLoadGeneration});}catch(e){}}window.onerror=function(message){notifyTwin('PAGE_ERROR',message);};function fitTwitchPlayer(){var box=document.getElementById('twin-player');var vw=Math.max(1,window.innerWidth||400);var vh=Math.max(1,window.innerHeight||300);var baseWidth=400;var baseHeight=300;var scale=Math.min(1,vw/baseWidth,vh/baseHeight);var small=(vw<400||vh<300);if(small!==window.twinLayoutSmall){window.twinLayoutSmall=small;notifyTwin(small?'LAYOUT_SMALL':'LAYOUT_OK');}box.style.width=baseWidth+'px';box.style.height=baseHeight+'px';box.style.transform='translate(-50%%,-50%%) scale('+scale+')';return {width:baseWidth,height:baseHeight};}function createTwitchPlayer(){try{if(!window.Twitch||!Twitch.Player){notifyTwin('PLAYER_ERROR','Не удалось загрузить библиотеку Twitch Player');return;}var size=fitTwitchPlayer();var opts={width:size.width,height:size.height,parent:[window.location.hostname||'localhost'],autoplay:false,muted:false,allowfullscreen:true,theme:'dark'};opts['%@']=%@;window.twinPlayer=new Twitch.Player('twin-player',opts);function ensureNativeFullscreenPermission(){var frame=document.querySelector('#twin-player iframe');if(!frame)return;frame.setAttribute('allowfullscreen','');frame.setAttribute('webkitallowfullscreen','');var allow=(frame.getAttribute('allow')||'').split(';').map(function(item){return item.trim();}).filter(function(item){return item.length>0;});if(!allow.some(function(item){return item.split(' ')[0]==='fullscreen';})){allow.push('fullscreen');frame.setAttribute('allow',allow.join('; '));}}var fullscreenObserver=new MutationObserver(ensureNativeFullscreenPermission);fullscreenObserver.observe(document.getElementById('twin-player'),{childList:true,subtree:true});ensureNativeFullscreenPermission();['READY','PLAY','PLAYING','PAUSE','ENDED','OFFLINE','ONLINE','PLAYBACK_BLOCKED','SEEK'].forEach(function(name){var eventCode=Twitch.Player[name];if(eventCode){window.twinPlayer.addEventListener(eventCode,function(){if(name==='READY'){window.twinPlayerReady=true;clearTimeout(window.twinReadyTimer);}notifyTwin(name);});}});window.addEventListener('resize',fitTwitchPlayer);}catch(e){window.twinPlayerError=String(e);notifyTwin('PLAYER_ERROR',e);}}var twitchScript=document.createElement('script');twitchScript.src='https://player.twitch.tv/js/embed/v1.js';var twitchScriptLoaded=false;var twitchScriptTimer=setTimeout(function(){if(!twitchScriptLoaded)notifyTwin('PLAYER_ERROR','Тайм-аут загрузки библиотеки Twitch. Проверь интернет, DNS или блокировщик.');},15000);twitchScript.onload=function(){twitchScriptLoaded=true;clearTimeout(twitchScriptTimer);notifyTwin('SCRIPT_LOADED');createTwitchPlayer();window.twinReadyTimer=setTimeout(function(){if(window.twinPlayerReady)return;var frame=document.querySelector('#twin-player iframe');notifyTwin('PLAYER_ERROR',frame?'Twitch iframe создан, но не прислал событие READY. Возможна блокировка встроенного плеера в WKWebView.':'Twitch не создал iframe. Проверь доступ к player.twitch.tv и ограничения сети.');},15000);};twitchScript.onerror=function(){clearTimeout(twitchScriptTimer);notifyTwin('PLAYER_ERROR','Не удалось загрузить player.twitch.tv. Проверь соединение и DNS.');};document.head.appendChild(twitchScript);</script></body></html>",
-        (unsigned long)loadGeneration, contentKey, safeValue];
+    NSURLComponents *playerComponents = [NSURLComponents componentsWithString:@"https://rengin.github.io/TWIN/player/"];
+    NSMutableArray<NSURLQueryItem *> *queryItems = [NSMutableArray array];
+    if (self.videoID.length > 0) {
+        NSString *normalizedVideoID = [self.videoID hasPrefix:@"v"] ? [self.videoID substringFromIndex:1] : self.videoID;
+        [queryItems addObject:[NSURLQueryItem queryItemWithName:@"video" value:normalizedVideoID]];
+    } else {
+        [queryItems addObject:[NSURLQueryItem queryItemWithName:@"channel" value:login]];
+    }
+    [queryItems addObject:[NSURLQueryItem queryItemWithName:@"generation" value:[NSString stringWithFormat:@"%lu", (unsigned long)loadGeneration]]];
+    playerComponents.queryItems = queryItems;
+    NSURL *playerURL = playerComponents.URL;
+    if (!playerURL) {
+        self.statusLabel.text = @"Не удалось подготовить адрес Twitch-плеера.";
+        [self.loadingIndicator stopAnimating];
+        self.retryButton.hidden = NO;
+        return;
+    }
     self.retryButton.hidden = YES;
     self.playerReady = NO;
     self.playbackCommandInProgress = NO;
@@ -862,10 +867,9 @@
     self.timeLabel.text = self.isVOD ? @"0:00 / --:--" : @"LIVE";
     self.statusLabel.text = self.isVOD ? @"Загружаем запись Twitch…" : @"Загружаем эфир Twitch…";
     [self.loadingIndicator startAnimating];
-    // loadHTMLString may expose an empty/about:blank navigation URL even though
-    // localhost is supplied as its base URL for resolving relative resources.
     self.allowingInitialHTMLNavigation = YES;
-    self.activeNavigation = [self.webView loadHTMLString:html baseURL:[NSURL URLWithString:@"https://localhost/"]];
+    self.activeNavigation = [self.webView loadRequest:[NSURLRequest requestWithURL:playerURL cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:30.0]];
+
     [self schedulePlayerReadyTimeoutForGeneration:loadGeneration];
 }
 
@@ -1020,11 +1024,11 @@
         isMainFrame && navigationAction.navigationType == WKNavigationTypeOther;
     if (isInitialHTMLNavigation) self.allowingInitialHTMLNavigation = NO;
     if (!targetFrame || isMainFrame) {
-        // loadHTMLString can report an empty or about:blank request URL; allow
-        // only that one initial programmatic main-frame load. Its base URL is
-        // localhost. Later main-frame navigations must remain on localhost.
+        // The player is hosted on HTTPS GitHub Pages so Twitch sees a real
+        // HTTPS ancestor origin in WKWebView. Keep top-level navigation pinned
+        // to that host; Twitch's own player remains a permitted HTTPS subframe.
         BOOL isLocalWrapper = [scheme isEqualToString:@"https"] &&
-            [destinationURL.host.lowercaseString isEqualToString:@"localhost"];
+            [destinationURL.host.lowercaseString isEqualToString:@"rengin.github.io"];
         BOOL isSyntheticInitialLoad = isInitialHTMLNavigation &&
             (scheme.length == 0 || [scheme isEqualToString:@"about"]);
         allowed = isLocalWrapper || isSyntheticInitialLoad;
