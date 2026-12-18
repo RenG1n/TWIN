@@ -117,6 +117,7 @@ require("getCurrentTime()" in player and "getDuration()" in player and "seek(" i
 require("if (!self.isVOD || self.playbackDuration <= 0.0) return;" in player, "live streams must not expose unsupported VOD seeking")
 require("togglePlayback" in player and "stopPlayback" in player and "showQualitySettings" in player, "custom player controls are incomplete")
 require("iframe{position:absolute;top:0;left:0;right:0;bottom:0" in player, "Twitch embed wrapper must use iOS 12-compatible positioning CSS")
+require("min-width:400px;min-height:300px" in player, "Twitch player wrapper must preserve the official 400x300 minimum viewport")
 require("controls:false" not in player, "do not pass undocumented Twitch embed options")
 require('[livePill.topAnchor constraintEqualToAnchor:preview.topAnchor' in screen, "live badge must appear in the top-right overlay position")
 
