@@ -202,6 +202,8 @@ require("PLAYBACK_BLOCKED" in player and "OFFLINE" in player and "PLAYING" in pl
 require("schedulePlayerReadyTimeoutForGeneration" in player and "Twitch не ответил на запрос за 30 секунд" in player, "player must expose a bounded readiness timeout")
 require("self.playerReady = YES" in player and "self.playerReady = NO" in player, "player readiness state must be tracked separately from page navigation")
 require("playbackCommandInProgress" in player, "player controls must prevent overlapping playback commands")
+require("window.twinLoadGeneration=%lu" in player and "generation:window.twinLoadGeneration" in player, "player bridge events must identify their originating page generation")
+require("eventGeneration.unsignedIntegerValue != self.playerLoadGeneration" in player, "stale Twitch player events must not mutate the active player UI");
 require("removePlayerScriptBridge" in player and "viewDidDisappear" in player, "player event handlers must be removed during teardown")
 
 require("mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone" in player and "autoplay:false" in player, "TWIN Play control must be able to start media without automatic playback")
