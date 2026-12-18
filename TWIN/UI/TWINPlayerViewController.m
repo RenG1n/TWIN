@@ -193,8 +193,10 @@
     self.timelineSlider.maximumTrackTintColor = [UIColor colorWithWhite:1.0 alpha:0.32];
     self.timelineSlider.thumbTintColor = [UIColor whiteColor];
     self.timelineSlider.continuous = YES;
+    [self.timelineSlider addTarget:self action:@selector(timelineTouchBegan:) forControlEvents:UIControlEventTouchDown];
     [self.timelineSlider addTarget:self action:@selector(timelineValueChanged:) forControlEvents:UIControlEventValueChanged];
-    [self.timelineSlider addTarget:self action:@selector(timelineTouchEnded:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
+    [self.timelineSlider addTarget:self action:@selector(timelineTouchEnded:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside];
+    [self.timelineSlider addTarget:self action:@selector(timelineTouchCancelled:) forControlEvents:UIControlEventTouchCancel];
 
     self.fullscreenButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.fullscreenButton.translatesAutoresizingMaskIntoConstraints = NO;
@@ -662,18 +664,50 @@
     }];
 }
 
-- (void)timelineValueChanged:(UISlider *)slider {
+- (void)timelineTouchBegan:(UISlider *)slider {
+    if (!self.isVOD || self.playbackDuration <= 0.0) {
+        slider.enabled = NO;
+        return;
+    }
     self.isSeeking = YES;
-    NSTimeInterval current = slider.value;
+}
+
+- (void)timelineValueChanged:(UISlider *)slider {
+    if (!self.isVOD || self.playbackDuration <= 0.0) return;
+    NSTimeInterval current = MIN(self.playbackDuration, MAX(0.0, slider.value));
     self.timeLabel.text = [NSString stringWithFormat:@"%@ / %@", [self formattedTime:current], [self formattedTime:self.playbackDuration]];
     self.timelineSlider.accessibilityValue = [NSString stringWithFormat:@"%@ из %@", [self formattedTime:current], [self formattedTime:self.playbackDuration]];
 }
 
 - (void)timelineTouchEnded:(UISlider *)slider {
+    if (!self.isVOD || self.playbackDuration <= 0.0 || !self.playerReady || !self.webView) {
+        self.isSeeking = NO;
+        return;
+    }
+    NSTimeInterval target = MIN(self.playbackDuration, MAX(0.0, slider.value));
+    NSString *script = [NSString stringWithFormat:@"(function(){if(!window.twinPlayer||!window.twinPlayerReady)throw new Error('Twitch player is not ready');window.twinPlayer.seek(%.3f);return true;})()", target];
+    __weak typeof(self) weakSelf = self;
+    [self.webView evaluateJavaScript:script completionHandler:^(id result, NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) self = weakSelf;
+            if (!self) return;
+            self.isSeeking = NO;
+            if (error) {
+                self.statusLabel.text = [NSString stringWithFormat:@"Не удалось перемотать запись: %@", error.localizedDescription ?: @"ошибка"];
+                [self refreshPlaybackState];
+                return;
+            }
+            self.timelineSlider.value = (float)target;
+            self.timeLabel.text = [NSString stringWithFormat:@"%@ / %@", [self formattedTime:target], [self formattedTime:self.playbackDuration]];
+            self.timelineSlider.accessibilityValue = [NSString stringWithFormat:@"%@ из %@", [self formattedTime:target], [self formattedTime:self.playbackDuration]];
+            [self refreshPlaybackState];
+        });
+    }];
+}
+
+- (void)timelineTouchCancelled:(UISlider *)slider {
     self.isSeeking = NO;
-    if (!self.isVOD || self.playbackDuration <= 0.0) return;
-    NSString *script = [NSString stringWithFormat:@"window.twinPlayer && window.twinPlayer.seek(%.3f)", slider.value];
-    [self.webView evaluateJavaScript:script completionHandler:nil];
+    [self refreshPlaybackState];
 }
 
 - (void)showQualitySettings {
