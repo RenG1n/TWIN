@@ -55,10 +55,12 @@ def main() -> None:
     alternates = icons.get("CFBundleAlternateIcons", {})
     require("AppIconFrame" in alternates,
             "alternate AppIconFrame is missing from built Info.plist")
+    require("AppIconPurpleStar" in alternates,
+            "alternate AppIconPurpleStar is missing from built Info.plist")
 
     print(
         "PASS: IPA ZIP integrity, app Info.plist, executable, Assets.car, "
-        "bundle identity, version, primary icon, and alternate icon verified."
+        "bundle identity, version, primary icon, both alternate icons, and Assets.car verified."
     )
 
 def require(condition: bool, message: str) -> None:

@@ -1,0 +1,37 @@
+name: Deploy TWIN Twitch player page
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "player/**"
+      - ".github/workflows/deploy-player.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: twin-player-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Upload player page
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: player
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

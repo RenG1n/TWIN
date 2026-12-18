@@ -9,6 +9,19 @@ static NSString * const TWINChatSendHistoryKey = @"TWINChatSendHistory";
 - (void)handleWriteStream:(CFWriteStreamRef)stream event:(CFStreamEventType)event;
 @end
 
+// CFStream callbacks may already be queued when the chat screen starts tearing down.
+ // Retain the Objective-C manager for as long as either stream owns this context;
+ // closeStreams removes both clients and releases their context references.
+static void *TWINChatStreamContextRetain(void *info) {
+    id object = (__bridge id)info;
+    return (__bridge_retained void *)object;
+}
+
+static void TWINChatStreamContextRelease(void *info) {
+    id object = (__bridge_transfer id)info;
+    (void)object;
+}
+
 static void TWINChatReadCallback(CFReadStreamRef stream, CFStreamEventType event, void *info) {
     TWINChatManager *manager = (__bridge TWINChatManager *)info;
     [manager handleReadStream:stream event:event];
@@ -25,6 +38,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 @property (nonatomic, strong) dispatch_queue_t ioQueue;
 @property (nonatomic, strong) NSMutableData *inputBuffer;
 @property (nonatomic, strong) NSMutableArray<NSMutableDictionary *> *outgoingFrames;
+@property (nonatomic, strong) NSMutableArray<NSDictionary<NSString *, id> *> *pendingOutgoingChatEchoes;
 @property (nonatomic, assign) NSUInteger queuedWriteBytes;
 @property (nonatomic, copy) NSString *channel;
 @property (nonatomic, copy) NSString *username;
@@ -39,7 +53,10 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 @property (nonatomic, assign) NSTimeInterval channelSlowModeSeconds;
 @property (nonatomic, assign) BOOL serverReconnectScheduled;
 @property (nonatomic, assign) BOOL stopping;
+@property (atomic, assign) NSUInteger connectionGeneration;
+@property (nonatomic, assign) NSUInteger streamGeneration;
 - (void)reconnectAfterServerRequest;
+- (void)scheduleConnectionTimeoutForGeneration:(NSUInteger)generation;
 - (NSString *)ircCommandFromLine:(NSString *)line;
 - (BOOL)sendLine:(NSString *)line;
 - (BOOL)enqueueLine:(NSString *)line completion:(nullable void (^)(BOOL success))completion;
@@ -57,6 +74,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         _ioQueue = dispatch_queue_create("com.rengin.twin.chat-irc", DISPATCH_QUEUE_SERIAL);
         _inputBuffer = [NSMutableData data];
         _outgoingFrames = [NSMutableArray array];
+        _pendingOutgoingChatEchoes = [NSMutableArray array];
     }
     return self;
 }
@@ -72,8 +90,16 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         return;
     }
 
+    NSUInteger connectionGeneration = 0;
+    @synchronized (self) {
+        self.connectionGeneration += 1;
+        connectionGeneration = self.connectionGeneration;
+    }
     dispatch_async(self.ioQueue, ^{
+        // A later start/stop request supersedes this queued connection attempt.
+        if (self.connectionGeneration != connectionGeneration) return;
         [self closeStreams];
+        self.streamGeneration = connectionGeneration;
         self.channel = cleanChannel;
         self.username = cleanUsername;
         self.accessToken = [accessToken copy];
@@ -85,6 +111,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         self.authenticated = NO;
         self.joinedChannel = NO;
         self.pendingMessageAcknowledgements = 0;
+        [self.pendingOutgoingChatEchoes removeAllObjects];
         self.receivedInitialUserState = NO;
         self.receivedInitialRoomState = NO;
         self.channelSlowModeSeconds = 0.0;
@@ -97,6 +124,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         if (!readStream || !writeStream) {
             if (readStream) CFRelease(readStream);
             if (writeStream) CFRelease(writeStream);
+            self.streamGeneration = 0;
             [self notifyStatus:@"Не удалось создать защищённое соединение с чатом."];
             return;
         }
@@ -107,29 +135,55 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
             (__bridge NSString *)kCFStreamSSLPeerName: @"irc.chat.twitch.tv",
             (__bridge NSString *)kCFStreamSSLValidatesCertificateChain: @YES
         };
-        CFReadStreamSetProperty(self.readStream, kCFStreamPropertySSLSettings, (__bridge CFTypeRef)sslSettings);
-        CFWriteStreamSetProperty(self.writeStream, kCFStreamPropertySSLSettings, (__bridge CFTypeRef)sslSettings);
+        BOOL readTLSConfigured = CFReadStreamSetProperty(self.readStream, kCFStreamPropertySSLSettings, (__bridge CFTypeRef)sslSettings);
+        BOOL writeTLSConfigured = CFWriteStreamSetProperty(self.writeStream, kCFStreamPropertySSLSettings, (__bridge CFTypeRef)sslSettings);
+        if (!readTLSConfigured || !writeTLSConfigured) {
+            [self closeStreams];
+            [self notifyStatus:@"Не удалось проверить TLS-сертификат чата Twitch. Соединение закрыто."];
+            return;
+        }
 
         CFStreamEventType events = kCFStreamEventOpenCompleted | kCFStreamEventHasBytesAvailable | kCFStreamEventErrorOccurred | kCFStreamEventEndEncountered;
-        CFStreamClientContext streamContext = {0, (__bridge void *)self, NULL, NULL, NULL};
-        CFReadStreamSetClient(self.readStream, events, TWINChatReadCallback, &streamContext);
-        CFWriteStreamSetClient(self.writeStream, kCFStreamEventOpenCompleted | kCFStreamEventCanAcceptBytes | kCFStreamEventErrorOccurred | kCFStreamEventEndEncountered, TWINChatWriteCallback, &streamContext);
+        CFStreamClientContext streamContext = {0, (__bridge void *)self, TWINChatStreamContextRetain, TWINChatStreamContextRelease, NULL};
+        BOOL readClientConfigured = CFReadStreamSetClient(self.readStream, events, TWINChatReadCallback, &streamContext);
+        BOOL writeClientConfigured = CFWriteStreamSetClient(self.writeStream, kCFStreamEventOpenCompleted | kCFStreamEventCanAcceptBytes | kCFStreamEventErrorOccurred | kCFStreamEventEndEncountered, TWINChatWriteCallback, &streamContext);
         CFReadStreamSetDispatchQueue(self.readStream, self.ioQueue);
         CFWriteStreamSetDispatchQueue(self.writeStream, self.ioQueue);
-        CFReadStreamOpen(self.readStream);
-        CFWriteStreamOpen(self.writeStream);
+        if (!readClientConfigured || !writeClientConfigured) {
+            [self closeStreams];
+            [self notifyStatus:@"Не удалось настроить защищённое соединение с чатом Twitch."];
+            return;
+        }
+
+        BOOL didOpenReadStream = CFReadStreamOpen(self.readStream);
+        BOOL didOpenWriteStream = CFWriteStreamOpen(self.writeStream);
+        if (!didOpenReadStream || !didOpenWriteStream) {
+            [self closeStreams];
+            [self notifyStatus:@"Не удалось открыть защищённое соединение с чатом Twitch."];
+            return;
+        }
         [self notifyStatus:@"Подключение к чату Twitch…"];
+        [self scheduleConnectionTimeoutForGeneration:connectionGeneration];
+    });
+}
+
+- (void)scheduleConnectionTimeoutForGeneration:(NSUInteger)generation {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(20.0 * NSEC_PER_SEC)), self.ioQueue, ^{
+        if (self.connectionGeneration != generation || self.stopping || self.joinedChannel ||
+            (!self.readStream && !self.writeStream)) return;
+        [self failWithMessage:@"Twitch не ответил за 20 секунд. Проверь интернет и нажми «Переподключить»."];
     });
 }
 
 - (void)handleReadStream:(CFReadStreamRef)stream event:(CFStreamEventType)event {
-    if (stream != self.readStream) return;
+    if (stream != self.readStream || self.streamGeneration != self.connectionGeneration) return;
     if (event == kCFStreamEventOpenCompleted) {
         self.readOpened = YES;
         [self authenticateIfReady];
     } else if (event == kCFStreamEventHasBytesAvailable) {
         uint8_t bytes[2048];
-        while (CFReadStreamHasBytesAvailable(self.readStream)) {
+        while (self.streamGeneration == self.connectionGeneration &&
+               CFReadStreamHasBytesAvailable(self.readStream)) {
             CFIndex count = CFReadStreamRead(self.readStream, bytes, sizeof(bytes));
             if (count > 0) {
                 [self.inputBuffer appendBytes:bytes length:(NSUInteger)count];
@@ -139,6 +193,9 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
                     return;
                 }
                 [self processBufferedLines];
+                // Processing a complete IRC frame can close or replace this stream.
+                // Do not query the old stream again after that transition.
+                if (stream != self.readStream || self.streamGeneration != self.connectionGeneration) return;
             } else if (count < 0) {
                 [self failWithMessage:@"Ошибка чтения защищённого соединения чата."];
                 return;
@@ -152,7 +209,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 }
 
 - (void)handleWriteStream:(CFWriteStreamRef)stream event:(CFStreamEventType)event {
-    if (stream != self.writeStream) return;
+    if (stream != self.writeStream || self.streamGeneration != self.connectionGeneration) return;
     if (event == kCFStreamEventOpenCompleted) {
         self.writeOpened = YES;
         [self authenticateIfReady];
@@ -173,6 +230,11 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 }
 
 - (void)processBufferedLines {
+    CFReadStreamRef sourceStream = self.readStream;
+    NSUInteger sourceGeneration = self.streamGeneration;
+    if (!sourceStream || sourceGeneration == 0 || sourceGeneration != self.connectionGeneration) return;
+    CFRetain(sourceStream);
+
     const uint8_t *bytes = self.inputBuffer.bytes;
     NSUInteger length = self.inputBuffer.length;
     NSUInteger consumed = 0;
@@ -183,11 +245,20 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
             if (line.length > 0) [self processLine:line];
             consumed = index + 2;
             index += 1;
+
+            // ERROR/RECONNECT can close this stream. Discard the rest of the
+            // old packet instead of delivering its trailing messages.
+            if (sourceStream != self.readStream || sourceGeneration != self.connectionGeneration ||
+                sourceGeneration != self.streamGeneration) {
+                consumed = length;
+                break;
+            }
         }
     }
     if (consumed > 0) {
         [self.inputBuffer replaceBytesInRange:NSMakeRange(0, consumed) withBytes:NULL length:0];
     }
+    CFRelease(sourceStream);
 }
 
 - (NSString *)ircCommandFromLine:(NSString *)line {
@@ -208,6 +279,34 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     NSRange commandEnd = [remaining rangeOfCharacterFromSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     NSString *command = commandEnd.location == NSNotFound ? remaining : [remaining substringToIndex:commandEnd.location];
     return command.uppercaseString;
+}
+
+- (BOOL)consumePendingOutgoingEchoFromSender:(NSString *)sender message:(NSString *)message {
+    if (sender.length == 0 || self.username.length == 0 ||
+        [sender caseInsensitiveCompare:self.username] != NSOrderedSame) {
+        return NO;
+    }
+
+    // Twitch echoes messages sent by the active account back over IRC. TWIN
+    // already adds a local echo after the complete IRC line is written, so
+    // consume only an exact, recent self-echo instead of duplicating it.
+    NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+    for (NSInteger index = (NSInteger)self.pendingOutgoingChatEchoes.count - 1; index >= 0; index--) {
+        NSDictionary<NSString *, id> *pending = self.pendingOutgoingChatEchoes[(NSUInteger)index];
+        NSTimeInterval timestamp = [pending[@"timestamp"] doubleValue];
+        if (now - timestamp > 10.0 || timestamp > now + 2.0) {
+            [self.pendingOutgoingChatEchoes removeObjectAtIndex:(NSUInteger)index];
+        }
+    }
+
+    for (NSUInteger index = 0; index < self.pendingOutgoingChatEchoes.count; index++) {
+        NSDictionary<NSString *, id> *pending = self.pendingOutgoingChatEchoes[index];
+        if ([pending[@"message"] isEqualToString:message]) {
+            [self.pendingOutgoingChatEchoes removeObjectAtIndex:index];
+            return YES;
+        }
+    }
+    return NO;
 }
 
 - (void)processLine:(NSString *)line {
@@ -353,6 +452,8 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     NSString *message = [line substringFromIndex:NSMaxRange(separator)];
     if (sender.length == 0 || message.length == 0) return;
 
+    if ([self consumePendingOutgoingEchoFromSender:sender message:message]) return;
+
     NSString *displayName = tags[@"display-name"];
     if (displayName.length == 0) displayName = sender;
     NSString *color = tags[@"color"];
@@ -368,7 +469,9 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     }
 
     id<TWINChatManagerDelegate> delegate = self.delegate;
+    NSUInteger messageGeneration = self.connectionGeneration;
     dispatch_async(dispatch_get_main_queue(), ^{
+        if (!delegate || self.delegate != delegate || self.connectionGeneration != messageGeneration) return;
         [delegate chatManager:self didReceiveMessageFromUser:sender displayName:displayName color:color badges:badges text:message];
     });
 }
@@ -378,7 +481,8 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 }
 
 - (BOOL)enqueueLine:(NSString *)line completion:(void (^)(BOOL success))completion {
-    if (!self.writeStream || line.length == 0 || [line containsString:@"\r"] || [line containsString:@"\n"]) return NO;
+    if (!self.writeStream || self.streamGeneration != self.connectionGeneration ||
+        line.length == 0 || [line containsString:@"\r"] || [line containsString:@"\n"]) return NO;
     NSData *data = [[line stringByAppendingString:@"\r\n"] dataUsingEncoding:NSUTF8StringEncoding];
     if (data.length == 0 || self.queuedWriteBytes + data.length > 65536) return NO;
 
@@ -391,7 +495,8 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 }
 
 - (void)flushOutgoingFrames {
-    while (self.writeStream && self.outgoingFrames.count > 0 && CFWriteStreamCanAcceptBytes(self.writeStream)) {
+    while (self.writeStream && self.streamGeneration == self.connectionGeneration &&
+           self.outgoingFrames.count > 0 && CFWriteStreamCanAcceptBytes(self.writeStream)) {
         NSMutableDictionary *frame = self.outgoingFrames.firstObject;
         NSData *data = frame[@"data"];
         NSUInteger offset = [frame[@"offset"] unsignedIntegerValue];
@@ -429,12 +534,17 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 
 - (void)notifyStatus:(NSString *)status {
     id<TWINChatManagerDelegate> delegate = self.delegate;
+    NSUInteger statusGeneration = self.connectionGeneration;
     dispatch_async(dispatch_get_main_queue(), ^{
+        if (!delegate || self.delegate != delegate || self.connectionGeneration != statusGeneration) return;
         [delegate chatManager:self didUpdateStatus:status];
     });
 }
 
 - (void)failWithMessage:(NSString *)message {
+    @synchronized (self) {
+        self.connectionGeneration += 1;
+    }
     [self closeStreams];
     [self notifyStatus:message];
 }
@@ -451,6 +561,9 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     }
 
     self.serverReconnectScheduled = YES;
+    @synchronized (self) {
+        self.connectionGeneration += 1;
+    }
     [self closeStreams];
     [self notifyStatus:@"Twitch обновляет соединение. TWIN автоматически подключится снова…"];
 
@@ -532,7 +645,8 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         return;
     }
     dispatch_async(self.ioQueue, ^{
-        if (!self.authenticated || !self.joinedChannel || !self.writeStream) {
+        if (!self.authenticated || !self.joinedChannel || !self.writeStream ||
+            self.streamGeneration != self.connectionGeneration) {
             NSError *stateError = [NSError errorWithDomain:@"TWIN.Chat" code:2 userInfo:@{NSLocalizedDescriptionKey:@"Чат ещё не подключён. Дождись подключения и попробуй снова."}];
             if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(stateError); });
             return;
@@ -553,6 +667,14 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
                 if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(writeError); });
                 return;
             }
+            NSTimeInterval echoTimestamp = [[NSDate date] timeIntervalSince1970];
+            [self.pendingOutgoingChatEchoes addObject:@{
+                @"message": [cleanMessage copy],
+                @"timestamp": @(echoTimestamp)
+            }];
+            while (self.pendingOutgoingChatEchoes.count > 20) {
+                [self.pendingOutgoingChatEchoes removeObjectAtIndex:0];
+            }
             self.pendingMessageAcknowledgements++;
             if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil); });
         }];
@@ -565,7 +687,13 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 }
 
 - (void)stop {
+    NSUInteger stopGeneration = 0;
+    @synchronized (self) {
+        self.connectionGeneration += 1;
+        stopGeneration = self.connectionGeneration;
+    }
     dispatch_async(self.ioQueue, ^{
+        if (self.connectionGeneration != stopGeneration) return;
         self.stopping = YES;
         self.serverReconnectScheduled = NO;
         [self closeStreams];
@@ -578,6 +706,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 }
 
 - (void)closeStreams {
+    self.streamGeneration = 0;
     if (self.readStream) {
         CFReadStreamSetClient(self.readStream, 0, NULL, NULL);
         CFReadStreamSetDispatchQueue(self.readStream, NULL);
@@ -597,6 +726,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     self.authenticated = NO;
     self.joinedChannel = NO;
     self.pendingMessageAcknowledgements = 0;
+    [self.pendingOutgoingChatEchoes removeAllObjects];
     self.receivedInitialUserState = NO;
     self.receivedInitialRoomState = NO;
     self.channelSlowModeSeconds = 0.0;

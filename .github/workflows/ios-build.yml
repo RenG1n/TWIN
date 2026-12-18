@@ -1,7 +1,7 @@
 name: TWIN iOS Build
 
 concurrency:
-  group: twin-ios-build-${{ github.ref }}
+  group: twin-ios-build-v2-${{ github.ref }}
   cancel-in-progress: true
 
 on:
@@ -15,8 +15,19 @@ permissions:
   contents: read
 
 jobs:
+  validate:
+    name: Validate source and project contracts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7.0.1
+
+      - name: Run source-level validation
+        run: python3 scripts/validate-project.py
+
   build:
     name: Build TWIN for iOS
+    needs: validate
     runs-on: macos-latest
     steps:
       - name: Checkout source
@@ -28,11 +39,10 @@ jobs:
       - name: Prepare app icon assets
         run: python3 scripts/prepare-app-icons.py
 
-      - name: Validate project and property list
+      - name: Validate Xcode property lists
         run: |
           plutil -lint TWIN/Info.plist
           plutil -lint TWIN.xcodeproj/project.pbxproj
-          python3 scripts/validate-project.py
 
       - name: Build unsigned iOS app
         run: |
@@ -61,8 +71,9 @@ jobs:
           icons = plist.get("CFBundleIcons", {})
           alternate = icons.get("CFBundleAlternateIcons", {})
           assert "AppIconFrame" in alternate, "AppIconFrame missing from built Info.plist"
+          assert "AppIconPurpleStar" in alternate, "AppIconPurpleStar missing from built Info.plist"
           assert icons.get("CFBundlePrimaryIcon"), "Primary app icon missing"
-          print("Primary and alternate app icons are registered.")
+          print("Primary icon and both alternate app icons are registered.")
           PY
 
       - name: Package unsigned IPA

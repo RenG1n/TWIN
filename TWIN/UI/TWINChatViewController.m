@@ -13,6 +13,8 @@
 @property (nonatomic, strong) NSLayoutConstraint *inputBottomConstraint;
 @property (nonatomic, strong) NSMutableArray<NSAttributedString *> *messages;
 @property (nonatomic, assign) BOOL sendInProgress;
+@property (nonatomic, assign) BOOL chatIsConnected;
+@property (nonatomic, assign) BOOL canSendChatMessages;
 @end
 
 @implementation TWINChatViewController
@@ -34,6 +36,7 @@
     UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
     close.translatesAutoresizingMaskIntoConstraints = NO;
     [close setTitle:@"Готово" forState:UIControlStateNormal];
+    close.accessibilityLabel = @"Закрыть чат";
     [close setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
     close.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
     [close addTarget:self action:@selector(closeChat) forControlEvents:UIControlEventTouchUpInside];
@@ -48,6 +51,7 @@
     self.reconnectButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.reconnectButton.translatesAutoresizingMaskIntoConstraints = NO;
     [self.reconnectButton setTitle:@"Повторить" forState:UIControlStateNormal];
+    self.reconnectButton.accessibilityLabel = @"Переподключиться к чату";
     [self.reconnectButton setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
     self.reconnectButton.titleLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightSemibold];
     [self.reconnectButton addTarget:self action:@selector(reconnectChat) forControlEvents:UIControlEventTouchUpInside];
@@ -76,6 +80,8 @@
     self.messageInput.tintColor = TWINColorPurple();
     self.messageInput.font = [UIFont systemFontOfSize:14.0];
     self.messageInput.placeholder = @"Написать сообщение…";
+    self.messageInput.accessibilityLabel = @"Текст сообщения";
+    self.messageInput.accessibilityHint = @"Введи сообщение для отправки в чат Twitch";
     self.messageInput.returnKeyType = UIReturnKeySend;
     self.messageInput.delegate = self;
     self.messageInput.layer.cornerRadius = 11.0;
@@ -86,6 +92,8 @@
     self.sendButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.sendButton.translatesAutoresizingMaskIntoConstraints = NO;
     [self.sendButton setTitle:@"Отправить" forState:UIControlStateNormal];
+    self.sendButton.accessibilityLabel = @"Отправить сообщение";
+    self.sendButton.accessibilityHint = @"Отправляет введённый текст в чат";
     [self.sendButton setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
     self.sendButton.titleLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightSemibold];
     [self.sendButton addTarget:self action:@selector(sendChatMessage) forControlEvents:UIControlEventTouchUpInside];
@@ -134,6 +142,9 @@
     }
 
     NSArray *grantedScopes = [[NSUserDefaults standardUserDefaults] arrayForKey:@"TWINGrantedOAuthScopes"];
+    self.canSendChatMessages = [grantedScopes containsObject:@"chat:edit"];
+    self.chatIsConnected = NO;
+    self.sendButton.enabled = NO;
     if (![grantedScopes containsObject:@"chat:read"]) {
         self.statusLabel.text = @"Нет разрешения chat:read. Выйди из Twitch и войди снова, чтобы подключить чат.";
         self.reconnectButton.hidden = YES;
@@ -141,7 +152,7 @@
         self.sendButton.enabled = NO;
         return;
     }
-    if (![grantedScopes containsObject:@"chat:edit"]) {
+    if (!self.canSendChatMessages) {
         self.statusLabel.text = @"Чтение чата доступно, но отправка требует chat:edit. Выйди из Twitch и войди снова, чтобы выдать разрешение.";
         self.messageInput.enabled = NO;
         self.sendButton.enabled = NO;
@@ -159,13 +170,15 @@
         self.sendButton.enabled = NO;
         return;
     }
+    self.chatIsConnected = NO;
+    self.sendButton.enabled = NO;
     self.reconnectButton.hidden = YES;
     [self.chatManager startWithChannel:self.channelLogin username:username accessToken:token];
 }
 
 
 - (void)sendChatMessage {
-    if (self.sendInProgress) return;
+    if (self.sendInProgress || !self.canSendChatMessages || !self.chatIsConnected || !self.messageInput.enabled) return;
 
     NSString *enteredText = self.messageInput.text ?: @"";
     NSString *message = [enteredText stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
@@ -179,7 +192,8 @@
         if (!strongSelf) return;
 
         strongSelf.sendInProgress = NO;
-        strongSelf.sendButton.enabled = strongSelf.messageInput.enabled;
+        strongSelf.sendButton.enabled = strongSelf.messageInput.enabled &&
+            strongSelf.canSendChatMessages && strongSelf.chatIsConnected;
         if (error) {
             strongSelf.statusLabel.text = error.localizedDescription;
             return;
@@ -227,6 +241,8 @@
 }
 
 - (void)reconnectChat {
+    self.chatIsConnected = NO;
+    self.sendButton.enabled = NO;
     [self.chatManager stop];
     [self startChatConnection];
 }
@@ -301,10 +317,40 @@
 
 - (void)chatManager:(TWINChatManager *)manager didUpdateStatus:(NSString *)status {
     self.statusLabel.text = status ?: @"";
+    if ([status localizedCaseInsensitiveContainsString:@"отклонил вход"]) {
+        self.chatIsConnected = NO;
+        self.messageInput.enabled = NO;
+        self.sendButton.enabled = NO;
+        self.statusLabel.text = @"Twitch не принял текущую авторизацию. Закрой чат и повторно войди в аккаунт на вкладке «Профиль».";
+        self.reconnectButton.hidden = YES;
+        return;
+    }
+    if ([status localizedCaseInsensitiveContainsString:@"Чат подключён:"]) {
+        self.chatIsConnected = YES;
+    } else {
+        NSArray<NSString *> *connectionFailures = @[
+            @"Подключение к чату Twitch", @"Подключение к каналу",
+            @"обновляет соединение", @"Соединение с чатом Twitch",
+            @"Ошибка чтения защищённого соединения", @"Ошибка записи в защищённое соединение",
+            @"Не удалось отправить данные в чат", @"Не удалось проверить TLS-сертификат",
+            @"Не удалось настроить защищённое соединение", @"Не удалось открыть защищённое соединение",
+            @"завершил соединение с чатом", @"не ответил за 20 секунд",
+            @"слишком большой пакет"
+        ];
+        for (NSString *fragment in connectionFailures) {
+            if ([status localizedCaseInsensitiveContainsString:fragment]) {
+                self.chatIsConnected = NO;
+                break;
+            }
+        }
+    }
+    self.sendButton.enabled = self.messageInput.enabled &&
+        self.canSendChatMessages && self.chatIsConnected && !self.sendInProgress;
+
     NSArray<NSString *> *recoverableFailures = @[
         @"закрыто", @"Ошибка", @"Не удалось", @"завершил соединение",
-        @"слишком большой пакет", @"ещё не подключён", @"очередь отправки",
-        @"отклонил вход"
+        @"не ответил за 20 секунд", @"слишком большой пакет", @"ещё не подключён",
+        @"очередь отправки"
     ];
     BOOL canReconnect = NO;
     for (NSString *fragment in recoverableFailures) {

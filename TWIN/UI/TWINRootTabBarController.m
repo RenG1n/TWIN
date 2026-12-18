@@ -7,6 +7,9 @@
 @interface TWINRootTabBarController ()
 @property (nonatomic, strong) UIView *miniPlayerContainer;
 @property (nonatomic, strong) WKWebView *miniPlayerWebView;
+@property (nonatomic, strong) WKNavigation *miniPlayerNavigation;
+@property (nonatomic, assign) NSUInteger miniPlayerGeneration;
+@property (nonatomic, copy) NSString *miniPlayerVideoID;
 @property (nonatomic, copy) NSString *miniPlayerChannelName;
 @property (nonatomic, copy) NSString *miniPlayerChannelLogin;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *miniPlayerConstraints;
@@ -19,13 +22,13 @@
 
     self.view.backgroundColor = TWINColorBackground();
     self.tabBar.barTintColor = TWINColorSurface();
+    self.tabBar.itemPositioning = UITabBarItemPositioningFill;
     self.tabBar.backgroundColor = TWINColorSurface();
     self.tabBar.translucent = NO;
     self.tabBar.tintColor = TWINColorPurple();
     self.tabBar.unselectedItemTintColor = TWINColorTextSecondary();
 
     NSArray<NSString *> *titles = @[@"Главная", @"Подписки", @"Поиск", @"Профиль", @"Настройки"];
-    NSArray<NSString *> *glyphs = @[@"⌂", @"▣", @"⌕", @"◉", @"⚙"];
     NSMutableArray<UIViewController *> *controllers = [NSMutableArray array];
 
     for (NSInteger index = 0; index < titles.count; index++) {
@@ -37,13 +40,12 @@
         navigation.navigationBarHidden = YES;
         navigation.view.backgroundColor = TWINColorBackground();
 
-        UIImage *tabImage = [self imageForGlyph:glyphs[index]];
-        UITabBarItem *item = [[UITabBarItem alloc] initWithTitle:titles[index] image:tabImage selectedImage:tabImage];
-        item.titlePositionAdjustment = UIOffsetMake(0, -2);
-        [item setTitleTextAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:10.0 weight:UIFontWeightMedium]} forState:UIControlStateNormal];
-        [item setTitleTextAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:10.0 weight:UIFontWeightSemibold]} forState:UIControlStateSelected];
+        UITabBarItem *item = [[UITabBarItem alloc] initWithTitle:titles[index] image:nil selectedImage:nil];
+        item.titlePositionAdjustment = UIOffsetMake(0, -1);
+        [item setTitleTextAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:9.0 weight:UIFontWeightMedium]} forState:UIControlStateNormal];
+        [item setTitleTextAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:9.0 weight:UIFontWeightSemibold]} forState:UIControlStateSelected];
         navigation.tabBarItem = item;
-        navigation.tabBarItem.accessibilityLabel = [NSString stringWithFormat:@"%@ %@", glyphs[index], titles[index]];
+        navigation.tabBarItem.accessibilityLabel = titles[index];
 
         [controllers addObject:navigation];
     }
@@ -51,15 +53,19 @@
     self.viewControllers = controllers;
 }
 
-- (void)showMiniPlayerWithWebView:(WKWebView *)webView channelName:(NSString *)channelName channelLogin:(NSString *)channelLogin {
+- (void)showMiniPlayerWithWebView:(WKWebView *)webView navigation:(WKNavigation *)navigation generation:(NSUInteger)generation videoID:(NSString *)videoID channelName:(NSString *)channelName channelLogin:(NSString *)channelLogin {
     if (!webView) return;
     [NSLayoutConstraint deactivateConstraints:self.miniPlayerConstraints];
     self.miniPlayerConstraints = nil;
     if (self.miniPlayerWebView && self.miniPlayerWebView != webView) {
         [self.miniPlayerWebView stopLoading];
         [self.miniPlayerWebView removeFromSuperview];
+        self.miniPlayerNavigation = nil;
     }
     self.miniPlayerWebView = webView;
+    self.miniPlayerNavigation = navigation;
+    self.miniPlayerGeneration = generation;
+    self.miniPlayerVideoID = [videoID copy];
     self.miniPlayerChannelName = [channelName copy] ?: @"Twitch";
     self.miniPlayerChannelLogin = [channelLogin copy] ?: @"";
 
@@ -77,6 +83,7 @@
     webView.translatesAutoresizingMaskIntoConstraints = NO;
     webView.scrollView.scrollEnabled = NO;
     webView.userInteractionEnabled = NO;
+    webView.accessibilityElementsHidden = YES;
     [preview addSubview:webView];
 
     UILabel *name = [[UILabel alloc] initWithFrame:CGRectZero];
@@ -95,6 +102,8 @@
     UIButton *expand = [UIButton buttonWithType:UIButtonTypeSystem];
     expand.translatesAutoresizingMaskIntoConstraints = NO;
     [expand setTitle:@"Развернуть" forState:UIControlStateNormal];
+    expand.accessibilityLabel = @"Развернуть мини-плеер";
+    expand.accessibilityHint = @"Возвращает просмотр к полному плееру Twitch";
     [expand setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
     expand.titleLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightSemibold];
     [expand addTarget:self action:@selector(openMiniPlayer) forControlEvents:UIControlEventTouchUpInside];
@@ -102,6 +111,8 @@
     UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
     close.translatesAutoresizingMaskIntoConstraints = NO;
     [close setTitle:@"×" forState:UIControlStateNormal];
+    close.accessibilityLabel = @"Закрыть мини-плеер";
+    close.accessibilityHint = @"Останавливает мини-плеер и закрывает трансляцию";
     [close setTitleColor:TWINColorTextSecondary() forState:UIControlStateNormal];
     close.titleLabel.font = [UIFont systemFontOfSize:23.0 weight:UIFontWeightRegular];
     [close addTarget:self action:@selector(closeMiniPlayer) forControlEvents:UIControlEventTouchUpInside];
@@ -150,11 +161,14 @@
     player.channelLogin = self.miniPlayerChannelLogin;
     [NSLayoutConstraint deactivateConstraints:self.miniPlayerConstraints];
     self.miniPlayerConstraints = nil;
-    [player adoptWebView:self.miniPlayerWebView];
+    [player adoptWebView:self.miniPlayerWebView navigation:self.miniPlayerNavigation generation:self.miniPlayerGeneration videoID:self.miniPlayerVideoID];
 
     [self.miniPlayerContainer removeFromSuperview];
     self.miniPlayerContainer = nil;
     self.miniPlayerWebView = nil;
+    self.miniPlayerNavigation = nil;
+    self.miniPlayerGeneration = 0;
+    self.miniPlayerVideoID = nil;
     self.miniPlayerChannelName = nil;
     self.miniPlayerChannelLogin = nil;
     [navigation pushViewController:player animated:YES];
@@ -168,23 +182,13 @@
     self.miniPlayerWebView.UIDelegate = nil;
     [self.miniPlayerWebView removeFromSuperview];
     self.miniPlayerWebView = nil;
+    self.miniPlayerNavigation = nil;
+    self.miniPlayerGeneration = 0;
+    self.miniPlayerVideoID = nil;
     self.miniPlayerChannelName = nil;
     self.miniPlayerChannelLogin = nil;
     [self.miniPlayerContainer removeFromSuperview];
     self.miniPlayerContainer = nil;
-}
-
-- (UIImage *)imageForGlyph:(NSString *)glyph {
-    CGSize size = CGSizeMake(26.0, 26.0);
-    UIGraphicsBeginImageContextWithOptions(size, NO, 0.0);
-    NSDictionary *attributes = @{
-        NSFontAttributeName: [UIFont systemFontOfSize:21.0 weight:UIFontWeightMedium],
-        NSForegroundColorAttributeName: [UIColor whiteColor]
-    };
-    [glyph drawAtPoint:CGPointMake(2.0, 0.0) withAttributes:attributes];
-    UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
-    UIGraphicsEndImageContext();
-    return [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
 }
 
 @end

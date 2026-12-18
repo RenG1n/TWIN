@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="referrer" content="origin">
+  <title>TWIN Player</title>
+  <style>
+    html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}
+    #twin-player{position:absolute;left:50%;top:50%;width:400px;height:300px;transform:translate(-50%,-50%);transform-origin:center center;background:#000}
+    #twin-player iframe{position:absolute;top:0;left:0;right:0;bottom:0;width:100%;height:100%;border:0}
+  </style>
+</head>
+<body>
+  <div id="twin-player"></div>
+  <script>
+    (function(){
+      'use strict';
+      var params=new URLSearchParams(window.location.search);
+      var channel=params.get('channel')||'';
+      var video=params.get('video')||'';
+      var generation=parseInt(params.get('generation')||'0',10);
+      window.twinLoadGeneration=generation;
+      window.twinPlayer=null;
+      window.twinPlayerReady=false;
+      function notify(event,message){
+        try{
+          if(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.twinPlayer){
+            window.webkit.messageHandlers.twinPlayer.postMessage({event:event,message:String(message||''),generation:generation});
+          }
+        }catch(e){}
+      }
+      window.onerror=function(message){notify('PAGE_ERROR',message);};
+      function fitPlayer(){
+        var scale=Math.min(1,window.innerWidth/400,window.innerHeight/300);
+        var box=document.getElementById('twin-player');
+        box.style.transform='translate(-50%,-50%) scale('+scale+')';
+        notify((window.innerWidth<400||window.innerHeight<300)?'LAYOUT_SMALL':'LAYOUT_OK');
+      }
+      function createPlayer(){
+        try{
+          if(!window.Twitch||!window.Twitch.Player){notify('PLAYER_ERROR','Библиотека Twitch Player не инициализирована.');return;}
+          if(!channel&&!video){notify('PLAYER_ERROR','Не указан Twitch-канал или ID записи.');return;}
+          var options={width:400,height:300,parent:[window.location.hostname],autoplay:false,muted:false,allowfullscreen:true,theme:'dark'};
+          if(video){options.video='v'+video.replace(/^v/,'');}else{options.channel=channel;}
+          window.twinPlayer=new Twitch.Player('twin-player',options);
+          function ensureNativeFullscreenPermission(){
+            var frame=document.querySelector('#twin-player iframe');
+            if(frame){
+              frame.setAttribute('allowfullscreen','');
+              frame.setAttribute('webkitallowfullscreen','');
+              frame.setAttribute('allow','autoplay; fullscreen; picture-in-picture');
+            }
+          }
+          var fullscreenObserver=new MutationObserver(ensureNativeFullscreenPermission);
+          fullscreenObserver.observe(document.getElementById('twin-player'),{childList:true,subtree:true});
+          ensureNativeFullscreenPermission();
+          ['READY','PLAY','PLAYING','PAUSE','ENDED','OFFLINE','ONLINE','PLAYBACK_BLOCKED','SEEK'].forEach(function(name){
+            var code=Twitch.Player[name];
+            if(code)window.twinPlayer.addEventListener(code,function(){
+              if(name==='READY'){window.twinPlayerReady=true;clearTimeout(window.twinReadyTimer);}
+              notify(name);
+            });
+          });
+          fitPlayer();
+          window.addEventListener('resize',fitPlayer);
+          window.twinReadyTimer=setTimeout(function(){
+            if(!window.twinPlayerReady){
+              var frame=document.querySelector('#twin-player iframe');
+              notify('PLAYER_ERROR',frame?'Twitch iframe создан, но не прислал READY. Проверь доступ к Twitch и ограничения WKWebView.':'Twitch не создал iframe. Проверь соединение и DNS.');
+            }
+          },20000);
+        }catch(error){notify('PLAYER_ERROR',error&&error.message?error.message:error);}
+      }
+      var script=document.createElement('script');
+      script.src='https://player.twitch.tv/js/embed/v1.js';
+      script.onload=function(){notify('SCRIPT_LOADED');createPlayer();};
+      script.onerror=function(){notify('PLAYER_ERROR','Не удалось загрузить player.twitch.tv. Проверь интернет, DNS или блокировщик.');};
+      document.head.appendChild(script);
+      setTimeout(function(){if(!window.Twitch)notify('PLAYER_ERROR','Тайм-аут загрузки библиотеки Twitch.');},18000);
+    })();
+  </script>
+</body>
+</html>

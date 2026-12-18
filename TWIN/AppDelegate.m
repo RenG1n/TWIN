@@ -20,11 +20,12 @@
 - (void)applicationDidBecomeActive:(UIApplication *)application {
     [[TWINOAuthManager sharedManager] validateStoredSessionIfNeeded];
     [self.oauthValidationTimer invalidate];
+    __weak TWINOAuthManager *weakOAuthManager = [TWINOAuthManager sharedManager];
     self.oauthValidationTimer = [NSTimer scheduledTimerWithTimeInterval:3600.0
-                                                                 target:[TWINOAuthManager sharedManager]
-                                                               selector:@selector(validateStoredSessionIfNeeded)
-                                                               userInfo:nil
-                                                                repeats:YES];
+                                                                repeats:YES
+                                                                  block:^(NSTimer *timer) {
+        [weakOAuthManager validateStoredSessionIfNeeded];
+    }];
 }
 
 - (void)applicationWillResignActive:(UIApplication *)application {

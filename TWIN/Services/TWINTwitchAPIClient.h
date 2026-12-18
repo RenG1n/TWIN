@@ -13,6 +13,7 @@ typedef void (^TWINAPIPaginatedCompletion)(NSArray<NSDictionary *> * _Nullable i
 - (void)getFollowedStreamsWithCompletion:(TWINAPICompletion)completion;
 - (void)getFollowedChannelsAfterCursor:(nullable NSString *)cursor completion:(TWINAPIPaginatedCompletion)completion;
 - (void)getTopStreamsWithCompletion:(TWINAPICompletion)completion;
+- (void)getUsersForIDs:(NSArray<NSString *> *)userIDs completion:(TWINAPICompletion)completion;
 - (void)getStreamsForGameID:(NSString *)gameID completion:(TWINAPICompletion)completion;
 - (void)getVideosForChannelLogin:(NSString *)login completion:(TWINAPICompletion)completion;
 - (void)getCurrentUserProfileWithCompletion:(TWINAPICompletion)completion;
