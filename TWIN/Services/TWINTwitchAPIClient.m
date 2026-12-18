@@ -154,8 +154,26 @@ static NSString * const TWINHelixBaseURL = @"https://api.twitch.tv/helix";
         if (nextCursor.length == 0 || pageNumber >= 20) {
             // Twitch documents this endpoint as returning at most the first
             // 2,000 followed broadcasters, so 20 pages of 100 is the ceiling.
+            // Live viewer counts change while paging, so the same broadcaster
+            // can appear on adjacent pages. Keep one card per user and prefer
+            // the newest occurrence without changing the original list order.
+            NSMutableArray<NSDictionary *> *uniqueItems = [NSMutableArray arrayWithCapacity:accumulatedItems.count];
+            NSMutableDictionary<NSString *, NSNumber *> *indexByBroadcasterIdentity = [NSMutableDictionary dictionary];
+            for (NSDictionary *item in accumulatedItems) {
+                NSString *userID = [item[@"user_id"] isKindOfClass:[NSString class]] ? item[@"user_id"] : @"";
+                NSString *login = [item[@"user_login"] isKindOfClass:[NSString class]] ? [item[@"user_login"] lowercaseString] : @"";
+                NSString *identity = userID.length > 0 ? [@"user:" stringByAppendingString:userID] :
+                    (login.length > 0 ? [@"login:" stringByAppendingString:login] : @"");
+                NSNumber *existingIndex = identity.length > 0 ? indexByBroadcasterIdentity[identity] : nil;
+                if (existingIndex) {
+                    uniqueItems[existingIndex.unsignedIntegerValue] = item;
+                } else {
+                    if (identity.length > 0) indexByBroadcasterIdentity[identity] = @(uniqueItems.count);
+                    [uniqueItems addObject:item];
+                }
+            }
             if (completion) dispatch_async(dispatch_get_main_queue(), ^{
-                completion([accumulatedItems copy], nil);
+                completion([uniqueItems copy], nil);
             });
             return;
         }
