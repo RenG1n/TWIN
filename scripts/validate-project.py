@@ -406,7 +406,7 @@ require("TARGET_SHA: ${{ github.event.workflow_run.head_sha }}" in release_workf
 require("BUILD_RUN_ID: ${{ github.event.workflow_run.id }}" in release_workflow, "release must download the artifact from the triggering iOS build")
 require("runs-on: ubuntu-latest" in release_workflow, "release publication should not wait for another macOS runner")
 require("verify-ipa.py" in release_workflow and "CFBundleShortVersionString" in release_workflow and "CFBundleVersion" in release_workflow, "release must verify IPA structure and exact app version")
-require('"0.2.1"' in release_workflow and '"4"' in release_workflow, "release must pin expected app version 0.2.1 build 4")
+require('"0.2.1"' in release_workflow and '"5"' in release_workflow, "release must pin expected app version 0.2.1 build 5")
 require("gh run download" in release_workflow and "TWIN_IPA_PATH" in release_workflow, "release must download and verify the macOS IPA artifact")
 
 
