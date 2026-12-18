@@ -25,6 +25,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 @property (nonatomic, strong) dispatch_queue_t ioQueue;
 @property (nonatomic, strong) NSMutableData *inputBuffer;
 @property (nonatomic, strong) NSMutableArray<NSMutableDictionary *> *outgoingFrames;
+@property (nonatomic, strong) NSMutableArray<NSDictionary<NSString *, id> *> *pendingOutgoingChatEchoes;
 @property (nonatomic, assign) NSUInteger queuedWriteBytes;
 @property (nonatomic, copy) NSString *channel;
 @property (nonatomic, copy) NSString *username;
@@ -57,6 +58,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         _ioQueue = dispatch_queue_create("com.rengin.twin.chat-irc", DISPATCH_QUEUE_SERIAL);
         _inputBuffer = [NSMutableData data];
         _outgoingFrames = [NSMutableArray array];
+        _pendingOutgoingChatEchoes = [NSMutableArray array];
     }
     return self;
 }
@@ -85,6 +87,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         self.authenticated = NO;
         self.joinedChannel = NO;
         self.pendingMessageAcknowledgements = 0;
+        [self.pendingOutgoingChatEchoes removeAllObjects];
         self.receivedInitialUserState = NO;
         self.receivedInitialRoomState = NO;
         self.channelSlowModeSeconds = 0.0;
@@ -208,6 +211,34 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     NSRange commandEnd = [remaining rangeOfCharacterFromSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     NSString *command = commandEnd.location == NSNotFound ? remaining : [remaining substringToIndex:commandEnd.location];
     return command.uppercaseString;
+}
+
+- (BOOL)consumePendingOutgoingEchoFromSender:(NSString *)sender message:(NSString *)message {
+    if (sender.length == 0 || self.username.length == 0 ||
+        [sender caseInsensitiveCompare:self.username] != NSOrderedSame) {
+        return NO;
+    }
+
+    // Twitch echoes messages sent by the active account back over IRC. TWIN
+    // already adds a local echo after the complete IRC line is written, so
+    // consume only an exact, recent self-echo instead of duplicating it.
+    NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+    for (NSInteger index = (NSInteger)self.pendingOutgoingChatEchoes.count - 1; index >= 0; index--) {
+        NSDictionary<NSString *, id> *pending = self.pendingOutgoingChatEchoes[(NSUInteger)index];
+        NSTimeInterval timestamp = [pending[@"timestamp"] doubleValue];
+        if (now - timestamp > 10.0 || timestamp > now + 2.0) {
+            [self.pendingOutgoingChatEchoes removeObjectAtIndex:(NSUInteger)index];
+        }
+    }
+
+    for (NSUInteger index = 0; index < self.pendingOutgoingChatEchoes.count; index++) {
+        NSDictionary<NSString *, id> *pending = self.pendingOutgoingChatEchoes[index];
+        if ([pending[@"message"] isEqualToString:message]) {
+            [self.pendingOutgoingChatEchoes removeObjectAtIndex:index];
+            return YES;
+        }
+    }
+    return NO;
 }
 
 - (void)processLine:(NSString *)line {
@@ -352,6 +383,8 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     if (separator.location == NSNotFound || NSMaxRange(separator) > line.length) return;
     NSString *message = [line substringFromIndex:NSMaxRange(separator)];
     if (sender.length == 0 || message.length == 0) return;
+
+    if ([self consumePendingOutgoingEchoFromSender:sender message:message]) return;
 
     NSString *displayName = tags[@"display-name"];
     if (displayName.length == 0) displayName = sender;
@@ -553,6 +586,14 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
                 if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(writeError); });
                 return;
             }
+            NSTimeInterval echoTimestamp = [[NSDate date] timeIntervalSince1970];
+            [self.pendingOutgoingChatEchoes addObject:@{
+                @"message": [cleanMessage copy],
+                @"timestamp": @(echoTimestamp)
+            }];
+            while (self.pendingOutgoingChatEchoes.count > 20) {
+                [self.pendingOutgoingChatEchoes removeObjectAtIndex:0];
+            }
             self.pendingMessageAcknowledgements++;
             if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(nil); });
         }];
@@ -597,6 +638,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     self.authenticated = NO;
     self.joinedChannel = NO;
     self.pendingMessageAcknowledgements = 0;
+    [self.pendingOutgoingChatEchoes removeAllObjects];
     self.receivedInitialUserState = NO;
     self.receivedInitialRoomState = NO;
     self.channelSlowModeSeconds = 0.0;
