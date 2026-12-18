@@ -1441,6 +1441,12 @@
     [self.streamItems removeAllObjects];
 }
 
+- (void)finishFeedRefreshIfIdle {
+    if (!self.streamRequestInProgress && !self.followedChannelRequestInProgress) {
+        [self.feedRefreshControl endRefreshing];
+    }
+}
+
 - (void)refreshVisibleStreams {
     if (self.screenType == TWINScreenTypeHome) {
         if (!self.streamRequestInProgress) [self loadTopStreams];
@@ -1485,7 +1491,7 @@
             if (!strongSelf || strongSelf.screenType != TWINScreenTypeHome || !strongSelf.isViewLoaded ||
                 strongSelf.streamRequestGeneration != requestGeneration) return;
             strongSelf.streamRequestInProgress = NO;
-            [strongSelf.feedRefreshControl endRefreshing];
+            [strongSelf finishFeedRefreshIfIdle];
 
             if (error) {
                 NSString *detail = error.localizedDescription ?: @"Проверь подключение к интернету и авторизацию Twitch.";
@@ -1700,7 +1706,10 @@
 
     NSString *clientID = [self configuredTwitchClientID];
     NSString *token = [[TWINOAuthManager sharedManager] storedAccessToken];
-    if (clientID.length == 0 || token.length == 0) return;
+    if (clientID.length == 0 || token.length == 0) {
+        [self finishFeedRefreshIfIdle];
+        return;
+    }
     [[TWINTwitchAPIClient sharedClient] configureWithClientID:clientID accessToken:token];
 
     if (!self.liveStreamViews) self.liveStreamViews = [NSMutableArray array];
@@ -1714,6 +1723,7 @@
             __strong typeof(weakSelf) strongSelf = weakSelf;
             if (!strongSelf || !strongSelf.isViewLoaded || strongSelf.screenType != TWINScreenTypeFollowing || strongSelf.streamRequestGeneration != requestGeneration) return;
             strongSelf.streamRequestInProgress = NO;
+            [strongSelf finishFeedRefreshIfIdle];
             [strongSelf removeLiveStreamViews];
             if (error) {
                 UIView *errorCard = [strongSelf cardWithTitle:@"Не удалось загрузить эфиры" detail:error.localizedDescription];
