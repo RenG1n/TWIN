@@ -168,6 +168,8 @@
 
     self.timelineSlider = [[UISlider alloc] initWithFrame:CGRectZero];
     self.timelineSlider.translatesAutoresizingMaskIntoConstraints = NO;
+    self.timelineSlider.accessibilityLabel = @"Позиция записи";
+    self.timelineSlider.accessibilityHint = @"Перемещай ползунок, чтобы выбрать момент записи. В прямом эфире перемотка недоступна.";
     self.timelineSlider.minimumValue = 0.0;
     self.timelineSlider.maximumValue = 1.0;
     self.timelineSlider.value = 0.0;
@@ -466,6 +468,7 @@
             self.statusLabel.text = @"Плеер Twitch готов. Нажми Play для запуска эфира.";
             [self.loadingIndicator stopAnimating];
             [self.playButton setTitle:(self.isPlaying ? @"Ⅱ" : @"▶") forState:UIControlStateNormal];
+            self.playButton.accessibilityLabel = self.isPlaying ? @"Пауза" : @"Воспроизвести";
             self.playButton.enabled = YES;
         } else if ([event isEqualToString:@"PLAY"] || [event isEqualToString:@"PLAYING"]) {
             self.isPlaying = YES;
@@ -486,6 +489,7 @@
             self.isPlaying = NO;
             [self.loadingIndicator stopAnimating];
             [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
+            self.playButton.accessibilityLabel = @"Воспроизвести";
             self.statusLabel.text = @"Этот канал сейчас не в эфире.";
         } else if ([event isEqualToString:@"ONLINE"]) {
             self.statusLabel.text = @"Канал вышел в эфир. Нажми Play.";
@@ -494,6 +498,7 @@
             [self.loadingIndicator stopAnimating];
             self.playButton.enabled = YES;
             [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
+            self.playButton.accessibilityLabel = @"Воспроизвести";
             self.statusLabel.text = @"Twitch заблокировал программный запуск. Попробуй нажать Play в самом плеере Twitch.";
         } else if ([event isEqualToString:@"PAGE_ERROR"] || [event isEqualToString:@"PLAYER_ERROR"]) {
             NSString *detail = [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : @"неизвестная ошибка";
@@ -531,6 +536,9 @@
             self.timelineSlider.maximumValue = self.isVOD ? MAX(1.0, self.playbackDuration) : 1.0;
             self.timelineSlider.value = self.isVOD ? MIN(self.playbackDuration, MAX(0.0, current)) : 0.0;
             self.timeLabel.text = self.isVOD ? [NSString stringWithFormat:@"%@ / %@", [self formattedTime:current], [self formattedTime:self.playbackDuration]] : @"LIVE";
+            self.timelineSlider.accessibilityValue = self.isVOD
+                ? [NSString stringWithFormat:@"%@ из %@", [self formattedTime:current], [self formattedTime:self.playbackDuration]]
+                : @"Прямой эфир — перемотка недоступна";
         }
         if (quality.length > 0) {
             self.settingsButton.accessibilityValue = [self displayQuality:quality];
@@ -594,6 +602,7 @@
             }
             self.isPlaying = NO;
             [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
+            self.playButton.accessibilityLabel = @"Воспроизвести";
             [self refreshPlaybackState];
         });
     }];
@@ -603,6 +612,7 @@
     self.isSeeking = YES;
     NSTimeInterval current = slider.value;
     self.timeLabel.text = [NSString stringWithFormat:@"%@ / %@", [self formattedTime:current], [self formattedTime:self.playbackDuration]];
+    self.timelineSlider.accessibilityValue = [NSString stringWithFormat:@"%@ из %@", [self formattedTime:current], [self formattedTime:self.playbackDuration]];
 }
 
 - (void)timelineTouchEnded:(UISlider *)slider {
@@ -800,6 +810,7 @@
     self.retryButton.hidden = YES;
     self.externalButton.hidden = YES;
     [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
+    self.playButton.accessibilityLabel = @"Воспроизвести";
     self.statusLabel.text = @"Повторная загрузка Twitch…";
     [self.loadingIndicator startAnimating];
     [self schedulePlayerReadyTimeoutForGeneration:retryGeneration];
