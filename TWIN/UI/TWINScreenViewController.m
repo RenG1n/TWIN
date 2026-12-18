@@ -7,6 +7,44 @@
 #import <CoreImage/CoreImage.h>
 
 
+static NSURLSession *TWINImageLoadingSession(void) {
+    static NSURLSession *session;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        NSURLSessionConfiguration *configuration = [NSURLSessionConfiguration ephemeralSessionConfiguration];
+        configuration.timeoutIntervalForRequest = 15.0;
+        configuration.timeoutIntervalForResource = 25.0;
+        configuration.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+        configuration.URLCache = nil;
+        session = [NSURLSession sessionWithConfiguration:configuration];
+    });
+    return session;
+}
+
+static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
+    if (data.length == 0 || data.length > 8 * 1024 * 1024 || maximumPixelSize == 0) return nil;
+
+    CGImageSourceRef imageSource = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
+    if (!imageSource) return nil;
+
+    NSDictionary *decodeOptions = @{
+        (NSString *)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
+        (NSString *)kCGImageSourceCreateThumbnailWithTransform: @YES,
+        (NSString *)kCGImageSourceShouldCacheImmediately: @YES,
+        (NSString *)kCGImageSourceThumbnailMaxPixelSize: @(maximumPixelSize)
+    };
+    CGImageRef decodedImage = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, (__bridge CFDictionaryRef)decodeOptions);
+    CFRelease(imageSource);
+    if (!decodedImage) return nil;
+
+    UIImage *image = [UIImage imageWithCGImage:decodedImage
+                                         scale:MAX(1.0, UIScreen.mainScreen.scale)
+                                   orientation:UIImageOrientationUp];
+    CGImageRelease(decodedImage);
+    return image;
+}
+
+
 @interface TWINDeviceCodeViewController : UIViewController
 @property (nonatomic, strong) UIImageView *qrImageView;
 @property (nonatomic, strong) UILabel *codeLabel;
@@ -20,7 +58,6 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(handleFeedMemoryWarning:) name:UIApplicationDidReceiveMemoryWarningNotification object:nil];
     self.view.backgroundColor = TWINColorBackground();
 
     UILabel *title = [[UILabel alloc] init];
@@ -160,6 +197,7 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(handleFeedMemoryWarning:) name:UIApplicationDidReceiveMemoryWarningNotification object:nil];
     self.view.backgroundColor = TWINColorBackground();
     [self buildBaseLayout];
     [self buildScreenContent];
@@ -813,10 +851,14 @@
 
         NSString *avatarURLString = [profile[@"profile_image_url"] isKindOfClass:[NSString class]] ? profile[@"profile_image_url"] : @"";
         NSURL *avatarURL = [NSURL URLWithString:avatarURLString];
-        if (avatarURL && ([avatarURL.scheme isEqualToString:@"https"] || [avatarURL.scheme isEqualToString:@"http"])) {
-            [[[NSURLSession sharedSession] dataTaskWithURL:avatarURL completionHandler:^(NSData *data, NSURLResponse *response, NSError *downloadError) {
-                if (downloadError || data.length == 0) return;
-                UIImage *avatar = [UIImage imageWithData:data];
+        if (avatarURL && [avatarURL.scheme.lowercaseString isEqualToString:@"https"]) {
+            [[TWINImageLoadingSession() dataTaskWithURL:avatarURL completionHandler:^(NSData *data, NSURLResponse *response, NSError *downloadError) {
+                NSHTTPURLResponse *httpResponse = [response isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)response : nil;
+                BOOL validResponse = httpResponse.statusCode >= 200 && httpResponse.statusCode < 300 &&
+                    [response.URL.scheme.lowercaseString isEqualToString:@"https"] &&
+                    [httpResponse.MIMEType.lowercaseString hasPrefix:@"image/"];
+                if (downloadError || !validResponse || data.length == 0 || data.length > 8 * 1024 * 1024) return;
+                UIImage *avatar = TWINDownsampleImage(data, 128);
                 if (!avatar) return;
                 dispatch_async(dispatch_get_main_queue(), ^{
                     if (strongSelf.profileRequestGeneration == generation && strongSelf.profileAvatarView) {
@@ -1169,10 +1211,11 @@
     }
 
     __weak UIImageView *weakImageView = imageView;
-    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-        BOOL validResponse = [response isKindOfClass:[NSHTTPURLResponse class]] &&
-            ((NSHTTPURLResponse *)response).statusCode >= 200 &&
-            ((NSHTTPURLResponse *)response).statusCode < 300;
+    NSURLSessionDataTask *task = [TWINImageLoadingSession() dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        NSHTTPURLResponse *httpResponse = [response isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)response : nil;
+        BOOL validResponse = httpResponse.statusCode >= 200 && httpResponse.statusCode < 300 &&
+            [response.URL.scheme.lowercaseString isEqualToString:@"https"] &&
+            [httpResponse.MIMEType.lowercaseString hasPrefix:@"image/"];
         if (error || !validResponse || data.length == 0 || data.length > 8 * 1024 * 1024) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 UIImageView *target = weakImageView;
@@ -1182,33 +1225,15 @@
         }
 
         size_t maximumPixelSize = (weakImageView && weakImageView.tag == 9101) ? 128 : 640;
-        CGImageSourceRef imageSource = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
-        if (!imageSource) {
+        UIImage *image = TWINDownsampleImage(data, maximumPixelSize);
+        if (!image || !image.CGImage) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 UIImageView *target = weakImageView;
                 if (target && [target.accessibilityIdentifier isEqualToString:urlString] && completion) completion(NO);
             });
             return;
         }
-        NSDictionary *decodeOptions = @{
-            (NSString *)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
-            (NSString *)kCGImageSourceCreateThumbnailWithTransform: @YES,
-            (NSString *)kCGImageSourceShouldCacheImmediately: @YES,
-            (NSString *)kCGImageSourceThumbnailMaxPixelSize: @(maximumPixelSize)
-        };
-        CGImageRef decodedImage = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, (__bridge CFDictionaryRef)decodeOptions);
-        CFRelease(imageSource);
-        if (!decodedImage) {
-            dispatch_async(dispatch_get_main_queue(), ^{
-                UIImageView *target = weakImageView;
-                if (target && [target.accessibilityIdentifier isEqualToString:urlString] && completion) completion(NO);
-            });
-            return;
-        }
-        UIImage *image = [UIImage imageWithCGImage:decodedImage scale:MAX(1.0, UIScreen.mainScreen.scale) orientation:UIImageOrientationUp];
-        NSUInteger cost = (NSUInteger)CGImageGetBytesPerRow(decodedImage) * (NSUInteger)CGImageGetHeight(decodedImage);
-        CGImageRelease(decodedImage);
-        if (!image) return;
+        NSUInteger cost = (NSUInteger)CGImageGetBytesPerRow(image.CGImage) * (NSUInteger)CGImageGetHeight(image.CGImage);
         [imageCache setObject:image forKey:urlString cost:cost];
         dispatch_async(dispatch_get_main_queue(), ^{
             UIImageView *target = weakImageView;

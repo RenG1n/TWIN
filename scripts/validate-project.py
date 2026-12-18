@@ -85,6 +85,14 @@ require("imageCache.totalCostLimit = 8 * 1024 * 1024" in screen and "imageCache.
 require("CGImageSourceCreateThumbnailAtIndex" in screen and "kCGImageSourceThumbnailMaxPixelSize" in screen, "feed images must be downsampled before display")
 require("handleFeedMemoryWarning:" in screen and "removeAllObjects" in screen, "feed image cache must clear on iOS memory warnings")
 require("ImageIO.framework" in project, "ImageIO must be linked for bounded thumbnail decoding")
+require("static NSURLSession *TWINImageLoadingSession(void)" in screen and "timeoutIntervalForRequest = 15.0" in screen and "timeoutIntervalForResource = 25.0" in screen, "feed and profile image requests must use a bounded timeout session")
+require("TWINDownsampleImage(data, 128)" in screen and "TWINDownsampleImage(data, maximumPixelSize)" in screen, "profile avatars and feed thumbnails must both use bounded ImageIO downsampling")
+require("httpResponse.MIMEType.lowercaseString" in screen and 'hasPrefix:@"image/"' in screen and "response.URL.scheme.lowercaseString" in screen, "remote images must validate MIME type and HTTPS after redirects")
+device_code_controller = screen.split("@implementation TWINDeviceCodeViewController", 1)[1].split("@end", 1)[0]
+require("handleFeedMemoryWarning" not in device_code_controller, "QR login controller must not register an unimplemented feed memory-warning selector")
+main_screen_controller = screen.split("@implementation TWINScreenViewController", 1)[1]
+main_screen_view_did_load = main_screen_controller.split("- (void)viewDidLoad", 1)[1].split("\\n}", 1)[0]
+require("addObserver:self selector:@selector(handleFeedMemoryWarning:)" in main_screen_view_did_load, "feed memory warning observer must be registered by its owning screen controller")
 require("Загружаем эфиры…" in screen and "feedRefreshControl endRefreshing" in screen, "Home feed must expose and dismiss loading state")
 require("removeArrangedSubview:loadingCard" in screen and "removeObjectIdenticalTo:loadingCard" in screen, "Home loading placeholder must be removed after Twitch responds")
 require('setTitle:@"В избранное"' in screen, "stream card action must clearly indicate that it saves a local TWIN favorite")
