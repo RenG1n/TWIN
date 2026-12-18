@@ -61,6 +61,23 @@
 
 @implementation TWINPlayerViewController
 
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+
+    CGSize viewportSize = self.fullscreenSurface ? self.fullscreenSurface.bounds.size : self.view.bounds.size;
+    BOOL belowTwitchMinimum = (viewportSize.width < 400.0 || viewportSize.height < 300.0);
+    if (belowTwitchMinimum == self.playerViewportBelowTwitchMinimum) return;
+
+    self.playerViewportBelowTwitchMinimum = belowTwitchMinimum;
+    if (!self.playerReady || !self.statusLabel) return;
+
+    if (belowTwitchMinimum) {
+        self.statusLabel.text = @"Поверни iPhone горизонтально, чтобы полностью увидеть плеер Twitch.";
+    } else if ([self.statusLabel.text isEqualToString:@"Поверни iPhone горизонтально, чтобы полностью увидеть плеер Twitch."]) {
+        self.statusLabel.text = self.isPlaying ? @"Трансляция воспроизводится." : @"Плеер Twitch готов. Нажми Play для запуска эфира.";
+    }
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = TWINColorBackground();

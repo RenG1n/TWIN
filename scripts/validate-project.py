@@ -157,6 +157,7 @@ require("Math.max(400," in player and "Math.max(300," in player and "width:size.
 require("fitTwitchPlayer" in player and "window.addEventListener('resize',fitTwitchPlayer)" in player, "Twitch embed size must update on device orientation changes")
 require("var scale=Math.min" not in player and "scale('+scale" not in player, "Twitch embed must never be scaled below its documented minimum")
 require("LAYOUT_SMALL" in player and "LAYOUT_OK" in player and "Поверни iPhone горизонтально" in player, "narrow portrait layouts must explain how to show the full Twitch player")
+require("viewDidLayoutSubviews" in player and "self.view.bounds.size" in player and "viewportSize.width < 400.0" in player, "UIKit must detect the physical narrow viewport even when WKWebView reports a wider CSS viewport")
 
 require("configuration.allowsInlineMediaPlayback = YES" in player, "TWIN custom player must support inline rectangular playback")
 require("new Twitch.Player" in player and "Twitch.Player[name]" in player and "['READY','PLAY','PLAYING','PAUSE','ENDED','OFFLINE','ONLINE','PLAYBACK_BLOCKED','SEEK']" in player, "official Twitch Embed JavaScript API and playback events must initialize")
