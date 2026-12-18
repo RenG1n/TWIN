@@ -34,6 +34,7 @@
     UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
     close.translatesAutoresizingMaskIntoConstraints = NO;
     [close setTitle:@"Готово" forState:UIControlStateNormal];
+    close.accessibilityLabel = @"Закрыть чат";
     [close setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
     close.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
     [close addTarget:self action:@selector(closeChat) forControlEvents:UIControlEventTouchUpInside];
@@ -48,6 +49,7 @@
     self.reconnectButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.reconnectButton.translatesAutoresizingMaskIntoConstraints = NO;
     [self.reconnectButton setTitle:@"Повторить" forState:UIControlStateNormal];
+    self.reconnectButton.accessibilityLabel = @"Переподключиться к чату";
     [self.reconnectButton setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
     self.reconnectButton.titleLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightSemibold];
     [self.reconnectButton addTarget:self action:@selector(reconnectChat) forControlEvents:UIControlEventTouchUpInside];
@@ -76,6 +78,8 @@
     self.messageInput.tintColor = TWINColorPurple();
     self.messageInput.font = [UIFont systemFontOfSize:14.0];
     self.messageInput.placeholder = @"Написать сообщение…";
+    self.messageInput.accessibilityLabel = @"Текст сообщения";
+    self.messageInput.accessibilityHint = @"Введи сообщение для отправки в чат Twitch";
     self.messageInput.returnKeyType = UIReturnKeySend;
     self.messageInput.delegate = self;
     self.messageInput.layer.cornerRadius = 11.0;
@@ -86,6 +90,8 @@
     self.sendButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.sendButton.translatesAutoresizingMaskIntoConstraints = NO;
     [self.sendButton setTitle:@"Отправить" forState:UIControlStateNormal];
+    self.sendButton.accessibilityLabel = @"Отправить сообщение";
+    self.sendButton.accessibilityHint = @"Отправляет введённый текст в чат";
     [self.sendButton setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
     self.sendButton.titleLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightSemibold];
     [self.sendButton addTarget:self action:@selector(sendChatMessage) forControlEvents:UIControlEventTouchUpInside];

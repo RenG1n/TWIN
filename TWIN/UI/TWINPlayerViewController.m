@@ -193,6 +193,8 @@
     self.chatButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.chatButton.translatesAutoresizingMaskIntoConstraints = NO;
     [self.chatButton setTitle:@"Чат" forState:UIControlStateNormal];
+    self.chatButton.accessibilityLabel = @"Открыть чат Twitch";
+    self.chatButton.accessibilityHint = @"Открывает чат трансляции";
     [self.chatButton setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
     self.chatButton.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
     [self.chatButton addTarget:self action:@selector(openChat) forControlEvents:UIControlEventTouchUpInside];
@@ -200,6 +202,8 @@
     self.vodButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.vodButton.translatesAutoresizingMaskIntoConstraints = NO;
     [self.vodButton setTitle:@"Записи канала" forState:UIControlStateNormal];
+    self.vodButton.accessibilityLabel = @"Записи канала";
+    self.vodButton.accessibilityHint = @"Показывает доступные записи трансляций";
     [self.vodButton setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
     self.vodButton.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
     [self.vodButton addTarget:self action:@selector(openChannelVideos) forControlEvents:UIControlEventTouchUpInside];
@@ -229,6 +233,7 @@
     self.retryButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.retryButton.translatesAutoresizingMaskIntoConstraints = NO;
     [self.retryButton setTitle:@"Повторить загрузку" forState:UIControlStateNormal];
+    self.retryButton.accessibilityLabel = @"Повторить загрузку плеера";
     [self.retryButton setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
     self.retryButton.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
     [self.retryButton addTarget:self action:@selector(retryLoading) forControlEvents:UIControlEventTouchUpInside];
@@ -237,6 +242,7 @@
     self.externalButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.externalButton.translatesAutoresizingMaskIntoConstraints = NO;
     [self.externalButton setTitle:@"Открыть в Safari" forState:UIControlStateNormal];
+    self.externalButton.accessibilityLabel = @"Открыть трансляцию в Safari";
     [self.externalButton setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
     self.externalButton.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
     [self.externalButton addTarget:self action:@selector(openInSafari) forControlEvents:UIControlEventTouchUpInside];
