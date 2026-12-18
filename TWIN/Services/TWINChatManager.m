@@ -53,7 +53,7 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 @property (nonatomic, assign) NSTimeInterval channelSlowModeSeconds;
 @property (nonatomic, assign) BOOL serverReconnectScheduled;
 @property (nonatomic, assign) BOOL stopping;
-@property (nonatomic, assign) NSUInteger connectionGeneration;
+@property (atomic, assign) NSUInteger connectionGeneration;
 - (void)reconnectAfterServerRequest;
 - (void)scheduleConnectionTimeoutForGeneration:(NSUInteger)generation;
 - (NSString *)ircCommandFromLine:(NSString *)line;
@@ -89,10 +89,15 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
         return;
     }
 
-    dispatch_async(self.ioQueue, ^{
-        [self closeStreams];
+    NSUInteger connectionGeneration = 0;
+    @synchronized (self) {
         self.connectionGeneration += 1;
-        NSUInteger connectionGeneration = self.connectionGeneration;
+        connectionGeneration = self.connectionGeneration;
+    }
+    dispatch_async(self.ioQueue, ^{
+        // A later start/stop request supersedes this queued connection attempt.
+        if (self.connectionGeneration != connectionGeneration) return;
+        [self closeStreams];
         self.channel = cleanChannel;
         self.username = cleanUsername;
         self.accessToken = [accessToken copy];
@@ -458,7 +463,9 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     }
 
     id<TWINChatManagerDelegate> delegate = self.delegate;
+    NSUInteger messageGeneration = self.connectionGeneration;
     dispatch_async(dispatch_get_main_queue(), ^{
+        if (!delegate || self.delegate != delegate || self.connectionGeneration != messageGeneration) return;
         [delegate chatManager:self didReceiveMessageFromUser:sender displayName:displayName color:color badges:badges text:message];
     });
 }
@@ -519,12 +526,17 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 
 - (void)notifyStatus:(NSString *)status {
     id<TWINChatManagerDelegate> delegate = self.delegate;
+    NSUInteger statusGeneration = self.connectionGeneration;
     dispatch_async(dispatch_get_main_queue(), ^{
+        if (!delegate || self.delegate != delegate || self.connectionGeneration != statusGeneration) return;
         [delegate chatManager:self didUpdateStatus:status];
     });
 }
 
 - (void)failWithMessage:(NSString *)message {
+    @synchronized (self) {
+        self.connectionGeneration += 1;
+    }
     [self closeStreams];
     [self notifyStatus:message];
 }
@@ -541,6 +553,9 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
     }
 
     self.serverReconnectScheduled = YES;
+    @synchronized (self) {
+        self.connectionGeneration += 1;
+    }
     [self closeStreams];
     [self notifyStatus:@"Twitch обновляет соединение. TWIN автоматически подключится снова…"];
 
@@ -663,9 +678,14 @@ static void TWINChatWriteCallback(CFWriteStreamRef stream, CFStreamEventType eve
 }
 
 - (void)stop {
-    dispatch_async(self.ioQueue, ^{
-        self.stopping = YES;
+    NSUInteger stopGeneration = 0;
+    @synchronized (self) {
         self.connectionGeneration += 1;
+        stopGeneration = self.connectionGeneration;
+    }
+    dispatch_async(self.ioQueue, ^{
+        if (self.connectionGeneration != stopGeneration) return;
+        self.stopping = YES;
         self.serverReconnectScheduled = NO;
         [self closeStreams];
         self.accessToken = nil;

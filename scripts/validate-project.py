@@ -197,7 +197,12 @@ require("if (!didOpenReadStream || !didOpenWriteStream)" in chat_manager and "Н
 require("RECONNECT" in chat_manager and "ircCommandFromLine" in chat_manager, "IRC server reconnect handling is missing")
 require("if (stream != self.readStream) return;" in chat_manager and "Do not query the old stream again after that transition" in chat_manager, "IRC read loop must stop immediately when processing a frame closes or replaces its stream")
 require("CFReadStreamRef sourceStream = self.readStream;" in chat_manager and "if (sourceStream != self.readStream)" in chat_manager and "consumed = length;" in chat_manager, "IRC parser must discard trailing buffered frames after ERROR or RECONNECT closes the source stream")
-require("@property (nonatomic, assign) NSUInteger connectionGeneration;" in chat_manager, "chat connection attempts must have a generation guard")
+require("@property (atomic, assign) NSUInteger connectionGeneration;" in chat_manager, "chat connection attempts must have an atomic generation guard for main-thread callback validation")
+require("NSUInteger messageGeneration = self.connectionGeneration;" in chat_manager and "self.connectionGeneration != messageGeneration" in chat_manager, "chat messages queued by an old socket must not be delivered after reconnect or stop")
+require("NSUInteger statusGeneration = self.connectionGeneration;" in chat_manager and "self.connectionGeneration != statusGeneration" in chat_manager, "chat statuses queued by an old connection must not overwrite the current connection state")
+require("if (self.connectionGeneration != connectionGeneration) return;" in chat_manager, "a queued IRC start operation must be skipped when a newer start or stop supersedes it")
+require("if (self.connectionGeneration != stopGeneration) return;" in chat_manager, "a queued IRC stop must not tear down a newer connection attempt")
+require("@synchronized (self) {" in chat_manager and "self.connectionGeneration += 1;" in chat_manager, "connection failures and server reconnects must invalidate queued callbacks immediately")
 require("[self scheduleConnectionTimeoutForGeneration:connectionGeneration];" in chat_manager and "20.0 * NSEC_PER_SEC" in chat_manager, "chat connection and IRC authentication must have a bounded timeout")
 require("self.connectionGeneration != generation || self.stopping || self.joinedChannel" in chat_manager, "stale chat timeouts must not close a newer or already joined session")
 chat_status_handler = chat_view.split("- (void)chatManager:(TWINChatManager *)manager didUpdateStatus:", 1)[1].split("- (void)closeChat", 1)[0]
