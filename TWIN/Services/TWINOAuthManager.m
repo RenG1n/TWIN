@@ -243,20 +243,34 @@ static BOOL TWINStoreOAuthTokenPair(NSString *accessToken, NSString *refreshToke
 
     NSURLComponents *components = [NSURLComponents componentsWithURL:callbackURL resolvingAgainstBaseURL:NO];
     NSURLComponents *expectedRedirect = [NSURLComponents componentsWithString:self.redirectURI];
-    BOOL validCallback = components &&
+    BOOL validCallback = components && expectedRedirect &&
+        components.scheme.length > 0 && expectedRedirect.scheme.length > 0 &&
+        components.host.length > 0 && expectedRedirect.host.length > 0 &&
         [components.scheme caseInsensitiveCompare:expectedRedirect.scheme] == NSOrderedSame &&
         [components.host caseInsensitiveCompare:expectedRedirect.host] == NSOrderedSame &&
-        [(components.path ?: @"") isEqualToString:(expectedRedirect.path ?: @"")];
+        [(components.path ?: @"") isEqualToString:(expectedRedirect.path ?: @"")] &&
+        components.port == nil && components.user.length == 0 &&
+        components.password.length == 0 && components.fragment.length == 0;
     if (!validCallback) {
         [self finishInteractiveAttempt:attempt success:NO error:[NSError errorWithDomain:@"TWIN.OAuth" code:10 userInfo:@{NSLocalizedDescriptionKey: @"Twitch вернул неожиданный адрес авторизации. Вход отменён."}]];
         return;
     }
 
     NSMutableDictionary<NSString *, NSString *> *parameters = [NSMutableDictionary dictionary];
+    NSMutableSet<NSString *> *seenParameterNames = [NSMutableSet set];
+    BOOL hasDuplicateParameter = NO;
     for (NSURLQueryItem *item in components.queryItems) {
-        if (item.name.length > 0 && item.value.length > 0) {
-            parameters[item.name] = item.value;
+        if (item.name.length == 0) continue;
+        if ([seenParameterNames containsObject:item.name]) {
+            hasDuplicateParameter = YES;
+            break;
         }
+        [seenParameterNames addObject:item.name];
+        if (item.value.length > 0) parameters[item.name] = item.value;
+    }
+    if (hasDuplicateParameter) {
+        [self finishInteractiveAttempt:attempt success:NO error:[NSError errorWithDomain:@"TWIN.OAuth" code:11 userInfo:@{NSLocalizedDescriptionKey: @"Twitch вернул повторяющиеся параметры авторизации. Вход отменён."}]];
+        return;
     }
 
     if (![parameters[@"state"] isEqualToString:self.state]) {
@@ -265,8 +279,8 @@ static BOOL TWINStoreOAuthTokenPair(NSString *accessToken, NSString *refreshToke
     }
 
     NSString *code = parameters[@"code"];
-    if (code.length == 0) {
-        NSString *description = parameters[@"error_description"] ?: @"Twitch did not return an authorization code.";
+    if (parameters[@"error"].length > 0 || code.length == 0) {
+        NSString *description = parameters[@"error_description"] ?: parameters[@"error"] ?: @"Twitch did not return an authorization code.";
         [self finishInteractiveAttempt:attempt success:NO error:[NSError errorWithDomain:@"TWIN.OAuth" code:8 userInfo:@{NSLocalizedDescriptionKey: description}]];
         return;
     }
