@@ -77,6 +77,13 @@ api_header = (APP / "Services" / "TWINTwitchAPIClient.h").read_text(encoding="ut
 require("refreshVisibleStreams" in screen, "stream refresh action is missing")
 require("configureWithClientID:clientID accessToken:token" in screen and "getTopStreamsWithCompletion" in screen, "Home must configure Helix credentials before loading live streams")
 require("thumbnail_url" in screen and "640" in screen and "360" in screen, "live feed must request Twitch preview thumbnails")
+require("UIRefreshControl" in screen and "refreshVisibleStreams" in screen, "Home and Following feeds must support pull-to-refresh")
+require("UIGestureRecognizerDelegate" in screen and "gestureRecognizer:shouldReceiveTouch:" in screen, "stream cards must not steal taps from their nested controls")
+require("previewPlaceholder" in screen and "Превью недоступно" in screen, "stream preview cards must show a fallback when a thumbnail cannot load")
+require("imageCache.totalCostLimit = 12 * 1024 * 1024" in screen and "imageCache.countLimit = 48" in screen, "preview image cache must be bounded for low-memory iPhones")
+require("Загружаем эфиры…" in screen and "feedRefreshControl endRefreshing" in screen, "Home feed must expose and dismiss loading state")
+require('setTitle:@"В избранное"' in screen, "stream card action must clearly indicate that it saves a local TWIN favorite")
+
 require("getUsersForIDs" in api_client and 'stringByAppendingString:@"/users"' in api_client, "live feed must fetch Twitch channel avatars")
 require("profile_image_url" in screen and "viewer_count" in screen and "В эфире" in screen, "live cards must show avatar, viewer count and live status")
 require("toggleFavoriteFromStream" in screen and "Отслеживать" in screen, "live feed follow action must be wired")
