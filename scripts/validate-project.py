@@ -120,7 +120,7 @@ require("if (!self.isVOD || self.playbackDuration <= 0.0) return;" in player, "l
 require("togglePlayback" in player and "stopPlayback" in player and "showQualitySettings" in player, "custom player controls are incomplete")
 require("mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone" in player and "autoplay:false" in player, "TWIN Play control must be able to start media without automatic playback")
 require("iframe{position:absolute;top:0;left:0;right:0;bottom:0" in player, "Twitch embed wrapper must use iOS 12-compatible positioning CSS")
-require("min-width:400px;min-height:300px" in player, "Twitch player wrapper must preserve the official 400x300 minimum viewport")
+require("min-width:400px" not in player and "min-height:300px" not in player, "Twitch embed wrapper must fit the iPhone 6 viewport without forced cropping")
 require("controls:false" not in player, "do not pass undocumented Twitch embed options")
 require('[livePill.topAnchor constraintEqualToAnchor:preview.topAnchor' in screen, "live badge must appear in the top-right overlay position")
 
