@@ -250,6 +250,7 @@ require("viewDidLayoutSubviews" in player and "self.view.bounds.size" in player 
 
 require("configuration.allowsInlineMediaPlayback = YES" in player, "TWIN custom player must support inline rectangular playback")
 require("new Twitch.Player" in player and "Twitch.Player[name]" in player and "['READY','PLAY','PLAYING','PAUSE','ENDED','OFFLINE','ONLINE','PLAYBACK_BLOCKED','SEEK']" in player, "official Twitch Embed JavaScript API and playback events must initialize")
+require("allowfullscreen:true" in player and "frame.setAttribute('allowfullscreen','')" in player, "Twitch Embed must explicitly enable fullscreen and preserve the iframe permission")
 require("function ensureNativeFullscreenPermission()" in player and "frame.setAttribute('allowfullscreen','')" in player and "frame.setAttribute('webkitallowfullscreen','')" in player, "Twitch iframe must explicitly permit fullscreen presentation on iOS WebKit")
 require("new MutationObserver(ensureNativeFullscreenPermission)" in player and "fullscreenObserver.observe(document.getElementById('twin-player')" in player, "native fullscreen permission must be applied even when Twitch inserts its iframe asynchronously")
 require('self.fullscreenButton.accessibilityLabel = @"Развернуть интерфейс TWIN"' in player and 'self.fullscreenButton.accessibilityHint = @"Это полноэкранный режим TWIN. Для системного медиаплеера iOS нажмите значок полного экрана внутри видео Twitch."' in player, "TWIN fullscreen action must be distinguished from Twitch’s native iOS media fullscreen control")
