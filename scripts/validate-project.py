@@ -247,6 +247,7 @@ require(custom_icon_data[16:24] == bytes((0, 0, 0, 120, 0, 0, 0, 120)), "new thi
 require(custom_icon_data[25] in (2, 3) and b"tRNS" not in custom_icon_data, "new third TWIN icon must be opaque and contain no transparency to prevent dark edge seams")
 
 require("verify-ipa.py" in (ROOT / ".github" / "workflows" / "ios-build.yml").read_text(encoding="utf-8"), "normal build must verify the packaged IPA")
+require('assert "AppIconPurpleStar" in alternate' in (ROOT / ".github" / "workflows" / "ios-build.yml").read_text(encoding="utf-8"), "normal build must verify the third alternate icon")
 require('"AppIconPurpleStar" in alternates' in (ROOT / "scripts" / "verify-ipa.py").read_text(encoding="utf-8"), "IPA verification must require the third alternate icon")
 require("actions/checkout@v7.0.1" in (ROOT / ".github" / "workflows" / "ios-build.yml").read_text(encoding="utf-8"), "build workflow must use the current Node 24-compatible checkout action")
 require("actions/upload-artifact@v7.0.2" in (ROOT / ".github" / "workflows" / "ios-build.yml").read_text(encoding="utf-8"), "build workflow must use the current Node 24-compatible artifact action")
