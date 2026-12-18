@@ -83,6 +83,7 @@ require("UIGestureRecognizerDelegate" in screen and "shouldReceiveTouch:" in scr
 require("previewPlaceholder" in screen and "Превью недоступно" in screen, "stream preview cards must show a fallback when a thumbnail cannot load")
 require("imageCache.totalCostLimit = 12 * 1024 * 1024" in screen and "imageCache.countLimit = 48" in screen, "preview image cache must be bounded for low-memory iPhones")
 require("Загружаем эфиры…" in screen and "feedRefreshControl endRefreshing" in screen, "Home feed must expose and dismiss loading state")
+require("removeArrangedSubview:loadingCard" in screen and "removeObjectIdenticalTo:loadingCard" in screen, "Home loading placeholder must be removed after Twitch responds")
 require('setTitle:@"В избранное"' in screen, "stream card action must clearly indicate that it saves a local TWIN favorite")
 
 require("getUsersForIDs" in api_client and 'stringByAppendingString:@"/users"' in api_client, "live feed must fetch Twitch channel avatars")
@@ -117,6 +118,7 @@ require("getQualities()" in player and "setQuality(" in player, "custom player m
 require("getCurrentTime()" in player and "getDuration()" in player and "seek(" in player, "VOD playback must expose time, duration and seeking")
 require("if (!self.isVOD || self.playbackDuration <= 0.0) return;" in player, "live streams must not expose unsupported VOD seeking")
 require("togglePlayback" in player and "stopPlayback" in player and "showQualitySettings" in player, "custom player controls are incomplete")
+require("mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone" in player and "autoplay:false" in player, "TWIN Play control must be able to start media without automatic playback")
 require("iframe{position:absolute;top:0;left:0;right:0;bottom:0" in player, "Twitch embed wrapper must use iOS 12-compatible positioning CSS")
 require("min-width:400px;min-height:300px" in player, "Twitch player wrapper must preserve the official 400x300 minimum viewport")
 require("controls:false" not in player, "do not pass undocumented Twitch embed options")
