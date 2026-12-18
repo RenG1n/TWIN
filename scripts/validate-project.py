@@ -204,6 +204,7 @@ require("WKScriptMessageHandler" in player and "addScriptMessageHandler:handler 
 require("TWINWeakScriptMessageHandler" in player and "removeScriptMessageHandlerForName:@\"twinPlayer\"" in player, "WKWebView event bridge must not retain the player controller")
 require("PLAYBACK_BLOCKED" in player and "OFFLINE" in player and "PLAYING" in player, "Twitch playback events must produce actionable UI states")
 require("schedulePlayerReadyTimeoutForGeneration" in player and "Twitch не ответил за 30 секунд" in player, "player must expose a bounded readiness timeout")
+require("Rebuild the HTML with a fresh generation token" in player and "[self loadChannelWhenAvailable];" in player and "[self.webView reload];" not in player, "player retry must rebuild its HTML so JavaScript and native generation guards stay synchronized")
 require("self.playerReady = YES" in player and "self.playerReady = NO" in player, "player readiness state must be tracked separately from page navigation")
 require("playbackCommandInProgress" in player, "player controls must prevent overlapping playback commands")
 require("window.twinLoadGeneration=%lu" in player and "generation:window.twinLoadGeneration" in player, "player bridge events must identify their originating page generation")
