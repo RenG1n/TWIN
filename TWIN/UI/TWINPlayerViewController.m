@@ -516,10 +516,11 @@
     if (![message.name isEqualToString:@"twinPlayer"] || ![message.body isKindOfClass:[NSDictionary class]]) return;
     NSDictionary *payload = (NSDictionary *)message.body;
     NSString *event = [payload[@"event"] isKindOfClass:[NSString class]] ? payload[@"event"] : @"";
-    if (event.length == 0) return;
+    NSNumber *eventGeneration = [payload[@"generation"] isKindOfClass:[NSNumber class]] ? payload[@"generation"] : nil;
+    if (event.length == 0 || !eventGeneration) return;
 
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (!self.isViewLoaded || !self.view.window) return;
+        if (!self.isViewLoaded || !self.view.window || eventGeneration.unsignedIntegerValue != self.playerLoadGeneration) return;
         if ([event isEqualToString:@"LAYOUT_SMALL"]) {
             self.playerViewportBelowTwitchMinimum = YES;
             self.statusLabel.text = @"Поверни iPhone горизонтально, чтобы полностью увидеть плеер Twitch.";
@@ -760,15 +761,15 @@
     NSString *safeValue = [[NSString alloc] initWithData:valueData encoding:NSUTF8StringEncoding];
     safeValue = [safeValue substringWithRange:NSMakeRange(1, safeValue.length - 2)];
 
+    self.playerLoadGeneration += 1;
+    NSUInteger loadGeneration = self.playerLoadGeneration;
     NSString *html = [NSString stringWithFormat:
-        @"<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'><style>html,body{margin:0;width:100%%;height:100%%;overflow:hidden;background:#000}#twin-player{position:absolute;left:50%%;top:50%%;width:400px;height:300px;transform:translate(-50%%,-50%%) scale(1);transform-origin:center center;background:#000}iframe{position:absolute;top:0;left:0;right:0;bottom:0;width:100%%;height:100%%;border:0}</style></head><body><div id='twin-player'></div><script src='https://player.twitch.tv/js/embed/v1.js'></script><script>window.twinPlayerReady=false;window.twinPlayer=null;function notifyTwin(event,message){try{window.webkit.messageHandlers.twinPlayer.postMessage({event:event,message:String(message||'')});}catch(e){}}window.onerror=function(message){notifyTwin('PAGE_ERROR',message);};function fitTwitchPlayer(){var box=document.getElementById('twin-player');var vw=Math.max(1,window.innerWidth||400);var vh=Math.max(1,window.innerHeight||300);var baseWidth=Math.max(400,Math.floor(vw));var baseHeight=Math.max(300,Math.round(baseWidth*9/16));var small=(vw<400||vh<300);if(small!==window.twinLayoutSmall){window.twinLayoutSmall=small;notifyTwin(small?'LAYOUT_SMALL':'LAYOUT_OK');}box.style.width=baseWidth+'px';box.style.height=baseHeight+'px';box.style.transform='translate(-50%%,-50%%)';return {width:baseWidth,height:baseHeight};}window.onload=function(){try{if(!window.Twitch||!Twitch.Player){notifyTwin('PLAYER_ERROR','Не загрузилась библиотека Twitch Player');return;}var size=fitTwitchPlayer();var opts={width:size.width,height:size.height,parent:['localhost'],autoplay:false,muted:false,theme:'dark'};opts['%@']=%@;window.twinPlayer=new Twitch.Player('twin-player',opts);['READY','PLAY','PLAYING','PAUSE','ENDED','OFFLINE','ONLINE','PLAYBACK_BLOCKED','SEEK'].forEach(function(name){var eventCode=Twitch.Player[name];if(eventCode){window.twinPlayer.addEventListener(eventCode,function(){if(name==='READY')window.twinPlayerReady=true;notifyTwin(name);});}});window.addEventListener('resize',fitTwitchPlayer);}catch(e){window.twinPlayerError=String(e);notifyTwin('PLAYER_ERROR',e);}};</script></body></html>",
-        contentKey, safeValue];
+        @"<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'><style>html,body{margin:0;width:100%%;height:100%%;overflow:hidden;background:#000}#twin-player{position:absolute;left:50%%;top:50%%;width:400px;height:300px;transform:translate(-50%%,-50%%) scale(1);transform-origin:center center;background:#000}iframe{position:absolute;top:0;left:0;right:0;bottom:0;width:100%%;height:100%%;border:0}</style></head><body><div id='twin-player'></div><script src='https://player.twitch.tv/js/embed/v1.js'></script><script>window.twinLoadGeneration=%lu;window.twinPlayerReady=false;window.twinPlayer=null;function notifyTwin(event,message){try{window.webkit.messageHandlers.twinPlayer.postMessage({event:event,message:String(message||''),generation:window.twinLoadGeneration});}catch(e){}}window.onerror=function(message){notifyTwin('PAGE_ERROR',message);};function fitTwitchPlayer(){var box=document.getElementById('twin-player');var vw=Math.max(1,window.innerWidth||400);var vh=Math.max(1,window.innerHeight||300);var baseWidth=Math.max(400,Math.floor(vw));var baseHeight=Math.max(300,Math.round(baseWidth*9/16));var small=(vw<400||vh<300);if(small!==window.twinLayoutSmall){window.twinLayoutSmall=small;notifyTwin(small?'LAYOUT_SMALL':'LAYOUT_OK');}box.style.width=baseWidth+'px';box.style.height=baseHeight+'px';box.style.transform='translate(-50%%,-50%%)';return {width:baseWidth,height:baseHeight};}window.onload=function(){try{if(!window.Twitch||!Twitch.Player){notifyTwin('PLAYER_ERROR','Не загрузилась библиотека Twitch Player');return;}var size=fitTwitchPlayer();var opts={width:size.width,height:size.height,parent:['localhost'],autoplay:false,muted:false,theme:'dark'};opts['%@']=%@;window.twinPlayer=new Twitch.Player('twin-player',opts);['READY','PLAY','PLAYING','PAUSE','ENDED','OFFLINE','ONLINE','PLAYBACK_BLOCKED','SEEK'].forEach(function(name){var eventCode=Twitch.Player[name];if(eventCode){window.twinPlayer.addEventListener(eventCode,function(){if(name==='READY')window.twinPlayerReady=true;notifyTwin(name);});}});window.addEventListener('resize',fitTwitchPlayer);}catch(e){window.twinPlayerError=String(e);notifyTwin('PLAYER_ERROR',e);}};</script></body></html>",
+        (unsigned long)loadGeneration, contentKey, safeValue];
     self.externalButton.hidden = YES;
     self.retryButton.hidden = YES;
     self.playerReady = NO;
     self.playbackCommandInProgress = NO;
-    self.playerLoadGeneration += 1;
-    NSUInteger loadGeneration = self.playerLoadGeneration;
     self.isPlaying = NO;
     self.isVOD = self.videoID.length > 0;
     self.availableQualities = @[];
