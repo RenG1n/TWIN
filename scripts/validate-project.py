@@ -333,6 +333,9 @@ require(len(custom_icon_data) >= 26 and custom_icon_data[:8] == bytes((137, 80, 
 require(custom_icon_data[16:24] == bytes((0, 0, 0, 120, 0, 0, 0, 120)), "new third TWIN icon must be 120x120 pixels for iPhone 6 @2x")
 require(custom_icon_data[25] in (2, 3) and b"tRNS" not in custom_icon_data, "new third TWIN icon must be opaque and contain no transparency to prevent dark edge seams")
 
+require("- (void)cancelFeedImageTasksInView:(UIView *)view" in screen and "TWINCancelImageTaskForView((UIImageView *)view);" in screen and "[self cancelFeedImageTasksInView:subview];" in screen, "removing feed cards must recursively cancel outstanding image tasks")
+require("[self cancelFeedImageTasksInView:view];" in screen and "clearFollowedChannelStack" in screen and "removeLiveStreamViews" in screen, "Home and Following refreshes must cancel preview/avatar requests before removing cards")
+require("for (UIView *view in self.contentStack.arrangedSubviews.copy)" in screen and "[self cancelFeedImageTasksInView:view];" in screen, "rebuilding the screen after account changes must cancel outstanding thumbnail requests")
 require("verify-ipa.py" in (ROOT / ".github" / "workflows" / "ios-build.yml").read_text(encoding="utf-8"), "normal build must verify the packaged IPA")
 require('assert "AppIconPurpleStar" in alternate' in (ROOT / ".github" / "workflows" / "ios-build.yml").read_text(encoding="utf-8"), "normal build must verify the third alternate icon")
 require('"AppIconPurpleStar" in alternates' in (ROOT / "scripts" / "verify-ipa.py").read_text(encoding="utf-8"), "IPA verification must require the third alternate icon")

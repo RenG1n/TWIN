@@ -1606,9 +1606,20 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
     [self.navigationController pushViewController:player animated:YES];
 }
 
+- (void)cancelFeedImageTasksInView:(UIView *)view {
+    if (!view) return;
+    if ([view isKindOfClass:[UIImageView class]]) {
+        TWINCancelImageTaskForView((UIImageView *)view);
+    }
+    for (UIView *subview in view.subviews) {
+        [self cancelFeedImageTasksInView:subview];
+    }
+}
+
 - (void)removeLiveStreamViews {
     self.streamRequestGeneration += 1;
     for (UIView *view in self.liveStreamViews) {
+        [self cancelFeedImageTasksInView:view];
         [self.contentStack removeArrangedSubview:view];
         [view removeFromSuperview];
     }
@@ -1744,6 +1755,7 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
 
 - (void)clearFollowedChannelStack {
     for (UIView *view in self.followedChannelStack.arrangedSubviews.copy) {
+        [self cancelFeedImageTasksInView:view];
         [self.followedChannelStack removeArrangedSubview:view];
         [view removeFromSuperview];
     }
@@ -2131,6 +2143,7 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
     self.followedChannelsCursor = nil;
 
     for (UIView *view in self.contentStack.arrangedSubviews.copy) {
+        [self cancelFeedImageTasksInView:view];
         [self.contentStack removeArrangedSubview:view];
         [view removeFromSuperview];
     }
