@@ -339,4 +339,29 @@ function eventNames(harness) {
     "VOD fallback must preserve the Twitch parent hostname");
 }
 
-console.log("PASS: channel/VOD startup, event bridge, parent/autoplay settings, portrait/landscape fit, invalid input, SDK retry/timeout, iframe fallback errors/timeouts, and generation tagging.");
+
+{
+  const harness = createHarness();
+  harness.scriptNodes[0].onload();
+  assert.ok(eventNames(harness).includes("SCRIPT_RETRY"),
+    "a script load without Twitch.Player must be treated as an SDK failure");
+  assert.equal(harness.iframeNodes.length, 0,
+    "a missing Twitch.Player object must retry SDK loading before iframe fallback");
+  harness.advance(1000);
+  assert.equal(harness.scriptNodes.length, 2,
+    "a script without Twitch.Player must schedule the next SDK attempt");
+}
+
+{
+  const harness = createHarness();
+  harness.loadSDK();
+  harness.advance(60000);
+  assert.ok(eventNames(harness).includes("PLAYER_FALLBACK_TIMEOUT"),
+    "a fallback iframe that never loads must report its 30-second timeout");
+  assert.equal(eventNames(harness).filter(name => name === "PLAYER_FALLBACK_READY").length, 0,
+    "a timed-out iframe must never be reported as loaded");
+  assert.equal(harness.iframeNodes.length, 2,
+    "the READY timeout must create only one fallback iframe");
+}
+
+console.log("PASS: channel/VOD startup, event bridge, parent/autoplay settings, portrait/landscape fit, invalid input, SDK retry/timeout/missing API, iframe fallback load/error/timeout, and generation tagging.");
