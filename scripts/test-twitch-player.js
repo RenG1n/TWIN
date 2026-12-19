@@ -89,6 +89,7 @@ function createHarness() {
     documentElement: { clientWidth: 375, clientHeight: 260 },
     head,
     getElementById(id) { return id === "twin-player" ? root : null; },
+    querySelector(selector) { return root.querySelector(selector); },
     createElement(tag) {
       return {
         tagName: String(tag).toUpperCase(),
