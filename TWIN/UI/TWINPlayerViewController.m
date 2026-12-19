@@ -1096,6 +1096,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         }
     }
     self.nativeEngine.delegate = self;
+    [self.nativeEngine setNowPlayingTitle:self.channelName ?: @"Видео"];
     self.nativeVideoView.player = self.nativeEngine.player;
     [self twinEngine:self.nativeEngine didChangeState:self.nativeEngine.state];
     self.settingsButton.accessibilityLabel = @"Ограничение качества HLS";

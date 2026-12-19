@@ -28,10 +28,12 @@ typedef NS_ENUM(NSInteger, TWINEngineState) {
 @property (nonatomic, assign, readonly) NSTimeInterval currentTime;
 @property (nonatomic, assign, readonly, getter=isLive) BOOL live;
 @property (nonatomic, assign, readonly) float preferredPeakBitRate;
+@property (nonatomic, copy, readonly) NSString *nowPlayingTitle;
 
 // The caller is responsible for ensuring that the HLS URL is authorized for playback.
 - (BOOL)loadHLSURL:(NSURL *)URL error:(NSError * _Nullable * _Nullable)error;
 - (BOOL)retryCurrentStream:(NSError * _Nullable * _Nullable)error;
+- (void)setNowPlayingTitle:(NSString *)title;
 - (void)play;
 - (void)pause;
 - (void)stop;

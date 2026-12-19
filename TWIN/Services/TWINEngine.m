@@ -1,6 +1,7 @@
 #import "TWINEngine.h"
 #import <float.h>
 #import <math.h>
+#import <MediaPlayer/MediaPlayer.h>
 
 static NSString * const TWINEngineErrorDomain = @"com.rengin.twin.engine";
 static void *TWINItemStatusContext = &TWINItemStatusContext;
@@ -19,13 +20,28 @@ static const NSTimeInterval TWINEngineBufferingTimeout = 30.0;
 @property (nonatomic, assign) BOOL resumeAfterInterruption;
 @property (nonatomic, assign) NSUInteger bufferingGeneration;
 @property (nonatomic, assign) BOOL bufferingTimeoutScheduled;
+@property (nonatomic, copy, readwrite) NSString *nowPlayingTitle;
+@property (nonatomic, strong) NSMutableArray<NSDictionary *> *remoteCommandRegistrations;
+@property (nonatomic, strong, nullable) id periodicTimeObserver;
+@property (nonatomic, copy, nullable) NSDictionary *previousNowPlayingInfo;
+@property (nonatomic, assign) BOOL remoteCommandsInstalled;
+- (void)installRemoteControls;
+- (void)removeRemoteControls;
+- (void)updateNowPlayingInfo;
+- (void)startNowPlayingTimeObserver;
+- (void)registerRemoteCommand:(MPRemoteCommand *)command handler:(MPRemoteCommandHandlerStatus (^)(MPRemoteCommandEvent *event))handler;
 @end
 
 @implementation TWINEngine
 
 - (instancetype)init {
     self = [super init];
-    if (self) { _state = TWINEngineStateIdle; _notificationObservers = [NSMutableArray array]; }
+    if (self) {
+        _state = TWINEngineStateIdle;
+        _notificationObservers = [NSMutableArray array];
+        _remoteCommandRegistrations = [NSMutableArray array];
+        _nowPlayingTitle = @"TWIN";
+    }
     return self;
 }
 
@@ -253,6 +269,7 @@ static const NSTimeInterval TWINEngineBufferingTimeout = 30.0;
         [self failWithError:reportedError];
         return;
     }
+    [self installRemoteControls];
     if (self.state == TWINEngineStateEnded) {
         __weak typeof(self) weakSelf = self;
         [self seekToTime:0 completion:^(BOOL finished) {
@@ -266,6 +283,7 @@ static const NSTimeInterval TWINEngineBufferingTimeout = 30.0;
 
 - (void)pause {
     [self.player pause];
+    [self updateNowPlayingInfo];
 }
 
 - (void)stop {
@@ -292,6 +310,11 @@ static const NSTimeInterval TWINEngineBufferingTimeout = 30.0;
     self.player = nil;
     self.item = nil;
     self.resumeAfterInterruption = NO;
+    if (self.periodicTimeObserver && oldPlayer) {
+        [oldPlayer removeTimeObserver:self.periodicTimeObserver];
+        self.periodicTimeObserver = nil;
+    }
+    [self removeRemoteControls];
     if (self.audioSessionActivated) {
         AVAudioSession *session = [AVAudioSession sharedInstance];
         [session setActive:NO withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:nil];
@@ -367,10 +390,131 @@ static const NSTimeInterval TWINEngineBufferingTimeout = 30.0;
     return YES;
 }
 
+- (void)setNowPlayingTitle:(NSString *)title {
+    _nowPlayingTitle = title.length > 0 ? [title copy] : @"TWIN";
+    [self updateNowPlayingInfo];
+}
+
+- (void)registerRemoteCommand:(MPRemoteCommand *)command
+                      handler:(MPRemoteCommandHandlerStatus (^)(MPRemoteCommandEvent *event))handler {
+    if (!command || !handler) return;
+    BOOL wasEnabled = command.enabled;
+    id target = [command addTargetWithHandler:handler];
+    [self.remoteCommandRegistrations addObject:@{
+        @"command": command,
+        @"target": target ?: [NSNull null],
+        @"wasEnabled": @(wasEnabled)
+    }];
+    command.enabled = YES;
+}
+
+- (void)installRemoteControls {
+    if (self.remoteCommandsInstalled) {
+        [self updateNowPlayingInfo];
+        return;
+    }
+
+    MPNowPlayingInfoCenter *infoCenter = [MPNowPlayingInfoCenter defaultCenter];
+    self.previousNowPlayingInfo = [infoCenter.nowPlayingInfo copy];
+    MPRemoteCommandCenter *center = [MPRemoteCommandCenter sharedCommandCenter];
+    __weak typeof(self) weakSelf = self;
+
+    [self registerRemoteCommand:center.playCommand handler:^(__unused MPRemoteCommandEvent *event) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || !strongSelf.player) return MPRemoteCommandHandlerStatusNoSuchContent;
+        [strongSelf play];
+        return MPRemoteCommandHandlerStatusSuccess;
+    }];
+    [self registerRemoteCommand:center.pauseCommand handler:^(__unused MPRemoteCommandEvent *event) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || !strongSelf.player) return MPRemoteCommandHandlerStatusNoSuchContent;
+        [strongSelf pause];
+        return MPRemoteCommandHandlerStatusSuccess;
+    }];
+    [self registerRemoteCommand:center.togglePlayPauseCommand handler:^(__unused MPRemoteCommandEvent *event) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || !strongSelf.player) return MPRemoteCommandHandlerStatusNoSuchContent;
+        if (strongSelf.state == TWINEngineStatePlaying || strongSelf.state == TWINEngineStateBuffering) {
+            [strongSelf pause];
+        } else {
+            [strongSelf play];
+        }
+        return MPRemoteCommandHandlerStatusSuccess;
+    }];
+    [self registerRemoteCommand:center.stopCommand handler:^(__unused MPRemoteCommandEvent *event) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || !strongSelf.player) return MPRemoteCommandHandlerStatusNoSuchContent;
+        [strongSelf stop];
+        return MPRemoteCommandHandlerStatusSuccess;
+    }];
+    [self registerRemoteCommand:center.changePlaybackPositionCommand handler:^(MPRemoteCommandEvent *event) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || !strongSelf.player || strongSelf.isLive ||
+            ![event isKindOfClass:[MPChangePlaybackPositionCommandEvent class]]) {
+            return MPRemoteCommandHandlerStatusCommandFailed;
+        }
+        MPChangePlaybackPositionCommandEvent *positionEvent = (MPChangePlaybackPositionCommandEvent *)event;
+        [strongSelf seekToTime:positionEvent.positionTime completion:^(__unused BOOL finished) {
+            [strongSelf updateNowPlayingInfo];
+        }];
+        return MPRemoteCommandHandlerStatusSuccess;
+    }];
+
+    self.remoteCommandsInstalled = YES;
+    center.changePlaybackPositionCommand.enabled = !self.isLive;
+    [self startNowPlayingTimeObserver];
+    [self updateNowPlayingInfo];
+}
+
+- (void)removeRemoteControls {
+    if (!self.remoteCommandsInstalled && self.remoteCommandRegistrations.count == 0) return;
+    for (NSDictionary *entry in self.remoteCommandRegistrations) {
+        MPRemoteCommand *command = entry[@"command"];
+        id target = entry[@"target"];
+        if (target && target != [NSNull null]) [command removeTarget:target];
+        command.enabled = [entry[@"wasEnabled"] boolValue];
+    }
+    [self.remoteCommandRegistrations removeAllObjects];
+    self.remoteCommandsInstalled = NO;
+    MPNowPlayingInfoCenter *infoCenter = [MPNowPlayingInfoCenter defaultCenter];
+    infoCenter.nowPlayingInfo = self.previousNowPlayingInfo;
+    self.previousNowPlayingInfo = nil;
+}
+
+- (void)startNowPlayingTimeObserver {
+    if (self.periodicTimeObserver || !self.player) return;
+    AVPlayer *observedPlayer = self.player;
+    __weak typeof(self) weakSelf = self;
+    self.periodicTimeObserver = [observedPlayer addPeriodicTimeObserverForInterval:CMTimeMake(1, 1)
+        queue:dispatch_get_main_queue()
+        usingBlock:^(__unused CMTime time) {
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf || strongSelf.player != observedPlayer) return;
+            [strongSelf updateNowPlayingInfo];
+        }];
+}
+
+- (void)updateNowPlayingInfo {
+    if (!self.remoteCommandsInstalled) return;
+    NSMutableDictionary *info = [NSMutableDictionary dictionary];
+    info[MPMediaItemPropertyTitle] = self.nowPlayingTitle.length > 0 ? self.nowPlayingTitle : @"TWIN";
+    info[MPMediaItemPropertyArtist] = @"TWIN";
+    info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(MAX(0.0, self.currentTime));
+    info[MPNowPlayingInfoPropertyPlaybackRate] = (self.state == TWINEngineStatePlaying) ? @1.0 : @0.0;
+    info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = @1.0;
+    info[MPNowPlayingInfoPropertyIsLiveStream] = @(self.isLive);
+    if (!self.isLive && self.duration > 0.0 && isfinite(self.duration)) {
+        info[MPMediaItemPropertyPlaybackDuration] = @(self.duration);
+    }
+    [MPNowPlayingInfoCenter defaultCenter].nowPlayingInfo = info;
+    [MPRemoteCommandCenter sharedCommandCenter].changePlaybackPositionCommand.enabled = !self.isLive;
+}
+
 - (void)setStateAndNotify:(TWINEngineState)newState {
     if (_state == newState) return;
     _state = newState;
     dispatch_async(dispatch_get_main_queue(), ^{
+        [self updateNowPlayingInfo];
         [self.delegate twinEngine:self didChangeState:newState];
     });
 }

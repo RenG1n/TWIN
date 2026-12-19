@@ -35,6 +35,10 @@
 	<string>0.2.1</string>
 	<key>CFBundleVersion</key>
 	<string>8</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationExitsOnSuspend</key>

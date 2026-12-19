@@ -323,6 +323,7 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
     self.durationLabel.text = @"0:00";
 
     NSError *error = nil;
+    [self.engine setNowPlayingTitle:@"TWIN HLS test"];
     if (![self.engine loadHLSURL:URL error:&error]) {
         self.statusLabel.text = error.localizedDescription ?: @"Не удалось загрузить источник.";
         TWINEngineRecordError(@"TWIN-E001", @"Движок отклонил адрес видеопотока.");
