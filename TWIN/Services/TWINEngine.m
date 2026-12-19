@@ -78,7 +78,7 @@ static BOOL TWINEngineIsTwitchMediaHost(NSString *host) {
         URL.host.length > 0 && URL.user.length == 0 && URL.password.length == 0;
     if (!validURL) {
         if (error) *error = [NSError errorWithDomain:TWINEngineErrorDomain code:1
-            userInfo:@{NSLocalizedDescriptionKey: @"Источник должен быть корректным HTTP(S) URL."}];
+            userInfo:@{NSLocalizedDescriptionKey: @"Источник должен быть корректным HTTPS URL."}];
         return NO;
     }
     if (TWINEngineIsTwitchMediaHost(URL.host)) {
