@@ -20,11 +20,13 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 #import "TWINLegacyTwitchEmbedFactory.h"
 #import "TWINLegacyTwitchEmbedBridge.h"
 #import "TWINLegacyTwitchEmbedNavigationPolicy.h"
+#import "TWINTwitchEmbedSession.h"
 #import "../Services/TWINTwitchAPIClient.h"
 #import <WebKit/WebKit.h>
 
-@interface TWINPlayerViewController () <WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, TWINEngineDelegate>
+@interface TWINPlayerViewController () <WKScriptMessageHandler, TWINEngineDelegate, TWINTwitchEmbedSessionDelegate>
 @property (nonatomic, strong) WKWebView *webView;
+@property (nonatomic, strong) TWINTwitchEmbedSession *embedSession;
 @property (nonatomic, strong) UIView *playbackView;
 @property (nonatomic, strong) TWINEngine *nativeEngine;
 @property (nonatomic, strong) TWINPlaybackSource *playbackSource;
@@ -209,8 +211,8 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         self.webView.scrollView.bounces = NO;
         self.webView.allowsBackForwardNavigationGestures = NO;
         self.webView.userInteractionEnabled = YES;
-        self.webView.navigationDelegate = self;
-        self.webView.UIDelegate = self;
+        self.embedSession = [[TWINTwitchEmbedSession alloc] initWithWebView:self.webView delegate:self];
+        [self.embedSession adoptNavigation:self.activeNavigation];
         self.webView.opaque = NO;
         self.webView.backgroundColor = [UIColor blackColor];
         self.webView.scrollView.backgroundColor = [UIColor blackColor];
@@ -1421,8 +1423,8 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.timeLabel.text = self.isVOD ? @"0:00 / --:--" : @"LIVE";
     self.statusLabel.text = self.isVOD ? @"Загружаем запись Twitch…" : @"Загружаем эфир Twitch…";
     [self.loadingIndicator startAnimating];
-    self.allowingInitialHTMLNavigation = YES;
-    self.activeNavigation = [self.webView loadRequest:[NSURLRequest requestWithURL:playerURL cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:75.0]];
+    [self.embedSession loadRequest:[NSURLRequest requestWithURL:playerURL cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:75.0]];
+    self.activeNavigation = self.embedSession.activeNavigation;
 
     [self schedulePlayerReadyTimeoutForGeneration:loadGeneration];
 }
@@ -1632,43 +1634,17 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (BOOL)isCurrentNavigation:(WKNavigation *)navigation webView:(WKWebView *)webView {
-    return webView == self.webView && navigation != nil && navigation == self.activeNavigation;
+    return [self.embedSession isCurrentNavigation:navigation webView:webView];
 }
 
-- (WKWebView *)webView:(WKWebView *)webView createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration
- forNavigationAction:(WKNavigationAction *)navigationAction windowFeatures:(WKWindowFeatures *)windowFeatures {
-    (void)webView;
-    (void)configuration;
-    (void)navigationAction;
-    (void)windowFeatures;
-    // Never allow target=_blank to replace the active video document.
-    return nil;
-}
-
-- (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)navigationAction
- decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
-    if (webView != self.webView) {
-        decisionHandler(WKNavigationActionPolicyCancel);
-        return;
-    }
-    BOOL consumedInitialHTMLLoad = NO;
-    WKNavigationActionPolicy policy =
-        [TWINLegacyTwitchEmbedNavigationPolicy policyForNavigationAction:navigationAction
-                                             allowingInitialHTMLLoad:self.allowingInitialHTMLNavigation
-                                              consumedInitialHTMLLoad:&consumedInitialHTMLLoad];
-    if (consumedInitialHTMLLoad) self.allowingInitialHTMLNavigation = NO;
-    decisionHandler(policy);
-}
-
-- (void)webView:(WKWebView *)webView didStartProvisionalNavigation:(WKNavigation *)navigation {
-    if (![self isCurrentNavigation:navigation webView:webView]) return;
-    self.allowingInitialHTMLNavigation = NO;
+- (void)twitchEmbedSessionDidStartNavigation:(TWINTwitchEmbedSession *)session {
+    if (session != self.embedSession) return;
     [self.loadingIndicator startAnimating];
     [self setRetryButtonHidden:YES];
 }
 
-- (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
-    if (![self isCurrentNavigation:navigation webView:webView]) return;
+- (void)twitchEmbedSessionDidFinishNavigation:(TWINTwitchEmbedSession *)session {
+    if (session != self.embedSession) return;
     if (self.playerReady) {
         [self.loadingIndicator stopAnimating];
         [self setRetryButtonHidden:YES];
@@ -1678,9 +1654,8 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     [self.loadingIndicator startAnimating];
 }
 
-- (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
-    if (![self isCurrentNavigation:navigation webView:webView] || error.code == NSURLErrorCancelled) return;
-    self.allowingInitialHTMLNavigation = NO;
+- (void)twitchEmbedSession:(TWINTwitchEmbedSession *)session didFailProvisionalNavigationWithError:(NSError *)error {
+    if (session != self.embedSession) return;
     self.activeNavigation = nil;
     self.playerLoadGeneration++;
     self.playerReady = NO;
@@ -1695,8 +1670,8 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     [self setRetryButtonHidden:NO];
 }
 
-- (void)webView:(WKWebView *)webView didFailNavigation:(WKNavigation *)navigation withError:(NSError *)error {
-    if (![self isCurrentNavigation:navigation webView:webView] || error.code == NSURLErrorCancelled) return;
+- (void)twitchEmbedSession:(TWINTwitchEmbedSession *)session didFailNavigationWithError:(NSError *)error {
+    if (session != self.embedSession) return;
     self.activeNavigation = nil;
     self.playerLoadGeneration++;
     self.playerReady = NO;
@@ -1711,8 +1686,8 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     [self setRetryButtonHidden:NO];
 }
 
-- (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {
-    if (webView != self.webView) return;
+- (void)twitchEmbedSessionWebContentProcessDidTerminate:(TWINTwitchEmbedSession *)session {
+    if (session != self.embedSession) return;
     self.activeNavigation = nil;
     self.playerLoadGeneration++;
     self.playbackCommandGeneration += 1;
@@ -1731,6 +1706,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 - (void)adoptWebView:(WKWebView *)webView navigation:(WKNavigation *)navigation generation:(NSUInteger)generation videoID:(NSString *)videoID {
     self.webView = webView;
     self.activeNavigation = navigation;
+    [self.embedSession adoptNavigation:navigation];
     self.playerLoadGeneration = generation;
     self.videoID = [videoID copy];
     NSError *sourceError = nil;
@@ -1777,8 +1753,8 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     [NSLayoutConstraint deactivateConstraints:self.webViewConstraints];
     [root showMiniPlayerWithWebView:self.webView navigation:self.activeNavigation generation:self.playerLoadGeneration videoID:self.videoID channelName:self.channelName ?: @"Twitch" channelLogin:self.channelLogin ?: @""];
     [self removePlayerScriptBridge];
-    self.webView.navigationDelegate = nil;
-    self.webView.UIDelegate = nil;
+    [self.embedSession detach];
+    self.embedSession = nil;
     self.webView = nil;
     [self.navigationController popViewControllerAnimated:YES];
 }
@@ -1816,8 +1792,8 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             [NSLayoutConstraint deactivateConstraints:self.fullscreenButtonFullscreenConstraints];
         }
         [self removePlayerScriptBridge];
-        self.webView.navigationDelegate = nil;
-        self.webView.UIDelegate = nil;
+        [self.embedSession detach];
+        self.embedSession = nil;
         [self.webView stopLoading];
         [self.webView removeFromSuperview];
         [self.controlPanel removeFromSuperview];

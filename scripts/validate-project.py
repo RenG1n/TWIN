@@ -293,17 +293,19 @@ require("TWINLegacyWeakScriptMessageHandler" in bridge and "weak) id<WKScriptMes
 require("PLAYBACK_BLOCKED" in player and "OFFLINE" in player and "PLAYING" in player, "Twitch playback events must produce actionable UI states")
 require("schedulePlayerReadyTimeoutForGeneration" in player and "Twitch не ответил за 100 секунд" in player, "player must expose a bounded readiness timeout")
 require("fresh generation token" in player and "[self loadChannelWhenAvailable];" in player and "[self.webView reload];" not in player, "player retry must rebuild its hosted URL so JavaScript and native generation guards stay synchronized")
-require("WKNavigation *activeNavigation" in player and "isCurrentNavigation:navigation webView:webView" in player, "navigation callbacks must be bound to the active WKNavigation to ignore stale failures and completions")
-require("self.activeNavigation = [self.webView loadRequest:" in player and "https://reng1n.github.io/TWIN/" in player, "the active Twitch document must load from the hosted HTTPS player page and capture its WKNavigation identity")
+session = sources.get(APP / "UI" / "TWINTwitchEmbedSession.m", "")
+session_header = (APP / "UI" / "TWINTwitchEmbedSession.h").read_text(encoding="utf-8")
+require("TWINTwitchEmbedSession" in player and "TWINTwitchEmbedSessionDelegate" in player and "isCurrentNavigation:navigation webView:webView" in player, "player must delegate legacy Embed navigation lifecycle to the session component")
+require("[self.embedSession loadRequest:" in player and "https://reng1n.github.io/TWIN/" in player and "self.activeNavigation = self.embedSession.activeNavigation" in player, "the hosted Twitch document must load through the session and retain its WKNavigation identity")
 require("self.webView.userInteractionEnabled = YES" in player and "self.webView.accessibilityElementsHidden = NO" in player, "expanding mini-player must restore WebView interaction and accessibility")
 require("navigation:self.activeNavigation" in player and "self.miniPlayerNavigation" in root_controller, "mini-player transfer must preserve the active WKNavigation identity")
 require("navigation:(WKNavigation *)navigation" in root_controller, "mini-player controller must retain the document navigation identity while compacted")
-popup_navigation = player.split("- (WKWebView *)webView:(WKWebView *)webView createWebViewWithConfiguration", 1)[1].split("- (void)webView:(WKWebView *)webView decidePolicyForNavigationAction", 1)[0]
+popup_navigation = session.split("- (WKWebView *)webView:(WKWebView *)webView createWebViewWithConfiguration", 1)[1].split("- (void)webView:(WKWebView *)webView decidePolicyForNavigationAction", 1)[0]
 main_navigation_policy = legacy_embed_navigation
-require("Never allow target=_blank to replace the active video document" in popup_navigation and "loadRequest:navigationAction.request" not in popup_navigation and "return nil;" in popup_navigation, "Twitch popups must not replace the active video document")
+require("(void)configuration;" in popup_navigation and "(void)navigationAction;" in popup_navigation and "loadRequest:navigationAction.request" not in popup_navigation and "return nil;" in popup_navigation, "Twitch popups must not replace the active video document")
 require("targetFrame.isMainFrame" in main_navigation_policy and 'destinationURL.host.lowercaseString isEqualToString:@"reng1n.github.io"' in main_navigation_policy, "only the hosted HTTPS player page may navigate the WebView main frame; Twitch remains an HTTPS subframe")
-require("allowingInitialHTMLNavigation" in player and "loadRequest:" in player and "action.navigationType == WKNavigationTypeOther" in main_navigation_policy and "consumedInitialHTMLLoad" in player, "the initial hosted player navigation must be tracked for navigation policy")
-require("isSyntheticInitialLoad" in main_navigation_policy and "scheme.length == 0" in main_navigation_policy and "if (consumedInitialHTMLLoad) self.allowingInitialHTMLNavigation = NO;" in player, "only the first synthetic main-frame navigation may bypass the hosted HTTPS main-frame restriction")
+require("allowingInitialHTMLNavigation" in session and "loadRequest:" in session and "action.navigationType == WKNavigationTypeOther" in main_navigation_policy and "consumedInitialHTMLLoad" in session, "the initial hosted player navigation must be tracked by the session navigation policy")
+require("isSyntheticInitialLoad" in main_navigation_policy and "scheme.length == 0" in main_navigation_policy and "if (consumedInitialHTMLLoad) self.allowingInitialHTMLNavigation = NO;" in session, "only the first synthetic main-frame navigation may bypass the hosted HTTPS main-frame restriction")
 require("self.miniPlayerGeneration = generation;" in root_controller and "self.miniPlayerVideoID = [videoID copy];" in root_controller, "mini-player must preserve both the native page generation and active VOD ID")
 require("self.playerLoadGeneration = generation;" in player and "self.videoID = [videoID copy];" in player, "expanded mini-player must restore generation and VOD identity before reinstalling the event bridge")
 require("self.playerReady = YES" in player and "self.playerReady = NO" in player, "player readiness state must be tracked separately from page navigation")
@@ -311,8 +313,10 @@ require("playbackCommandInProgress" in player, "player controls must prevent ove
 require("schedulePlaybackCommandTimeout" in player and "12.0 * NSEC_PER_SEC" in player and "playbackCommandGeneration != commandGeneration" in player, "stalled Twitch Play/Stop JavaScript commands must release the disabled control with a generation-safe timeout")
 player_view_will_disappear = player.split("- (void)viewWillDisappear:", 1)[1].split("- (void)installPlayerScriptBridge", 1)[0]
 require("self.playbackCommandGeneration += 1;" in player_view_will_disappear and "self.playbackCommandInProgress = NO;" in player_view_will_disappear and "self.playButton.enabled = YES;" in player_view_will_disappear, "leaving the player screen must invalidate pending WebKit commands and release the Play/Stop control lock")
-webkit_termination = player.split("- (void)webViewWebContentProcessDidTerminate:", 1)[1].split("- (void)adoptWebView:", 1)[0]
+webkit_termination = player.split("- (void)twitchEmbedSessionWebContentProcessDidTerminate:", 1)[1].split("- (void)adoptWebView:", 1)[0]
 require("self.playbackCommandGeneration += 1;" in webkit_termination and "self.playbackCommandInProgress = NO;" in webkit_termination and "self.playButton.enabled = YES;" in webkit_termination, "WebKit process termination must invalidate pending commands and re-enable playback controls")
+session_webkit_termination = session.split("- (void)webViewWebContentProcessDidTerminate:", 1)[1].split("\n@end", 1)[0]
+require("if (webView != self.webView) return;" in session_webkit_termination and "self.activeNavigation = nil;" in session_webkit_termination and "self.allowingInitialHTMLNavigation = NO;" in session_webkit_termination and "[self.delegate twitchEmbedSessionWebContentProcessDidTerminate:self];" in session_webkit_termination, "Embed session must validate WebView identity, invalidate its navigation, and forward WebKit termination")
 retry_loading = player.split("- (void)retryLoading", 1)[1].split("- (BOOL)isCurrentNavigation", 1)[0]
 require("self.playbackCommandGeneration += 1;" in retry_loading and "self.playButton.enabled = YES;" in retry_loading, "player retry must invalidate stale playback commands and re-enable the native control")
 require("- (BOOL)isCurrentPlayerGeneration:(NSUInteger)generation webView:(WKWebView *)webView" in player, "player JavaScript callbacks must have a shared generation and WebView identity guard")
@@ -558,19 +562,19 @@ require("audio" in info.get("UIBackgroundModes", []), "TWIN must declare backgro
 release_workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
 version = info.get("CFBundleShortVersionString", "")
 require(version == "0.2.1", "marketing version must be TWIN 0.2.1")
-require(info.get("CFBundleVersion", "") == "10", "build number must be 10 for TWIN v0.2.1 Beta 9")
+require(info.get("CFBundleVersion", "") == "11", "build number must be 11 for TWIN v0.2.1 Beta 10")
 require("workflow_run:" in release_workflow and "TWIN iOS Build" in release_workflow, "release must be triggered by completion of the iOS build workflow")
 require("if: github.event.workflow_run.conclusion == 'success'" in release_workflow and "Publishing is intentionally disabled" not in release_workflow, "automatic IPA publication must run only after a successful native TWIN build")
 require("branches:\n      - main" in release_workflow, "release workflow must only accept main-branch builds")
-require("RELEASE_TAG: v0.2.1-beta9" in release_workflow and '--title "TWIN v0.2.1 Beta 9"' in release_workflow and "gh release create" in release_workflow, "Beta 9 must publish to its own new release tag")
+require("RELEASE_TAG: v0.2.1-beta10" in release_workflow and '--title "TWIN v0.2.1 Beta 10"' in release_workflow and "gh release create" in release_workflow, "Beta 10 must publish to its own new release tag")
 require("TARGET_SHA: ${{ github.event.workflow_run.head_sha }}" in release_workflow, "release must target the exact source commit that was built")
 require("BUILD_RUN_ID: ${{ github.event.workflow_run.id }}" in release_workflow, "release must download the artifact from the triggering iOS build")
 require("runs-on: ubuntu-latest" in release_workflow, "release publication should not wait for another macOS runner")
 require("verify-ipa.py" in release_workflow and "CFBundleShortVersionString" in release_workflow and "CFBundleVersion" in release_workflow, "release must verify IPA structure and exact app version")
-require('"0.2.1"' in release_workflow and '"10"' in release_workflow, "release must pin expected app version 0.2.1 build 10")
+require('"0.2.1"' in release_workflow and '"11"' in release_workflow, "release must pin expected app version 0.2.1 build 11")
 require("gh run download" in release_workflow and "TWIN_IPA_PATH" in release_workflow, "release must download and verify the macOS IPA artifact")
-require("v0.2.1-beta5" not in release_workflow and 'gh release view "$RELEASE_TAG"' in release_workflow and 'TAG_SHA="$(git rev-list -n 1 "$RELEASE_TAG")"' in release_workflow and 'if [ "$TAG_SHA" != "$TARGET_SHA" ]; then' in release_workflow and "Preserving the verified Beta 9 IPA." in release_workflow, "Beta 9 workflow must preserve its verified asset when a different commit triggers a later build")
-require("TWIN v0.2.1 Beta 9" in release_workflow and "TWIN v0.2.1 Beta 8" not in release_workflow and "if: github.event.workflow_run.conclusion == 'success'" in release_workflow, "release metadata must publish the new Beta 9 identity only after a successful build")
+require("v0.2.1-beta5" not in release_workflow and 'gh release view "$RELEASE_TAG"' in release_workflow and 'TAG_SHA="$(git rev-list -n 1 "$RELEASE_TAG")"' in release_workflow and 'if [ "$TAG_SHA" != "$TARGET_SHA" ]; then' in release_workflow and "Preserving the published asset." in release_workflow, "release workflow must preserve an existing asset when a different commit triggers a later build")
+require("TWIN v0.2.1 Beta 10" in release_workflow and "TWIN v0.2.1 Beta 9" not in release_workflow and "if: github.event.workflow_run.conclusion == 'success'" in release_workflow, "release metadata must publish the new Beta 10 identity only after a successful build")
 
 
 
@@ -581,7 +585,7 @@ load_channel_lifecycle = player.split("- (void)loadChannelWhenAvailable", 1)[1].
 require("self.isSeeking = NO;" in load_channel_lifecycle, "loading a different Twitch channel or VOD must clear the previous seek interaction state")
 require("self.isSeeking = NO;" in player_lifecycle, "leaving the player screen during a seek must release the timeline interaction state")
 require("self.isSeeking = NO;" in webkit_termination, "WebKit process termination must clear a pending seek before the player is retried")
-navigation_failures = player.split("- (void)webView:(WKWebView *)webView didFailProvisionalNavigation:", 1)[1].split("- (void)webViewWebContentProcessDidTerminate:", 1)[0]
+navigation_failures = player.split("- (void)twitchEmbedSession:(TWINTwitchEmbedSession *)session didFailProvisionalNavigationWithError:", 1)[1].split("- (void)twitchEmbedSessionWebContentProcessDidTerminate:", 1)[0]
 require(navigation_failures.count("self.isSeeking = NO;") == 2, "both provisional and committed navigation failures must clear stale seek state")
 
 timeline_begin = player.split("- (void)timelineTouchBegan:", 1)[1].split("- (void)timelineValueChanged:", 1)[0]
@@ -606,7 +610,7 @@ require("self.playbackCommandGeneration += 1;" in player_lifecycle and "self.pla
 player_pop_cleanup = player.split("- (void)viewDidDisappear:", 1)[1].split("- (void)dealloc", 1)[0]
 require("self.vodRequestGeneration += 1;" in player_pop_cleanup and "[self.webView stopLoading];" in player_pop_cleanup and "[self removePlayerScriptBridge];" in player_pop_cleanup, "popping the player must invalidate pending VOD requests and release WebKit loading and message-bridge resources")
 require("if (self.usesNativeHLS)" in player_pop_cleanup and "[self.nativeEngine stop];" in player_pop_cleanup, "normal native player dismissal must stop its owned engine, while a transferred nil engine remains untouched")
-webkit_termination = player.split("- (void)webViewWebContentProcessDidTerminate:", 1)[1].split("- (void)adoptWebView:", 1)[0]
+webkit_termination = player.split("- (void)twitchEmbedSessionWebContentProcessDidTerminate:", 1)[1].split("- (void)adoptWebView:", 1)[0]
 require("self.playerLoadGeneration++;" in webkit_termination and "self.playbackCommandGeneration += 1;" in webkit_termination and "self.playbackCommandInProgress = NO;" in webkit_termination, "WebKit process termination must invalidate both player loads and pending playback commands before retry")
 
 print(f"PASS: validated Info.plist, iOS 12 target, {len(objc_files)} Objective-C files, {len(selectors)} selector references, OAuth/chat invariants, and native fullscreen Twitch player configuration.")
@@ -642,11 +646,15 @@ require('TWINLegacyTwitchEmbedFactory newEmbedViewWithFrame:' in player, "legacy
 require('TWINLegacyTwitchEmbedFactory' in project and 'TWINLegacyTwitchEmbedFactory.m' in project, "isolated legacy Embed factory must be registered in the Xcode project")
 require('TWINLegacyTwitchEmbedBridge' in project and 'TWINLegacyTwitchEmbedBridge.m' in project, "isolated legacy Embed bridge must be registered in the Xcode project")
 require('TWINLegacyTwitchEmbedNavigationPolicy' in project and 'TWINLegacyTwitchEmbedNavigationPolicy.m' in project, "isolated Embed navigation policy must be registered in the Xcode project")
-require("TWINLegacyTwitchEmbedNavigationPolicy policyForNavigationAction:" in player and "allowingInitialHTMLLoad:self.allowingInitialHTMLNavigation" in player, "player controller must delegate Embed navigation decisions to the isolated policy")
+require("TWINTwitchEmbedSession" in project and "TWINTwitchEmbedSession.m" in project, "isolated Twitch Embed session must be registered in the Xcode project")
+require("WKNavigationDelegate, WKUIDelegate" not in player and "TWINTwitchEmbedSessionDelegate" in player, "player controller must no longer own WebKit navigation/UI delegate protocols")
+require("webView.navigationDelegate = self" in session and "webView.UIDelegate = self" in session and "self.delegate = nil" in session, "Embed session must own and detach its WebKit delegate lifecycle")
+require("[self.embedSession detach]" in player and "[self.embedSession adoptNavigation:navigation]" in player, "player must detach and restore the Embed session across navigation ownership changes")
+require("TWINLegacyTwitchEmbedNavigationPolicy policyForNavigationAction:" in session and "allowingInitialHTMLLoad:self.allowingInitialHTMLNavigation" in session, "session must delegate Embed navigation decisions to the isolated policy")
 require('BOOL isLocalWrapper = [scheme isEqualToString:@"https"]' in legacy_embed_navigation and 'destinationURL.host.lowercaseString isEqualToString:@"reng1n.github.io"' in legacy_embed_navigation, "legacy Embed navigation must keep top-level documents on the exact HTTPS hosted wrapper")
 require('if (!targetFrame || isMainFrame)' in legacy_embed_navigation and 'return allowed ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel;' in legacy_embed_navigation, "legacy Embed navigation must distinguish main-frame and subframe destinations and deny disallowed navigation")
-require('return nil;' in player[player.index('- (WKWebView *)webView:'):player.index('- (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:')], "legacy Embed must reject target=_blank popup creation")
-require('if (consumedInitialHTMLLoad) self.allowingInitialHTMLNavigation = NO;' in player, "the one-time synthetic initial navigation allowance must be consumed immediately")
+require('return nil;' in session[session.index('- (WKWebView *)webView:'):session.index('- (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:')], "legacy Embed session must reject target=_blank popup creation")
+require('if (consumedInitialHTMLLoad) self.allowingInitialHTMLNavigation = NO;' in session, "the one-time synthetic initial navigation allowance must be consumed immediately")
 
 legacy_bridge_header = (APP / "UI" / "TWINLegacyTwitchEmbedBridge.h").read_text(encoding="utf-8")
 require("+ (BOOL)readEventFromScriptMessage:" in legacy_bridge_header and "currentGeneration:(NSUInteger)currentGeneration" in legacy_bridge_header, "legacy Embed bridge must expose a typed event-validation boundary")
