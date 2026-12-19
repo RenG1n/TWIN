@@ -1497,6 +1497,8 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (void)retryLoading {
+    self.timelineSeekGeneration += 1;
+    self.isSeeking = NO;
     if (self.usesNativeHLS) {
         NSError *error = nil;
         if (![self.nativeEngine retryCurrentStream:&error]) {
