@@ -19,7 +19,6 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 #import "TWINEngineVideoView.h"
 #import "../Services/TWINTwitchAPIClient.h"
 #import <WebKit/WebKit.h>
-#import <SafariServices/SafariServices.h>
 
 @interface TWINWeakScriptMessageHandler : NSObject <WKScriptMessageHandler>
 @property (nonatomic, weak) id<WKScriptMessageHandler> delegate;
@@ -1445,10 +1444,15 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 
 - (void)openOfficialTwitchInSafari {
     if (self.usesNativeHLS) return;
+
     NSString *login = [self.channelLogin stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    NSURLComponents *components = [[NSURLComponents alloc] init];
-    components.scheme = @"https";
-    components.host = @"www.twitch.tv";
+    NSURLComponents *webComponents = [[NSURLComponents alloc] init];
+    webComponents.scheme = @"https";
+    webComponents.host = @"www.twitch.tv";
+
+    NSURLComponents *appComponents = [[NSURLComponents alloc] init];
+    appComponents.scheme = @"twitch";
+
     if (self.videoID.length > 0) {
         NSString *videoID = [self.videoID hasPrefix:@"v"] ? [self.videoID substringFromIndex:1] : self.videoID;
         NSCharacterSet *digits = [NSCharacterSet characterSetWithCharactersInString:@"0123456789"];
@@ -1456,25 +1460,49 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             self.statusLabel.text = @"Не удалось подготовить безопасную ссылку на запись Twitch.";
             return;
         }
-        components.path = [@"/videos/" stringByAppendingString:videoID];
+        webComponents.path = [@"/videos/" stringByAppendingString:videoID];
+        appComponents.host = @"video";
+        appComponents.path = [@"/v" stringByAppendingString:videoID];
     } else {
         NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"];
         if (login.length == 0 || [login rangeOfCharacterFromSet:[allowed invertedSet]].location != NSNotFound) {
             self.statusLabel.text = @"Не удалось подготовить безопасную ссылку на канал Twitch.";
             return;
         }
-        components.path = [@"/" stringByAppendingString:login];
+        webComponents.path = [@"/" stringByAppendingString:login];
+        appComponents.host = @"stream";
+        appComponents.path = [@"/" stringByAppendingString:login];
     }
 
-    NSURL *url = components.URL;
-    if (!url || ![url.scheme isEqualToString:@"https"] || ![url.host isEqualToString:@"www.twitch.tv"]) {
-        self.statusLabel.text = @"Не удалось открыть официальный сайт Twitch.";
+    NSURL *webURL = webComponents.URL;
+    NSURL *appURL = appComponents.URL;
+    if (!webURL || ![webURL.scheme isEqualToString:@"https"] ||
+        ![webURL.host isEqualToString:@"www.twitch.tv"] || !appURL) {
+        self.statusLabel.text = @"Не удалось подготовить официальную ссылку Twitch.";
         return;
     }
 
-    SFSafariViewController *browser = [[SFSafariViewController alloc] initWithURL:url];
-    browser.preferredControlTintColor = TWINColorPurple();
-    [self presentViewController:browser animated:YES completion:nil];
+    UIApplication *application = [UIApplication sharedApplication];
+    NSURL *probeURL = [NSURL URLWithString:@"twitch://open"];
+    if (probeURL && [application canOpenURL:probeURL]) {
+        [application openURL:appURL options:@{} completionHandler:^(BOOL success) {
+            if (!success) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [application openURL:webURL options:@{} completionHandler:nil];
+                });
+            }
+        }];
+        return;
+    }
+
+    [application openURL:webURL options:@{} completionHandler:^(BOOL success) {
+        if (!success) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                self.statusLabel.text = @"Не удалось открыть Twitch. Проверь подключение и наличие совместимого браузера.";
+                TWINRecordPlayerError(@"TWIN-P009", self.statusLabel.text);
+            });
+        }
+    }];
 }
 
 - (void)openChannelVideos {
