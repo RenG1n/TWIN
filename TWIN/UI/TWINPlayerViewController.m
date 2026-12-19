@@ -492,8 +492,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             [self.controlPanel.topAnchor constraintEqualToAnchor:self.playbackView.bottomAnchor constant:0.0],
             [self.controlPanel.leadingAnchor constraintEqualToAnchor:self.fullscreenSurface.leadingAnchor constant:8.0],
             [self.controlPanel.trailingAnchor constraintEqualToAnchor:self.fullscreenSurface.trailingAnchor constant:-8.0],
-            [self.controlPanel.heightAnchor constraintEqualToConstant:58.0],
-            [self.controlPanel.bottomAnchor constraintEqualToAnchor:self.fullscreenSurface.bottomAnchor]
+            [self.controlPanel.heightAnchor constraintEqualToConstant:58.0]
         ];
         self.fullscreenPlayButtonConstraints = @[
             [self.playButton.centerXAnchor constraintEqualToAnchor:self.playbackView.centerXAnchor],
