@@ -1635,6 +1635,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     [[NSUserDefaults standardUserDefaults] setBool:YES forKey:@"TWINLegacyTwitchEmbedEnabled"];
 
     UIView *placeholder = self.playbackView;
+    [NSLayoutConstraint deactivateConstraints:self.webViewConstraints ?: @[]];
     [placeholder removeFromSuperview];
     self.webView = [TWINLegacyTwitchEmbedFactory newEmbedViewWithFrame:CGRectZero];
     self.webView.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1651,7 +1652,6 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.playbackView = self.webView;
     [self.videoSurface addSubview:self.webView];
 
-    [NSLayoutConstraint deactivateConstraints:self.webViewConstraints ?: @[]];
     self.webViewConstraints = @[
         [self.webView.topAnchor constraintEqualToAnchor:self.videoSurface.topAnchor],
         [self.webView.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
