@@ -304,7 +304,7 @@ require("playbackCommandInProgress" in player, "player controls must prevent ove
 require("- (BOOL)isCurrentPlayerGeneration:(NSUInteger)generation webView:(WKWebView *)webView" in player, "player JavaScript callbacks must have a shared generation and WebView identity guard")
 require("isCurrentPlayerGeneration:stateGeneration webView:weakWebView" in player, "playback-state polling must ignore results from an older Twitch document")
 require("Не удалось восстановить видеоплеер Twitch. Нажми «Повторить загрузку»." in player and "WebKit content process may have exited while the player was" in player, "player polling must expose a retry path if WebKit terminated while the mini-player was active")
-require("isCurrentPlayerGeneration:commandGeneration webView:weakWebView" in player, "Play/Pause and Stop completions must not update a replacement stream")
+require("isCurrentPlayerGeneration:commandGeneration webView:weakWebView" in player, "Play/Stop completions must not update a replacement stream")
 require("isCurrentPlayerGeneration:qualityGeneration webView:qualityWebView" in player, "quality-change actions and completions must not target an older Twitch document")
 require("self.playButton.enabled = YES;" in player and "stopButton" not in player, "one shared Play/Stop button must recover after interrupted commands")
 require('queryItemWithName:@"generation"' in player and "eventGeneration.unsignedIntegerValue != self.playerLoadGeneration" in player, "hosted player URL and native bridge must retain the page generation guard")
@@ -319,6 +319,8 @@ require("new Twitch.Player" in player_page and "parent:[window.location.hostname
 require("var scale=1;" in player_page and "Math.min(1,window.innerWidth/400" not in player_page, "Twitch embed must retain its documented 400x300 CSS size instead of scaling below minimum on portrait iPhone")
 require("function loadDirectIframeFallback(reason)" in player_page and "'https://player.twitch.tv/?'+query.join('&')" in player_page, "Twitch player must provide the documented direct iframe fallback when the JavaScript SDK fails")
 require("PLAYER_FALLBACK_READY" in player and "PLAYER_FALLBACK_TIMEOUT" in player and "Резервный плеер Twitch загружен" in player, "native UI must handle direct iframe fallback readiness and timeout")
+require("self.playButton.hidden = YES;" in player and "Элементы управления Twitch останутся доступны." in player and "twinFallbackSetPlayback" not in player_page, "fallback mode must expose native Twitch iframe controls instead of pretending to control a cross-origin player")
+require("return self.isFullscreen ? UIInterfaceOrientationMaskLandscape" in player and "[UIViewController attemptRotationToDeviceOrientation]" in player and "UIInterfaceOrientationLandscapeLeft" in info.get("UISupportedInterfaceOrientations", []) and "UIInterfaceOrientationLandscapeRight" in info.get("UISupportedInterfaceOrientations", []), "fullscreen must request landscape while the app declares both landscape orientations")
 require('[livePill.topAnchor constraintEqualToAnchor:preview.topAnchor' in screen, "live badge must appear in the top-right overlay position")
 
 require("controlPanelInternalConstraints" in player and "fullscreenControlConstraints" in player, "fullscreen layout must preserve all custom player controls")
