@@ -347,7 +347,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     [self.retryButton setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
     self.retryButton.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
     [self.retryButton addTarget:self action:@selector(retryLoading) forControlEvents:UIControlEventTouchUpInside];
-    [self setRetryButtonHidden:YES];
+    self.retryButton.hidden = YES;
 
 
     [self.view addSubview:heading];
@@ -459,7 +459,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         // while fullscreen is active, but remember the latest requested state
         // so an error received in fullscreen is visible after exiting.
         self.retryButtonWasHidden = hidden;
-        [self setRetryButtonHidden:YES];
+        self.retryButton.hidden = YES;
         return;
     }
 
@@ -530,7 +530,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         self.chatButton.hidden = YES;
         self.vodButton.hidden = YES;
         self.safariButton.hidden = YES;
-        [self setRetryButtonHidden:YES];
+        self.retryButton.hidden = YES;
         self.loadingIndicator.hidden = YES;
     } else {
         self.fullscreen = NO;
