@@ -979,7 +979,7 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
     [self addHeader:@"Настройки" subtitle:@"Подключение Twitch, внешний вид и параметры приложения."];
     [self addSettingRow:@"Чат трансляций" detail:@"Выключен по умолчанию; разрешения Twitch для чата запрашиваются только при включённой настройке." key:@"TWINChatEnabled" defaultValue:NO];
     [self.contentStack addArrangedSubview:[self cardWithTitle:@"Воспроизведение и ресурсы"
-        detail:@"TWIN использует официальный встроенный плеер Twitch. Качество выбирается в меню самого плеера; публичный API Twitch не предоставляет TWIN прямой поток для отдельного нативного AVPlayer. Системный fullscreen зависит от WebKit и версии iOS."]];
+        detail:@"Основной интерфейс TWIN работает нативно на UIKit, а отдельный AVFoundation Engine воспроизводит разрешённые HLS-источники. Для Twitch публичный API не предоставляет прямой медиапоток, поэтому старый Embed отключён по умолчанию и доступен отдельно в разделе «Специальные возможности»."]];
     [self.contentStack addArrangedSubview:[self buildAppIconPicker]];
     [self.contentStack addArrangedSubview:[self buildTwitchClientIDCard]];
     [self.contentStack addArrangedSubview:[self buildErrorHistoryCard]];
