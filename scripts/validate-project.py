@@ -313,6 +313,7 @@ require("- (BOOL)isCurrentPlayerGeneration:(NSUInteger)generation webView:(WKWeb
 require("isCurrentPlayerGeneration:stateGeneration webView:weakWebView" in player, "playback-state polling must ignore results from an older Twitch document")
 require("Не удалось восстановить видеоплеер Twitch. Нажми «Повторить загрузку»." in player and "WebKit content process may have exited while the player was" in player, "player polling must expose a retry path if WebKit terminated while the mini-player was active")
 require("isCurrentPlayerGeneration:playerGeneration webView:weakWebView" in player and "self.playbackCommandGeneration != commandGeneration" in player, "Play/Stop completions must not update a replacement stream or overwrite a newer command")
+require('Не удалось остановить видео:' in player and '[self refreshPlaybackState];' in player.split('Не удалось остановить видео:', 1)[1].split('self.isPlaying = NO;', 1)[0], "failed Twitch Stop commands must reconcile the UI with the actual player state");
 require("isCurrentPlayerGeneration:qualityGeneration webView:qualityWebView" in player, "quality-change actions and completions must not target an older Twitch document")
 require("self.playButton.enabled = YES;" in player and "stopButton" not in player, "one shared Play/Stop button must recover after interrupted commands")
 require('queryItemWithName:@"generation"' in player and "eventGeneration.unsignedIntegerValue != self.playerLoadGeneration" in player, "hosted player URL and native bridge must retain the page generation guard")
