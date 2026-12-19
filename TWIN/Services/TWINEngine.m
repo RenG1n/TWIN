@@ -11,6 +11,8 @@ static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
 @property (nonatomic, assign) BOOL observingItemStatus;
 @property (nonatomic, assign) BOOL observingTimeControl;
 @property (nonatomic, strong) NSMutableArray *notificationObservers;
+@property (nonatomic, assign) BOOL audioSessionActivated;
+@property (nonatomic, assign) BOOL resumeAfterInterruption;
 @end
 
 @implementation TWINEngine
@@ -22,10 +24,10 @@ static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
 }
 
 - (BOOL)loadHLSURL:(NSURL *)URL error:(NSError **)error {
-    NSString *scheme = URL.scheme.lowercaseString;
-    BOOL validURL = [URL isKindOfClass:[NSURL class]] &&
+    NSString *scheme = [URL.scheme lowercaseString];
+    BOOL validURL = URL != nil &&
         ([scheme isEqualToString:@"https"] || [scheme isEqualToString:@"http"]) &&
-        URL.host.length > 0;
+        URL.host.length > 0 && URL.user.length == 0 && URL.password.length == 0;
     if (!validURL) {
         if (error) *error = [NSError errorWithDomain:TWINEngineErrorDomain code:1
             userInfo:@{NSLocalizedDescriptionKey: @"Источник должен быть корректным HTTP(S) URL."}];
@@ -88,6 +90,44 @@ static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
             [strongSelf setStateAndNotify:TWINEngineStateBuffering];
         }];
     [self.notificationObservers addObject:stalled];
+
+    AVAudioSession *audioSession = [AVAudioSession sharedInstance];
+    id interruption = [center addObserverForName:AVAudioSessionInterruptionNotification
+        object:audioSession queue:[NSOperationQueue mainQueue]
+        usingBlock:^(NSNotification *note) {
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf || strongSelf.item != newItem) return;
+            NSDictionary *info = note.userInfo ?: @{};
+            AVAudioSessionInterruptionType type = [info[AVAudioSessionInterruptionTypeKey] unsignedIntegerValue];
+            if (type == AVAudioSessionInterruptionTypeBegan) {
+                strongSelf.resumeAfterInterruption =
+                    (strongSelf.state == TWINEngineStatePlaying ||
+                     strongSelf.state == TWINEngineStateBuffering);
+                [strongSelf pause];
+            } else if (type == AVAudioSessionInterruptionTypeEnded) {
+                AVAudioSessionInterruptionOptions options =
+                    [info[AVAudioSessionInterruptionOptionKey] unsignedIntegerValue];
+                BOOL shouldResume = (options & AVAudioSessionInterruptionOptionShouldResume) != 0;
+                if (strongSelf.resumeAfterInterruption && shouldResume) {
+                    strongSelf.resumeAfterInterruption = NO;
+                    [strongSelf play];
+                }
+            }
+        }];
+    [self.notificationObservers addObject:interruption];
+
+    id routeChange = [center addObserverForName:AVAudioSessionRouteChangeNotification
+        object:audioSession queue:[NSOperationQueue mainQueue]
+        usingBlock:^(NSNotification *note) {
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf || strongSelf.item != newItem) return;
+            NSDictionary *info = note.userInfo ?: @{};
+            AVAudioSessionRouteChangeReason reason = [info[AVAudioSessionRouteChangeReasonKey] unsignedIntegerValue];
+            if (reason == AVAudioSessionRouteChangeReasonOldDeviceUnavailable) {
+                [strongSelf pause];
+            }
+        }];
+    [self.notificationObservers addObject:routeChange];
     return YES;
 }
 
@@ -137,11 +177,35 @@ static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
     [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
 }
 
+- (BOOL)activateAudioSessionWithError:(NSError **)error {
+    AVAudioSession *session = [AVAudioSession sharedInstance];
+    if (![session setCategory:AVAudioSessionCategoryPlayback
+                         mode:AVAudioSessionModeMoviePlayback
+                      options:AVAudioSessionCategoryOptionAllowAirPlay
+                        error:error]) {
+        return NO;
+    }
+    if (![session setActive:YES error:error]) {
+        return NO;
+    }
+    self.audioSessionActivated = YES;
+    return YES;
+}
+
 - (void)play {
     if (!self.player || self.state == TWINEngineStateFailed) return;
+    NSError *audioError = nil;
+    if (!self.audioSessionActivated && ![self activateAudioSessionWithError:&audioError]) {
+        NSError *reportedError = audioError ?: [NSError errorWithDomain:TWINEngineErrorDomain
+            code:4 userInfo:@{NSLocalizedDescriptionKey: @"Не удалось активировать аудиосессию."}];
+        [self failWithError:reportedError];
+        return;
+    }
     if (self.state == TWINEngineStateEnded) {
+        __weak typeof(self) weakSelf = self;
         [self seekToTime:0 completion:^(BOOL finished) {
-            if (finished) [self.player play];
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (finished && strongSelf.player) [strongSelf.player play];
         }];
         return;
     }
@@ -174,6 +238,12 @@ static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
     self.observingItemStatus = NO;
     self.player = nil;
     self.item = nil;
+    self.resumeAfterInterruption = NO;
+    if (self.audioSessionActivated) {
+        AVAudioSession *session = [AVAudioSession sharedInstance];
+        [session setActive:NO withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:nil];
+        self.audioSessionActivated = NO;
+    }
     [self setStateAndNotify:TWINEngineStateIdle];
 }
 
@@ -183,7 +253,32 @@ static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
         return;
     }
     NSTimeInterval safeSeconds = seconds;
-    if (self.duration > 0) safeSeconds = MIN(safeSeconds, self.duration);
+    if (self.duration > 0) {
+        safeSeconds = MIN(safeSeconds, self.duration);
+    } else {
+        NSArray<NSValue *> *ranges = self.item.seekableTimeRanges;
+        if (ranges.count == 0) {
+            if (completion) completion(NO);
+            return;
+        }
+        NSTimeInterval earliest = DBL_MAX;
+        NSTimeInterval latest = 0.0;
+        for (NSValue *value in ranges) {
+            CMTimeRange range = value.CMTimeRangeValue;
+            if (!CMTIME_IS_NUMERIC(range.start) || !CMTIME_IS_NUMERIC(range.duration)) continue;
+            NSTimeInterval start = CMTimeGetSeconds(range.start);
+            NSTimeInterval end = CMTimeGetSeconds(CMTimeRangeGetEnd(range));
+            if (isfinite(start) && isfinite(end)) {
+                earliest = MIN(earliest, start);
+                latest = MAX(latest, end);
+            }
+        }
+        if (earliest == DBL_MAX || latest <= earliest) {
+            if (completion) completion(NO);
+            return;
+        }
+        safeSeconds = MIN(MAX(safeSeconds, earliest), latest);
+    }
     CMTime target = CMTimeMakeWithSeconds(safeSeconds, NSEC_PER_SEC);
     [self.player seekToTime:target toleranceBefore:kCMTimeZero
         toleranceAfter:kCMTimeZero completionHandler:completion];
@@ -197,6 +292,26 @@ static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
 - (NSTimeInterval)currentTime {
     CMTime time = self.player.currentTime;
     return CMTIME_IS_NUMERIC(time) ? CMTimeGetSeconds(time) : 0;
+}
+
+- (BOOL)isLive {
+    if (!self.item) return NO;
+    CMTime time = self.item.duration;
+    return !CMTIME_IS_NUMERIC(time) || CMTIME_IS_INDEFINITE(time);
+}
+
+- (float)preferredPeakBitRate {
+    return self.item ? self.item.preferredPeakBitRate : 0.0f;
+}
+
+- (BOOL)setPreferredPeakBitRate:(float)bitRate error:(NSError **)error {
+    if (!self.item || !isfinite(bitRate) || bitRate < 0.0f) {
+        if (error) *error = [NSError errorWithDomain:TWINEngineErrorDomain code:5
+            userInfo:@{NSLocalizedDescriptionKey: @"Битрейт должен быть неотрицательным числом, а поток уже должен быть загружен."}];
+        return NO;
+    }
+    self.item.preferredPeakBitRate = bitRate;
+    return YES;
 }
 
 - (void)setStateAndNotify:(TWINEngineState)newState {

@@ -106,6 +106,7 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
 @property (nonatomic, strong) UIButton *playPauseButton;
 @property (nonatomic, strong) UIButton *stopButton;
 @property (nonatomic, strong) UIButton *fullscreenButton;
+@property (nonatomic, strong) UIButton *qualityButton;
 @property (nonatomic, strong) UIButton *loadButton;
 @property (nonatomic, strong) NSTimer *progressTimer;
 @property (nonatomic, assign) BOOL isSeeking;
@@ -194,10 +195,11 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
     self.loadButton = [self buttonWithTitle:@"Загрузить поток" primary:YES action:@selector(loadStream)];
     self.playPauseButton = [self buttonWithTitle:@"Play" primary:NO action:@selector(togglePlayback)];
     self.stopButton = [self buttonWithTitle:@"Stop" primary:NO action:@selector(stopPlayback)];
-    self.fullscreenButton = [self buttonWithTitle:@"Полный экран" primary:NO action:@selector(openFullscreen)];
+    self.fullscreenButton = [self buttonWithTitle:@"Экран" primary:NO action:@selector(openFullscreen)];
+    self.qualityButton = [self buttonWithTitle:@"Качество" primary:NO action:@selector(showQualityOptions)];
 
     UIStackView *transport = [[UIStackView alloc] initWithArrangedSubviews:@[
-        self.playPauseButton, self.stopButton, self.fullscreenButton
+        self.playPauseButton, self.stopButton, self.qualityButton, self.fullscreenButton
     ]];
     transport.axis = UILayoutConstraintAxisHorizontal;
     transport.spacing = 8.0;
@@ -333,6 +335,45 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
     self.durationLabel.text = @"0:00";
 }
 
+- (void)showQualityOptions {
+    if (!self.engine.player) {
+        self.statusLabel.text = @"Сначала загрузи видеопоток.";
+        return;
+    }
+
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Ограничение битрейта"
+        message:@"Это верхний предел качества. AVPlayer выберет доступный вариант HLS автоматически. Ноль — автоматический выбор без ограничения."
+        preferredStyle:UIAlertControllerStyleActionSheet];
+
+    NSArray<NSDictionary *> *options = @[
+        @{@"title": @"Авто", @"rate": @0},
+        @{@"title": @"Эконом · 350 Кбит/с", @"rate": @350000},
+        @{@"title": @"Стандарт · 800 Кбит/с", @"rate": @800000},
+        @{@"title": @"Высокое · 1,5 Мбит/с", @"rate": @1500000},
+        @{@"title": @"Максимум · 3 Мбит/с", @"rate": @3000000}
+    ];
+    for (NSDictionary *option in options) {
+        [sheet addAction:[UIAlertAction actionWithTitle:option[@"title"] style:UIAlertActionStyleDefault
+            handler:^(__unused UIAlertAction *action) {
+                NSError *error = nil;
+                float rate = [option[@"rate"] floatValue];
+                if (![self.engine setPreferredPeakBitRate:rate error:&error]) {
+                    self.statusLabel.text = error.localizedDescription ?: @"Не удалось изменить ограничение качества.";
+                    return;
+                }
+                self.statusLabel.text = rate == 0.0f
+                    ? @"Качество: автоматический выбор."
+                    : [NSString stringWithFormat:@"Установлен предел: %@.", option[@"title"]];
+            }]];
+    }
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
+    if (sheet.popoverPresentationController) {
+        sheet.popoverPresentationController.sourceView = self.qualityButton;
+        sheet.popoverPresentationController.sourceRect = self.qualityButton.bounds;
+    }
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+
 - (void)openFullscreen {
     if (!self.engine.player) {
         self.statusLabel.text = @"Сначала загрузи видеопоток.";
@@ -395,6 +436,12 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
 - (void)updatePlaybackProgress {
     NSTimeInterval duration = self.engine.duration;
     NSTimeInterval current = self.engine.currentTime;
+    if (self.engine.isLive) {
+        self.currentTimeLabel.text = @"LIVE";
+        self.durationLabel.text = @"";
+        self.seekSlider.enabled = NO;
+        return;
+    }
     self.currentTimeLabel.text = TWINEngineFormattedTime(current);
     self.durationLabel.text = TWINEngineFormattedTime(duration);
     self.seekSlider.enabled = duration > 0 && isfinite(duration);
@@ -408,13 +455,15 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
     self.playPauseButton.enabled = hasPlayer && state != TWINEngineStateFailed;
     self.stopButton.enabled = hasPlayer;
     self.fullscreenButton.enabled = hasPlayer;
-    self.seekSlider.enabled = hasPlayer && self.engine.duration > 0;
+    self.qualityButton.enabled = hasPlayer;
+    self.seekSlider.enabled = hasPlayer && !self.engine.isLive && self.engine.duration > 0;
 
     switch (state) {
         case TWINEngineStateIdle:
             self.playPauseButton.enabled = NO;
             self.stopButton.enabled = NO;
             self.fullscreenButton.enabled = NO;
+            self.qualityButton.enabled = NO;
             self.statusLabel.text = @"Остановлено. Вставь HTTPS-ссылку на разрешённый HLS-поток.";
             [self.playPauseButton setTitle:@"Play" forState:UIControlStateNormal];
             break;
@@ -423,7 +472,9 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
             [self.playPauseButton setTitle:@"Play" forState:UIControlStateNormal];
             break;
         case TWINEngineStateReady:
-            self.statusLabel.text = @"Поток подготовлен. Можно начинать просмотр.";
+            self.statusLabel.text = self.engine.isLive
+                ? @"Прямой эфир подготовлен. Можно начинать просмотр."
+                : @"Поток подготовлен. Можно начинать просмотр.";
             [self.playPauseButton setTitle:@"Play" forState:UIControlStateNormal];
             break;
         case TWINEngineStateBuffering:

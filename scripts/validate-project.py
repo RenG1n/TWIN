@@ -399,6 +399,18 @@ require('"AppIconPurpleStar" in alternates' in (ROOT / "scripts" / "verify-ipa.p
 require("actions/checkout@v7.0.1" in (ROOT / ".github" / "workflows" / "ios-build.yml").read_text(encoding="utf-8"), "build workflow must use the current Node 24-compatible checkout action")
 require("actions/upload-artifact@v7.0.2" in (ROOT / ".github" / "workflows" / "ios-build.yml").read_text(encoding="utf-8"), "build workflow must use the current Node 24-compatible artifact action")
 
+engine_header = (APP / "Services" / "TWINEngine.h").read_text(encoding="utf-8")
+engine_source = (APP / "Services" / "TWINEngine.m").read_text(encoding="utf-8")
+engine_demo = (APP / "UI" / "TWINEngineDemoViewController.m").read_text(encoding="utf-8")
+require("AVAudioSessionCategoryPlayback" in engine_source and "AVAudioSessionModeMoviePlayback" in engine_source, "native engine must activate a playback audio session for video sound")
+require("AVAudioSessionInterruptionNotification" in engine_source and "AVAudioSessionInterruptionOptionShouldResume" in engine_source, "native engine must handle audio interruptions and resume only when iOS permits")
+require("AVAudioSessionRouteChangeReasonOldDeviceUnavailable" in engine_source, "native engine must pause safely when the active audio output is removed")
+require("AVPlayerItemPlaybackStalledNotification" in engine_source and "TWINEngineStateBuffering" in engine_source, "native engine must report stalls as buffering rather than successful playback")
+require("- (BOOL)isLive" in engine_source and "CMTIME_IS_INDEFINITE" in engine_source, "native engine must identify live HLS streams with no finite duration")
+require("preferredPeakBitRate" in engine_header and "setPreferredPeakBitRate:" in engine_header and "preferredPeakBitRate = bitRate" in engine_source, "native engine must support a real AVPlayerItem peak-bitrate cap")
+require("Ограничение битрейта" in engine_demo and "setPreferredPeakBitRate:" in engine_demo, "native engine test screen must expose bitrate limits")
+require("if (self.engine.isLive)" in engine_demo and 'self.currentTimeLabel.text = @"LIVE";' in engine_demo, "live streams must not show a fake 0:00 duration or enable VOD seeking")
+
 release_workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
 version = info.get("CFBundleShortVersionString", "")
 require(version == "0.2.1", "marketing version must be TWIN 0.2.1")

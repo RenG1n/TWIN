@@ -26,6 +26,8 @@ typedef NS_ENUM(NSInteger, TWINEngineState) {
 @property (nonatomic, assign, readonly) TWINEngineState state;
 @property (nonatomic, assign, readonly) NSTimeInterval duration;
 @property (nonatomic, assign, readonly) NSTimeInterval currentTime;
+@property (nonatomic, assign, readonly, getter=isLive) BOOL live;
+@property (nonatomic, assign, readonly) float preferredPeakBitRate;
 
 // The caller is responsible for ensuring that the HLS URL is authorized for playback.
 - (BOOL)loadHLSURL:(NSURL *)URL error:(NSError * _Nullable * _Nullable)error;
@@ -33,6 +35,7 @@ typedef NS_ENUM(NSInteger, TWINEngineState) {
 - (void)pause;
 - (void)stop;
 - (void)seekToTime:(NSTimeInterval)seconds completion:(void (^)(BOOL finished))completion;
+- (BOOL)setPreferredPeakBitRate:(float)bitRate error:(NSError * _Nullable * _Nullable)error;
 @end
 
 NS_ASSUME_NONNULL_END
