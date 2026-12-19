@@ -527,6 +527,13 @@ require("TWIN v0.2.1 Beta 7" in release_workflow and "TWIN v0.2.1 Beta 6" not in
 
 player_lifecycle = player.split("- (void)viewWillDisappear:", 1)[1].split("- (void)installPlayerScriptBridge", 1)[0]
 require("[self.playbackTimer invalidate];" in player_lifecycle and "self.playbackTimer = nil;" in player_lifecycle, "player polling timer must stop whenever the player leaves the visible screen")
+
+load_channel_lifecycle = player.split("- (void)loadChannelWhenAvailable", 1)[1].split("- (BOOL)isActivePlayerScreen", 1)[0]
+require("self.isSeeking = NO;" in load_channel_lifecycle, "loading a different Twitch channel or VOD must clear the previous seek interaction state")
+require("self.isSeeking = NO;" in player_lifecycle, "leaving the player screen during a seek must release the timeline interaction state")
+require("self.isSeeking = NO;" in webkit_termination, "WebKit process termination must clear a pending seek before the player is retried")
+navigation_failures = player.split("- (void)webView:(WKWebView *)webView didFailProvisionalNavigation:", 1)[1].split("- (void)webViewWebContentProcessDidTerminate:", 1)[0]
+require(navigation_failures.count("self.isSeeking = NO;") == 2, "both provisional and committed navigation failures must clear stale seek state")
 require("self.playbackCommandGeneration += 1;" in player_lifecycle and "self.playbackCommandInProgress = NO;" in player_lifecycle and "self.playButton.enabled = YES;" in player_lifecycle, "leaving the player must unlock controls and invalidate any pending JavaScript command callback")
 player_pop_cleanup = player.split("- (void)viewDidDisappear:", 1)[1].split("- (void)dealloc", 1)[0]
 require("self.vodRequestGeneration += 1;" in player_pop_cleanup and "[self.webView stopLoading];" in player_pop_cleanup and "[self removePlayerScriptBridge];" in player_pop_cleanup, "popping the player must invalidate pending VOD requests and release WebKit loading and message-bridge resources")
