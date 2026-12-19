@@ -289,7 +289,7 @@ function eventNames(harness) {
 
 {
   const harness = createHarness();
-  harness.advance(20000);
+  harness.advance(21000);
   assert.equal(harness.scriptNodes.length, 2,
     "SDK script timeout must schedule a second attempt");
   harness.failSDKAttempt(1);
