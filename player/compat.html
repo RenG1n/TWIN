@@ -119,6 +119,9 @@
   function clearRuntime(){
     if(readyTimer){clearTimeout(readyTimer);readyTimer=null;}
     if(observer){observer.disconnect();observer=null;}
+    if(currentPlayer&&typeof currentPlayer.pause==='function'){
+      try{currentPlayer.pause();}catch(error){}
+    }
     if(scriptNode&&scriptNode.parentNode){scriptNode.parentNode.removeChild(scriptNode);}
     scriptNode=null;
     currentPlayer=null;
@@ -167,7 +170,6 @@
   function prepareStage(){
     clearRuntime();
     fitPlayer();
-    window.addEventListener('resize',fitPlayer);
   }
 
   function showDirectIframe(){
