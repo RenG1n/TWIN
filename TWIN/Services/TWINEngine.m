@@ -9,6 +9,21 @@ static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
 static const NSTimeInterval TWINEngineBufferingTimeout = 30.0;
 static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
 
+// Twitch video must stay inside the official Embed player. Reject known Twitch
+// media/CDN hosts at the native engine boundary so future callers cannot
+// accidentally route Twitch streams through AVPlayer.
+static BOOL TWINEngineIsTwitchMediaHost(NSString *host) {
+    NSString *normalizedHost = [[host lowercaseString] stringByTrimmingCharactersInSet:
+        [NSCharacterSet characterSetWithCharactersInString:@"."]];
+    NSArray<NSString *> *blockedDomains = @[@"twitch.tv", @"ttvnw.net", @"twitchcdn.net"];
+    for (NSString *domain in blockedDomains) {
+        if ([normalizedHost isEqualToString:domain]) return YES;
+        NSString *suffix = [@"." stringByAppendingString:domain];
+        if ([normalizedHost hasSuffix:suffix]) return YES;
+    }
+    return NO;
+}
+
 @interface TWINEngine ()
 @property (nonatomic, strong, readwrite) AVPlayer *player;
 @property (nonatomic, strong) AVPlayerItem *item;
@@ -64,6 +79,12 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
     if (!validURL) {
         if (error) *error = [NSError errorWithDomain:TWINEngineErrorDomain code:1
             userInfo:@{NSLocalizedDescriptionKey: @"Источник должен быть корректным HTTP(S) URL."}];
+        return NO;
+    }
+    if (TWINEngineIsTwitchMediaHost(URL.host)) {
+        if (error) *error = [NSError errorWithDomain:TWINEngineErrorDomain code:8
+            userInfo:@{NSLocalizedDescriptionKey:
+                @"Для видео Twitch требуется официальный Embed-плеер. AVPlayer принимает только разрешённые сторонние HLS-источники."}];
         return NO;
     }
 
