@@ -1124,7 +1124,8 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         self.playButton.hidden = YES;
         if (![self.nativeEngine loadHLSURL:self.authorizedHLSURL error:&error]) {
             self.statusLabel.text = error.localizedDescription ?: @"Не удалось загрузить HLS-источник.";
-            TWINRecordPlayerError(@"TWIN-E001", self.statusLabel.text);
+            BOOL blockedTwitchSource = [error.domain isEqualToString:@"com.rengin.twin.engine"] && error.code == 8;
+            TWINRecordPlayerError(blockedTwitchSource ? @"TWIN-E005" : @"TWIN-E001", self.statusLabel.text);
             [self.loadingIndicator stopAnimating];
             [self setRetryButtonHidden:NO];
             return;
