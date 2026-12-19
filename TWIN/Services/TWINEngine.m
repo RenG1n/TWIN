@@ -26,6 +26,7 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
 @property (nonatomic, assign) NSUInteger stateNotificationGeneration;
 @property (nonatomic, assign) NSUInteger playbackIntentGeneration;
 @property (nonatomic, assign) BOOL resumeAfterAutomaticRecovery;
+@property (nonatomic, assign) NSTimeInterval recoveryResumeTime;
 @property (nonatomic, copy, readwrite) NSString *nowPlayingTitle;
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *remoteCommandRegistrations;
 @property (nonatomic, strong, nullable) id periodicTimeObserver;
@@ -70,9 +71,11 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
     BOOL isSameSource = self.sourceURL && [self.sourceURL isEqual:URL];
     NSUInteger recoveryAttempts = isSameSource ? self.automaticRecoveryAttempts : 0;
     BOOL shouldResumeAfterRecovery = isSameSource && self.resumeAfterAutomaticRecovery;
+    NSTimeInterval recoveryResumeTime = isSameSource ? self.recoveryResumeTime : 0.0;
     [self stop];
     self.automaticRecoveryAttempts = recoveryAttempts;
     self.resumeAfterAutomaticRecovery = shouldResumeAfterRecovery;
+    self.recoveryResumeTime = recoveryResumeTime;
     self.sourceURL = [URL copy];
     [self setStateAndNotify:TWINEngineStatePreparing];
 
@@ -190,9 +193,22 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
             if (observedItem.status == AVPlayerItemStatusReadyToPlay) {
                 if (self.state == TWINEngineStatePreparing) {
                     BOOL shouldResume = self.resumeAfterAutomaticRecovery;
+                    NSTimeInterval resumeTime = self.recoveryResumeTime;
                     self.resumeAfterAutomaticRecovery = NO;
+                    self.recoveryResumeTime = 0.0;
                     [self setStateAndNotify:TWINEngineStateReady];
-                    if (shouldResume) [self play];
+                    if (shouldResume) {
+                        if (resumeTime > 0.5) {
+                            NSUInteger intentGeneration = self.playbackIntentGeneration;
+                            [self seekToTime:resumeTime completion:^(__unused BOOL finished) {
+                                if (self.item != observedItem ||
+                                    self.playbackIntentGeneration != intentGeneration) return;
+                                [self play];
+                            }];
+                        } else {
+                            [self play];
+                        }
+                    }
                 }
             } else if (observedItem.status == AVPlayerItemStatusFailed) {
                 NSError *failure = observedItem.error ?: [NSError errorWithDomain:TWINEngineErrorDomain
@@ -305,6 +321,13 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
     NSUInteger nextAttempt = self.automaticRecoveryAttempts + 1;
     self.automaticRecoveryAttempts = nextAttempt;
     self.resumeAfterAutomaticRecovery = shouldResume;
+    CMTime recoveryPosition = self.player.currentTime;
+    CMTime itemDuration = item.duration;
+    BOOL isLiveSource = !CMTIME_IS_NUMERIC(itemDuration) || CMTIME_IS_INDEFINITE(itemDuration);
+    NSTimeInterval recoverySeconds = CMTIME_IS_NUMERIC(recoveryPosition)
+        ? CMTimeGetSeconds(recoveryPosition) : 0.0;
+    self.recoveryResumeTime = shouldResume && !isLiveSource &&
+        isfinite(recoverySeconds) && recoverySeconds > 0.5 ? recoverySeconds : 0.0;
 
     NSError *reloadError = nil;
     if (![self loadHLSURL:URL error:&reloadError]) {
@@ -328,6 +351,7 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
     }
     self.automaticRecoveryAttempts = 0;
     self.resumeAfterAutomaticRecovery = NO;
+    self.recoveryResumeTime = 0.0;
     return [self loadHLSURL:URL error:error];
 }
 
@@ -377,6 +401,7 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
 - (void)pause {
     self.playbackIntentGeneration += 1;
     self.resumeAfterAutomaticRecovery = NO;
+    self.recoveryResumeTime = 0.0;
     self.resumeAfterInterruption = NO;
     [self cancelBufferingTimeout];
     [self.player pause];
@@ -411,6 +436,7 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
     self.resumeAfterInterruption = NO;
     self.automaticRecoveryAttempts = 0;
     self.resumeAfterAutomaticRecovery = NO;
+    self.recoveryResumeTime = 0.0;
     if (self.periodicTimeObserver && oldPlayer) {
         [oldPlayer removeTimeObserver:self.periodicTimeObserver];
         self.periodicTimeObserver = nil;
