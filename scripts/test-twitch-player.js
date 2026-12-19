@@ -11,7 +11,7 @@ const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)];
 assert.ok(scripts.length, "player/index.html must contain its runtime script");
 const source = scripts[scripts.length - 1][1];
 
-function createHarness() {
+function createHarness(search = "?channel=test_channel&generation=17", width = 375, height = 260) {
   let nextTimer = 1;
   let now = 0;
   const timers = new Map();
@@ -86,7 +86,7 @@ function createHarness() {
   };
 
   const document = {
-    documentElement: { clientWidth: 375, clientHeight: 260 },
+    documentElement: { clientWidth: width, clientHeight: height },
     head,
     getElementById(id) { return id === "twin-player" ? root : null; },
     querySelector(selector) { return root.querySelector(selector); },
@@ -137,10 +137,10 @@ function createHarness() {
 
   let Twitch = null;
   const window = {
-    innerWidth: 375,
-    innerHeight: 260,
+    innerWidth: width,
+    innerHeight: height,
     location: {
-      search: "?channel=test_channel&generation=17",
+      search,
       hostname: "reng1n.github.io"
     },
     Twitch: null,
@@ -170,16 +170,17 @@ function createHarness() {
     messages,
     scriptNodes,
     iframeNodes,
+    get playerTransform() { return root.style.transform; },
     advance,
     get player() { return playerInstance || window.twinPlayer; },
-    loadSDK() {
+    loadSDK(expectPlayer = true) {
       assert.equal(scriptNodes.length, 1, "initial SDK script should be appended");
       Twitch = { Player: FakePlayer };
       window.Twitch = Twitch;
       context.Twitch = Twitch;
       scriptNodes[0].onload();
       playerInstance = window.twinPlayer;
-      assert.ok(playerInstance, "SDK load should create the Twitch player");
+      if (expectPlayer) assert.ok(playerInstance, "SDK load should create the Twitch player");
     },
     failSDKAttempt(index) {
       assert.ok(scriptNodes[index], "expected SDK retry script to exist");
@@ -198,7 +199,18 @@ function eventNames(harness) {
   assert.ok(eventNames(harness).includes("SCRIPT_LOADED"));
   assert.ok(eventNames(harness).includes("LAYOUT_SMALL"));
   assert.equal(harness.player.options.channel, "test_channel");
+  assert.equal(harness.player.options.autoplay, false,
+    "Twitch playback must wait for an explicit user action");
+  assert.equal(harness.player.options.width, 400);
+  assert.equal(harness.player.options.height, 300);
+  assert.equal(harness.player.options.parent[0], "reng1n.github.io",
+    "Twitch Embed must receive the hosted parent hostname");
   harness.player.emit("READY");
+  ["PLAY", "PLAYING", "PAUSE", "ENDED", "OFFLINE", "ONLINE", "PLAYBACK_BLOCKED", "SEEK"]
+    .forEach(event => harness.player.emit(event));
+  for (const event of ["PLAY", "PLAYING", "PAUSE", "ENDED", "OFFLINE", "ONLINE", "PLAYBACK_BLOCKED", "SEEK"]) {
+    assert.ok(eventNames(harness).includes(event), event + " must reach the native bridge");
+  }
   assert.equal(harness.window.twinPlayerReady, true);
   assert.ok(eventNames(harness).includes("READY"));
   assert.ok(harness.messages.every(message => message.generation === 17),
@@ -241,4 +253,90 @@ function eventNames(harness) {
   assert.equal(eventNames(harness).filter(name => name === "PLAYER_FALLBACK_READY").length, 1);
 }
 
-console.log("PASS: Twitch player SDK ready, READY timeout fallback, SDK retry limit, generation tagging, and honest iframe load reporting.");
+
+{
+  const harness = createHarness("?video=123456789&generation=29");
+  harness.loadSDK();
+  assert.equal(harness.player.options.video, "v123456789",
+    "VOD IDs must be passed to Twitch as video IDs");
+  assert.equal(harness.player.options.channel, undefined,
+    "VOD playback must not be initialized as a channel");
+  harness.player.emit("READY");
+  assert.ok(harness.messages.every(message => message.generation === 29),
+    "VOD bridge messages must retain their own generation");
+}
+
+{
+  const harness = createHarness("?generation=31");
+  harness.loadSDK(false);
+  assert.ok(eventNames(harness).includes("PLAYER_ERROR"),
+    "missing channel and VOD identifiers must fail clearly");
+  assert.equal(harness.iframeNodes.length, 0,
+    "invalid player input must not create an iframe");
+}
+
+{
+  const harness = createHarness();
+  harness.loadSDK();
+  harness.advance(30000);
+  const fallback = harness.iframeNodes[harness.iframeNodes.length - 1];
+  fallback.onerror();
+  assert.ok(eventNames(harness).includes("PLAYER_FALLBACK_ERROR"),
+    "fallback iframe network errors must be reported");
+  harness.advance(30000);
+  assert.equal(eventNames(harness).filter(name => name === "PLAYER_FALLBACK_TIMEOUT").length, 0,
+    "iframe error must cancel its fallback timeout");
+}
+
+{
+  const harness = createHarness();
+  harness.loadSDK();
+  harness.advance(30000);
+  const fallback = harness.iframeNodes[harness.iframeNodes.length - 1];
+  fallback.onload();
+  harness.advance(30000);
+  assert.equal(eventNames(harness).filter(name => name === "PLAYER_FALLBACK_TIMEOUT").length, 0,
+    "iframe load must cancel the fallback timeout");
+}
+
+{
+  const harness = createHarness();
+  harness.advance(21000);
+  assert.equal(harness.scriptNodes.length, 2,
+    "SDK script timeout must schedule a second attempt");
+  harness.failSDKAttempt(1);
+  harness.advance(2000);
+  assert.equal(harness.scriptNodes.length, 3,
+    "a later SDK error must preserve the bounded retry sequence");
+  harness.failSDKAttempt(2);
+  assert.ok(eventNames(harness).includes("PLAYER_FALLBACK_LOADING"),
+    "SDK timeout followed by failures must reach fallback");
+}
+
+
+{
+  const portrait = createHarness("?channel=test_channel&generation=2", 375, 260);
+  portrait.loadSDK();
+  assert.match(portrait.playerTransform, /scale\(0\.8666/,
+    "portrait layout must scale the 400x300 player to fit the 260pt viewport height");
+}
+
+{
+  const landscape = createHarness("?channel=test_channel&generation=3", 667, 375);
+  landscape.loadSDK();
+  assert.match(landscape.playerTransform, /scale\(1\)/,
+    "landscape layout with at least 400x300 points must not shrink the player");
+}
+
+{
+  const harness = createHarness("?video=987654321&generation=44");
+  harness.loadSDK();
+  harness.advance(30000);
+  const fallback = harness.iframeNodes[harness.iframeNodes.length - 1];
+  assert.match(fallback.src, /video=v987654321/,
+    "VOD fallback must preserve the video ID");
+  assert.match(fallback.src, /parent=reng1n\.github\.io/,
+    "VOD fallback must preserve the Twitch parent hostname");
+}
+
+console.log("PASS: channel/VOD startup, event bridge, parent/autoplay settings, portrait/landscape fit, invalid input, SDK retry/timeout, iframe fallback errors/timeouts, and generation tagging.");
