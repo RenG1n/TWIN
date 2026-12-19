@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
   <meta name="referrer" content="origin">
   <title>TWIN Player</title>
-  <!-- Published by the TWIN GitHub Pages deployment workflow. -->
   <style>
     html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}
     #twin-player{position:absolute;left:50%;top:50%;width:400px;height:300px;transform:translate(-50%,-50%);transform-origin:center center;background:#000}
@@ -37,7 +36,6 @@
           }
         }catch(e){}
       }
-      window.onerror=function(message){notify('PAGE_ERROR',message);};
       function fitPlayer(){
         var scale=Math.min(1,window.innerWidth/400,window.innerHeight/300);
         var box=document.getElementById('twin-player');
@@ -46,7 +44,7 @@
       }
       function createPlayer(){
         try{
-          if(!window.Twitch||!window.Twitch.Player){notify('PLAYER_ERROR','Библиотека Twitch загрузилась, но Twitch.Player недоступен.');return;}
+          if(!window.Twitch||!window.Twitch.Player){notify('PLAYER_ERROR','Библиотека Twitch загружена, но Twitch.Player недоступен.');return;}
           if(!channel&&!video){notify('PLAYER_ERROR','Не указан Twitch-канал или ID записи.');return;}
           var options={width:400,height:300,parent:[window.location.hostname],autoplay:false,muted:false,allowfullscreen:true,theme:'dark'};
           if(video){options.video='v'+video.replace(/^v/,'');}else{options.channel=channel;}
@@ -79,6 +77,48 @@
           },30000);
         }catch(error){notify('PLAYER_ERROR',error&&error.message?error.message:error);}
       }
+      function loadDirectIframeFallback(reason){
+        if(!channel&&!video){
+          finished=true;
+          notify('PLAYER_ERROR','Нельзя открыть резервный Twitch-плеер: не указан канал или видео.');
+          return;
+        }
+        finished=true;
+        clearTimeout(scriptTimer);
+        if(activeScript&&activeScript.parentNode)activeScript.parentNode.removeChild(activeScript);
+        activeScript=null;
+        notify('PLAYER_FALLBACK_LOADING','JavaScript API Twitch недоступен. Открываем резервный iframe-плеер. Причина: '+reason);
+        var query=[];
+        if(video){query.push('video='+encodeURIComponent('v'+video.replace(/^v/,'')));}else{query.push('channel='+encodeURIComponent(channel));}
+        query.push('parent='+encodeURIComponent(window.location.hostname));
+        query.push('autoplay=false');
+        query.push('muted=false');
+        query.push('width=400');
+        query.push('height=300');
+        var frame=document.createElement('iframe');
+        frame.setAttribute('title','Twitch video player');
+        frame.setAttribute('allowfullscreen','');
+        frame.setAttribute('webkitallowfullscreen','');
+        frame.setAttribute('allow','autoplay; fullscreen; picture-in-picture');
+        frame.setAttribute('frameborder','0');
+        frame.src='https://player.twitch.tv/?'+query.join('&');
+        var fallbackTimer=setTimeout(function(){
+          notify('PLAYER_FALLBACK_TIMEOUT','Twitch iframe не подтвердил загрузку за 30 секунд.');
+        },30000);
+        frame.onload=function(){
+          clearTimeout(fallbackTimer);
+          notify('PLAYER_FALLBACK_READY','Резервный iframe Twitch загрузил документ. Это ещё не подтверждает воспроизведение видео.');
+        };
+        frame.onerror=function(){
+          clearTimeout(fallbackTimer);
+          notify('PLAYER_FALLBACK_ERROR','Не удалось загрузить резервный iframe Twitch.');
+        };
+        var root=document.getElementById('twin-player');
+        root.innerHTML='';
+        root.appendChild(frame);
+        fitPlayer();
+        window.addEventListener('resize',fitPlayer);
+      }
       function failScriptLoad(reason){
         if(finished)return;
         clearTimeout(scriptTimer);
@@ -89,8 +129,7 @@
           setTimeout(loadScript,1000*scriptAttempt);
           return;
         }
-        finished=true;
-        notify('PLAYER_ERROR','Не удалось загрузить библиотеку Twitch Embed после '+MAX_SCRIPT_ATTEMPTS+' попыток. Последняя ошибка: '+reason+'. Проверь DNS, VPN, фильтрацию player.twitch.tv и дату/время устройства.');
+        loadDirectIframeFallback(reason);
       }
       function loadScript(){
         if(finished||window.Twitch&&window.Twitch.Player){createPlayer();return;}
