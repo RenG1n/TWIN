@@ -40,6 +40,7 @@ static BOOL TWINEngineIsTwitchMediaHost(NSString *host) {
 @property (nonatomic, assign) NSUInteger recoveryStabilityGeneration;
 @property (nonatomic, assign) NSUInteger stateNotificationGeneration;
 @property (nonatomic, assign) NSUInteger playbackIntentGeneration;
+@property (nonatomic, assign) BOOL playbackRequested;
 @property (nonatomic, assign) BOOL resumeAfterAutomaticRecovery;
 @property (nonatomic, assign) NSTimeInterval recoveryResumeTime;
 @property (nonatomic, copy, readwrite) NSString *nowPlayingTitle;
@@ -97,6 +98,7 @@ static BOOL TWINEngineIsTwitchMediaHost(NSString *host) {
     self.automaticRecoveryAttempts = recoveryAttempts;
     self.resumeAfterAutomaticRecovery = shouldResumeAfterRecovery;
     self.recoveryResumeTime = recoveryResumeTime;
+    self.playbackRequested = shouldResumeAfterRecovery;
     self.sourceURL = [URL copy];
     [self setStateAndNotify:TWINEngineStatePreparing];
 
@@ -127,6 +129,7 @@ static BOOL TWINEngineIsTwitchMediaHost(NSString *host) {
         usingBlock:^(__unused NSNotification *note) {
             __strong typeof(weakSelf) strongSelf = weakSelf;
             if (strongSelf && strongSelf.item == newItem) {
+                strongSelf.playbackRequested = NO;
                 [strongSelf cancelBufferingTimeout];
                 [strongSelf setStateAndNotify:TWINEngineStateEnded];
             }
@@ -172,8 +175,7 @@ static BOOL TWINEngineIsTwitchMediaHost(NSString *host) {
             if (type == AVAudioSessionInterruptionTypeBegan) {
                 // iOS deactivates the session during an interruption; force play to reactivate it.
                 strongSelf.audioSessionActivated = NO;
-                BOOL shouldResume = (strongSelf.state == TWINEngineStatePlaying ||
-                                     strongSelf.state == TWINEngineStateBuffering);
+                BOOL shouldResume = strongSelf.playbackRequested;
                 [strongSelf pause];
                 // Preserve automatic resume only for the interruption itself.
                 // A later explicit user pause clears this intent.
@@ -247,6 +249,15 @@ static BOOL TWINEngineIsTwitchMediaHost(NSString *host) {
                 self.state == TWINEngineStateEnded) return;
             switch (observedPlayer.timeControlStatus) {
                 case AVPlayerTimeControlStatusPlaying:
+                    // A queued AVPlayer status update can arrive after the user paused.
+                    // User intent is authoritative; never let a stale Playing event
+                    // restart the engine's visible state after an explicit pause.
+                    if (!self.playbackRequested) {
+                        [observedPlayer pause];
+                        [self cancelBufferingTimeout];
+                        [self cancelRecoveryBudgetReset];
+                        break;
+                    }
                     [self cancelBufferingTimeout];
                     [self scheduleRecoveryBudgetResetForItem:self.item];
                     self.resumeAfterAutomaticRecovery = NO;
@@ -254,6 +265,13 @@ static BOOL TWINEngineIsTwitchMediaHost(NSString *host) {
                     break;
                 case AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate:
                     [self cancelRecoveryBudgetReset];
+                    // Preparation and paused items may briefly report Waiting.
+                    // Do not turn that into a network stall or an automatic retry
+                    // until a user/system playback request is actually active.
+                    if (!self.playbackRequested) {
+                        [self cancelBufferingTimeout];
+                        break;
+                    }
                     [self setStateAndNotify:TWINEngineStateBuffering];
                     [self scheduleBufferingTimeoutForItem:self.item];
                     break;
@@ -337,8 +355,7 @@ static BOOL TWINEngineIsTwitchMediaHost(NSString *host) {
     }
 
     // Do not autoplay a source that failed before the user pressed Play.
-    BOOL shouldResume = (self.state == TWINEngineStatePlaying ||
-                         self.state == TWINEngineStateBuffering);
+    BOOL shouldResume = self.playbackRequested;
     NSUInteger nextAttempt = self.automaticRecoveryAttempts + 1;
     self.automaticRecoveryAttempts = nextAttempt;
     self.resumeAfterAutomaticRecovery = shouldResume;
@@ -401,6 +418,7 @@ static BOOL TWINEngineIsTwitchMediaHost(NSString *host) {
         return;
     }
     [self installRemoteControls];
+    self.playbackRequested = YES;
 
     NSUInteger intentGeneration = ++self.playbackIntentGeneration;
     if (self.state == TWINEngineStateEnded) {
@@ -420,6 +438,7 @@ static BOOL TWINEngineIsTwitchMediaHost(NSString *host) {
 }
 
 - (void)pause {
+    self.playbackRequested = NO;
     self.playbackIntentGeneration += 1;
     self.resumeAfterAutomaticRecovery = NO;
     self.recoveryResumeTime = 0.0;
@@ -430,6 +449,7 @@ static BOOL TWINEngineIsTwitchMediaHost(NSString *host) {
 }
 
 - (void)stop {
+    self.playbackRequested = NO;
     self.playbackIntentGeneration += 1;
     [self cancelBufferingTimeout];
     [self cancelRecoveryBudgetReset];
