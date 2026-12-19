@@ -37,6 +37,9 @@ jobs:
           PY
           node --check /tmp/twin-player-inline.js
 
+      - name: Test Twitch player runtime and fallback behavior
+        run: node scripts/test-twitch-player.js
+
   build:
     name: Build TWIN for iOS
     needs: validate
