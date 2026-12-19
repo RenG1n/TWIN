@@ -339,6 +339,7 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
 
 - (void)pause {
     self.resumeAfterAutomaticRecovery = NO;
+    [self cancelBufferingTimeout];
     [self.player pause];
     [self updateNowPlayingInfo];
 }
@@ -579,7 +580,9 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
 }
 
 - (void)failWithError:(NSError *)error {
-    [self cancelBufferingTimeout];
+    // Drop the failed AVPlayer item, time observer, remote commands and audio session.
+    // sourceURL is intentionally retained so Retry can build a fresh item.
+    [self stop];
     [self setStateAndNotify:TWINEngineStateFailed];
     dispatch_async(dispatch_get_main_queue(), ^{
         [self.delegate twinEngine:self didFailWithError:error];

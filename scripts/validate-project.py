@@ -435,6 +435,10 @@ require("[strongSelf attemptAutomaticRecoveryForItem:newItem error:failure]" in 
 require("isSameSource" in engine_source and "recoveryAttempts" in engine_source and "shouldResumeAfterRecovery" in engine_source, "same-source recovery must preserve its retry budget and previous playback intent across item replacement")
 require("if (shouldResume) [self play];" in engine_source and "BOOL shouldResume = (self.state == TWINEngineStatePlaying" in engine_source and "self.automaticRecoveryAttempts = 0;" in engine_source, "the engine must resume only when playback was previously requested and reset the budget after successful playback")
 require("self.resumeAfterAutomaticRecovery = NO;" in engine_source.split("- (void)pause", 1)[1].split("- (void)stop", 1)[0], "a user pause must cancel pending automatic resume");
+require("[self cancelBufferingTimeout];" in engine_source.split("- (void)pause", 1)[1].split("- (void)stop", 1)[0], "a user pause must synchronously cancel the stalled-stream reconnect timer")
+require("[self stop];" in engine_source.split("- (void)failWithError:", 1)[1].split("- (void)dealloc", 1)[0], "a terminal playback failure must release AVPlayer, periodic observers, audio session and remote command targets before manual retry")
+require("self.sourceURL = [URL copy];" in engine_source and "[self stop];" in engine_source.split("- (void)failWithError:", 1)[1].split("- (void)dealloc", 1)[0], "terminal cleanup must preserve the last accepted source URL for manual retry")
+
 
 require("UIActivityIndicatorView" in engine_demo and "self.loadingIndicator startAnimating" in engine_demo and "self.loadingIndicator stopAnimating" in engine_demo, "engine test screen must show and stop its video loading indicator with engine state")
 require("TWIN-E004" in engine_demo and "error.code == 7" in engine_demo and "TWIN-E004" in readme, "30-second buffering timeout must have a distinct documented error code")
