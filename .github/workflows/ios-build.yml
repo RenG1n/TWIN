@@ -51,6 +51,9 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
+      - name: Test typed playback source factories
+        run: python3 scripts/test-playback-source.py
+
       - name: Prepare app icon assets
         run: python3 scripts/prepare-app-icons.py
 
