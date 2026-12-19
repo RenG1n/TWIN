@@ -1590,7 +1590,7 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
 }
 
 - (void)settingChanged:(UISwitch *)sender {
-    NSArray<NSString *> *keys = @[@"TWINChatEnabled"];
+    NSArray<NSString *> *keys = @[@"TWINChatEnabled", @"TWINLegacyTwitchEmbedEnabled"];
     NSInteger index = sender.tag - 1;
     if (index < 0 || index >= (NSInteger)keys.count) return;
 
