@@ -672,14 +672,15 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (void)userContentController:(WKUserContentController *)userContentController didReceiveScriptMessage:(WKScriptMessage *)message {
-    if (![message.name isEqualToString:@"twinPlayer"] || ![message.body isKindOfClass:[NSDictionary class]]) return;
-    NSDictionary *payload = (NSDictionary *)message.body;
-    NSString *event = [payload[@"event"] isKindOfClass:[NSString class]] ? payload[@"event"] : @"";
-    NSNumber *eventGeneration = [payload[@"generation"] isKindOfClass:[NSNumber class]] ? payload[@"generation"] : nil;
-    if (event.length == 0 || !eventGeneration) return;
+    NSString *event = nil;
+    NSDictionary *payload = nil;
+    if (![TWINLegacyTwitchEmbedBridge readEventFromScriptMessage:message
+                                               currentGeneration:self.playerLoadGeneration
+                                                       eventName:&event
+                                                         payload:&payload]) return;
 
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (!self.isViewLoaded || !self.view.window || eventGeneration.unsignedIntegerValue != self.playerLoadGeneration) return;
+        if (!self.isViewLoaded || !self.view.window || ![event isKindOfClass:[NSString class]]) return;
         if ([event isEqualToString:@"SCRIPT_LOADING"]) {
             [self.loadingIndicator startAnimating];
             self.statusLabel.text = [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : @"Загружаем библиотеку Twitch…";

@@ -322,8 +322,8 @@ require("isCurrentPlayerGeneration:playerGeneration webView:weakWebView" in play
 require('Не удалось остановить видео:' in player and '[self refreshPlaybackState];' in player.split('Не удалось остановить видео:', 1)[1].split('self.isPlaying = NO;', 1)[0], "failed Twitch Stop commands must reconcile the UI with the actual player state");
 require("isCurrentPlayerGeneration:qualityGeneration webView:qualityWebView" in player, "quality-change actions and completions must not target an older Twitch document")
 require("self.playButton.enabled = YES;" in player and "stopButton" not in player, "one shared Play/Stop button must recover after interrupted commands")
-require('queryItemWithName:@"generation"' in player and "eventGeneration.unsignedIntegerValue != self.playerLoadGeneration" in player, "hosted player URL and native bridge must retain the page generation guard")
-require("eventGeneration.unsignedIntegerValue != self.playerLoadGeneration" in player, "stale Twitch player events must not mutate the active player UI");
+require('queryItemWithName:@"generation"' in player and "currentGeneration:self.playerLoadGeneration" in player and "rawGeneration" in bridge and "unsignedIntegerValue] != currentGeneration" in bridge, "hosted player URL and isolated bridge must retain the page generation guard")
+require("readEventFromScriptMessage:message" in player and "currentGeneration:self.playerLoadGeneration" in player, "stale Twitch player events must be rejected before they can mutate the active player UI");
 require("removePlayerScriptBridge" in player and "viewDidDisappear" in player, "player event handlers must be removed during teardown")
 
 require("mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone" in legacy_embed_factory and "autoplay:false" in player_page, "legacy Embed must preserve its explicit Play control without automatic playback")
@@ -643,3 +643,8 @@ require('TWINLegacyTwitchEmbedFactory' in project and 'TWINLegacyTwitchEmbedFact
 require('TWINLegacyTwitchEmbedBridge' in project and 'TWINLegacyTwitchEmbedBridge.m' in project, "isolated legacy Embed bridge must be registered in the Xcode project")
 require('TWINLegacyTwitchEmbedNavigationPolicy' in project and 'TWINLegacyTwitchEmbedNavigationPolicy.m' in project, "isolated Embed navigation policy must be registered in the Xcode project")
 require("TWINLegacyTwitchEmbedNavigationPolicy policyForNavigationAction:" in player and "allowingInitialHTMLLoad:self.allowingInitialHTMLNavigation" in player, "player controller must delegate Embed navigation decisions to the isolated policy")
+
+legacy_bridge_header = (APP / "UI" / "TWINLegacyTwitchEmbedBridge.h").read_text(encoding="utf-8")
+require("+ (BOOL)readEventFromScriptMessage:" in legacy_bridge_header and "currentGeneration:(NSUInteger)currentGeneration" in legacy_bridge_header, "legacy Embed bridge must expose a typed event-validation boundary")
+require("rawGeneration" in bridge and "unsignedIntegerValue] != currentGeneration" in bridge and "rawEvent" in bridge and "isKindOfClass:[NSDictionary class]" in bridge, "legacy Embed bridge must reject malformed, empty and stale-generation script events before forwarding")
+require("[TWINLegacyTwitchEmbedBridge readEventFromScriptMessage:message" in player and "currentGeneration:self.playerLoadGeneration" in player, "player UI must receive only bridge-validated events for its current load generation")
