@@ -765,19 +765,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         if (!self.nativeEngine || !self.isViewLoaded || !self.view.window) return;
         self.isPlaying = (self.nativeEngine.state == TWINEngineStatePlaying ||
                           self.nativeEngine.state == TWINEngineStateBuffering);
-        self.isVOD = !self.nativeEngine.isLive;
-        self.playbackDuration = self.nativeEngine.duration;
-        self.timelineSlider.hidden = self.nativeEngine.isLive;
-        self.timelineSlider.enabled = !self.nativeEngine.isLive && self.nativeEngine.duration > 0.0;
-        if (!self.isSeeking) {
-            self.timeLabel.text = self.nativeEngine.isLive ? @"LIVE" :
-                [NSString stringWithFormat:@"%@ / %@", [self formattedTime:self.nativeEngine.currentTime],
-                 [self formattedTime:self.nativeEngine.duration]];
-            if (!self.nativeEngine.isLive && self.nativeEngine.duration > 0.0) {
-                self.timelineSlider.maximumValue = MAX(1.0, self.nativeEngine.duration);
-                self.timelineSlider.value = MIN(self.nativeEngine.duration, MAX(0.0, self.nativeEngine.currentTime));
-            }
-        }
+        [self updateNativeTimelineControlsForState:self.nativeEngine.state];
         return;
     }
     if (!self.webView || !self.isViewLoaded || !self.view.window) return;
@@ -1151,9 +1139,44 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.vodButton.hidden = YES;
     self.safariButton.hidden = YES;
     self.miniPlayerButton.hidden = NO;
-    self.timelineSlider.hidden = self.nativeEngine.isLive;
-    self.timelineSlider.enabled = !self.nativeEngine.isLive && self.nativeEngine.duration > 0.0;
-    self.timeLabel.text = self.nativeEngine.isLive ? @"LIVE" : @"0:00 / --:--";
+    [self updateNativeTimelineControlsForState:self.nativeEngine.state];
+}
+
+- (void)updateNativeTimelineControlsForState:(TWINEngineState)state {
+    TWINEngine *engine = self.nativeEngine;
+    NSTimeInterval duration = engine.duration;
+
+    BOOL stateHasMedia = state != TWINEngineStateIdle &&
+        state != TWINEngineStatePreparing &&
+        state != TWINEngineStateFailed;
+    BOOL isLive = engine && stateHasMedia && engine.isLive;
+    BOOL hasSeekableTimeline = engine && stateHasMedia &&
+        !engine.isLive && isfinite(duration) && duration > 0.0;
+
+    // A native VOD timeline is only useful once AVPlayerItem exposes a finite
+    // duration. Until then, do not show a dead 0:00 scrubber on small screens.
+    self.isVOD = hasSeekableTimeline;
+    self.playbackDuration = hasSeekableTimeline ? duration : 0.0;
+    self.timelineSlider.hidden = !hasSeekableTimeline;
+    self.timelineSlider.enabled = hasSeekableTimeline;
+
+    if (!self.isSeeking) {
+        if (hasSeekableTimeline) {
+            self.timelineSlider.maximumValue = MAX(1.0, duration);
+            self.timelineSlider.value = MIN(duration, MAX(0.0, engine.currentTime));
+        } else {
+            self.timelineSlider.value = 0.0;
+        }
+
+        if (isLive) {
+            self.timeLabel.text = @"LIVE";
+        } else if (hasSeekableTimeline) {
+            self.timeLabel.text = [NSString stringWithFormat:@"%@ / %@",
+                [self formattedTime:engine.currentTime], [self formattedTime:duration]];
+        } else {
+            self.timeLabel.text = @"--:-- / --:--";
+        }
+    }
 }
 
 - (void)twinEngine:(TWINEngine *)engine didChangeState:(TWINEngineState)state {
@@ -1162,19 +1185,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         self.playerReady = (state != TWINEngineStateIdle && state != TWINEngineStatePreparing &&
                             state != TWINEngineStateFailed);
         self.isPlaying = (state == TWINEngineStatePlaying || state == TWINEngineStateBuffering);
-        self.isVOD = !engine.isLive;
-        self.playbackDuration = engine.duration;
-        self.timelineSlider.hidden = engine.isLive;
-        self.timelineSlider.enabled = !engine.isLive && engine.duration > 0.0;
-        if (!self.isSeeking) {
-            self.timeLabel.text = engine.isLive ? @"LIVE" :
-                [NSString stringWithFormat:@"%@ / %@", [self formattedTime:engine.currentTime],
-                 [self formattedTime:engine.duration]];
-            if (!engine.isLive && engine.duration > 0.0) {
-                self.timelineSlider.maximumValue = MAX(1.0, engine.duration);
-                self.timelineSlider.value = MIN(engine.duration, MAX(0.0, engine.currentTime));
-            }
-        }
+        [self updateNativeTimelineControlsForState:state];
         if (state == TWINEngineStatePreparing || state == TWINEngineStateBuffering) {
             [self.loadingIndicator startAnimating];
         } else {

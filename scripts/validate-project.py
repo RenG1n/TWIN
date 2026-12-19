@@ -422,6 +422,9 @@ require("configureForAuthorizedHLSURL:" in player_header and "usesNativeHLS" in 
 require("TWINEngineVideoView" in player and "self.playbackView = self.nativeVideoView;" in player, "shared player must render authorized HLS through AVPlayerLayer")
 require("self.playbackView.topAnchor" in player and "[self.fullscreenSurface addSubview:self.playbackView]" in player, "fullscreen layout must host Twitch WebKit or the native AVPlayer view")
 require("[self.nativeEngine seekToTime:target" in player and "[self.nativeEngine setPreferredPeakBitRate:" in player, "shared HLS player must route timeline and bitrate controls to the native engine")
+native_timeline_helper = player.split("- (void)updateNativeTimelineControlsForState:", 1)[1].split("- (void)twinEngine:", 1)[0]
+require("state != TWINEngineStatePreparing" in native_timeline_helper and "state != TWINEngineStateIdle" in native_timeline_helper and "state != TWINEngineStateFailed" in native_timeline_helper and "!engine.isLive" in native_timeline_helper and "isfinite(duration)" in native_timeline_helper and "duration > 0.0" in native_timeline_helper and "self.timelineSlider.hidden = !hasSeekableTimeline;" in native_timeline_helper, "native HLS seek controls must stay hidden until a finite VOD duration is known")
+require(player.count("[self updateNativeTimelineControlsForState:") == 3 and 'self.timeLabel.text = @"LIVE";' in native_timeline_helper and 'self.timeLabel.text = @"--:-- / --:--";' in native_timeline_helper, "native timeline UI must share consistent LIVE, preparing and VOD states across load, delegate and refresh paths")
 require("Открыть в общем плеере TWIN" in engine_demo and "configureForAuthorizedHLSURL:" in engine_demo, "HLS tester must open the common player shell")
 root_header = (APP / "UI" / "TWINRootTabBarController.h").read_text(encoding="utf-8")
 root = (APP / "UI" / "TWINRootTabBarController.m").read_text(encoding="utf-8")
