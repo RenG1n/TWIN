@@ -39,6 +39,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 @property (nonatomic, strong) TWINEngineVideoView *nativeVideoView;
 @property (nonatomic, copy) NSURL *authorizedHLSURL;
 @property (nonatomic, assign) BOOL usesNativeHLS;
+@property (nonatomic, assign) BOOL usesLegacyTwitchEmbed;
 @property (nonatomic, strong) WKNavigation *activeNavigation;
 @property (nonatomic, assign) BOOL allowingInitialHTMLNavigation;
 @property (nonatomic, assign) NSUInteger vodRequestGeneration;
@@ -137,7 +138,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         }
     }
 
-    if (self.usesNativeHLS) return;
+    if (self.usesNativeHLS || !self.usesLegacyTwitchEmbed) return;
     CGSize viewportSize = self.videoSurface.bounds.size;
     BOOL belowTwitchMinimum = (viewportSize.width < 400.0 || viewportSize.height < 300.0);
     if (belowTwitchMinimum == self.playerViewportBelowTwitchMinimum) return;
@@ -198,7 +199,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         self.nativeVideoView.backgroundColor = [UIColor blackColor];
         self.playbackView = self.nativeVideoView;
         [self.videoSurface addSubview:self.playbackView];
-    } else {
+    } else if (self.usesLegacyTwitchEmbed) {
         WKWebViewConfiguration *configuration = [[WKWebViewConfiguration alloc] init];
         WKUserContentController *userContentController = [[WKUserContentController alloc] init];
         configuration.userContentController = userContentController;
@@ -225,6 +226,14 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         self.webView.scrollView.backgroundColor = [UIColor blackColor];
         self.webView.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
         [self.videoSurface addSubview:self.playbackView];
+    } else {
+        // Native Twitch UI is intentionally independent from the legacy WebKit Embed.
+        // AVPlayer can be used only when a supported, authorized media source exists.
+        UIView *nativePlaceholder = [[UIView alloc] initWithFrame:CGRectZero];
+        nativePlaceholder.translatesAutoresizingMaskIntoConstraints = NO;
+        nativePlaceholder.backgroundColor = [UIColor blackColor];
+        self.playbackView = nativePlaceholder;
+        [self.videoSurface addSubview:nativePlaceholder];
     }
 
     self.controlPanel = [[UIView alloc] initWithFrame:CGRectZero];
@@ -476,6 +485,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (void)toggleFullscreen {
+    if (!self.usesNativeHLS && !self.usesLegacyTwitchEmbed) return;
     if (!self.isFullscreen) {
         self.retryButtonWasHidden = self.retryButton.hidden;
         self.fullscreen = YES;
@@ -859,6 +869,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (void)togglePlayback {
+    if (!self.usesNativeHLS && !self.usesLegacyTwitchEmbed) return;
     if (self.usesNativeHLS) {
         if (!self.nativeEngine || self.playbackCommandInProgress) return;
         if (self.nativeEngine.playbackRequested) {
@@ -932,6 +943,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (void)stopPlayback {
+    if (!self.usesNativeHLS && !self.usesLegacyTwitchEmbed) return;
     if (self.usesNativeHLS) {
         if (!self.nativeEngine || self.playbackCommandInProgress) return;
         [self.nativeEngine pause];
@@ -1183,18 +1195,21 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     switch (source.type) {
         case TWINPlaybackSourceTypeTwitchChannel:
             self.usesNativeHLS = NO;
+            self.usesLegacyTwitchEmbed = [[NSUserDefaults standardUserDefaults] boolForKey:@"TWINLegacyTwitchEmbedEnabled"];
             self.channelLogin = source.channelLogin ?: @"";
             self.videoID = nil;
             self.authorizedHLSURL = nil;
             return YES;
         case TWINPlaybackSourceTypeTwitchVOD:
             self.usesNativeHLS = NO;
+            self.usesLegacyTwitchEmbed = [[NSUserDefaults standardUserDefaults] boolForKey:@"TWINLegacyTwitchEmbedEnabled"];
             self.channelLogin = source.channelLogin ?: @"";
             self.videoID = source.videoID;
             self.authorizedHLSURL = nil;
             return YES;
         case TWINPlaybackSourceTypeAuthorizedHLS:
             self.usesNativeHLS = YES;
+            self.usesLegacyTwitchEmbed = NO;
             self.authorizedHLSURL = source.URL;
             self.channelLogin = @"";
             self.videoID = nil;
@@ -1337,6 +1352,18 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 - (void)loadChannelWhenAvailable {
     if (self.usesNativeHLS) {
         [self loadAuthorizedHLSStream];
+        return;
+    }
+    if (!self.usesLegacyTwitchEmbed) {
+        self.playerReady = NO;
+        self.isPlaying = NO;
+        self.playButton.hidden = YES;
+        self.fullscreenButton.hidden = YES;
+        self.miniPlayerButton.hidden = YES;
+        [self setRetryButtonHidden:YES];
+        [self.loadingIndicator stopAnimating];
+        self.statusLabel.text = @"Нативный режим TWIN включён. Для Twitch пока нет доступного публичного прямого источника видео; включи «Устаревший Twitch Embed» в специальных возможностях, если хочешь проверить прежний плеер.";
+        TWINRecordPlayerError(@"TWIN-P008", @"Native Twitch playback source is not available through the supported public API.");
         return;
     }
     NSError *sourceError = nil;
@@ -1545,6 +1572,10 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (void)retryLoading {
+    if (!self.usesNativeHLS && !self.usesLegacyTwitchEmbed) {
+        [self loadChannelWhenAvailable];
+        return;
+    }
     self.timelineSeekGeneration += 1;
     self.isSeeking = NO;
     if (self.usesNativeHLS) {
