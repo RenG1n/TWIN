@@ -79,8 +79,7 @@ function createHarness() {
       return node;
     },
     removeChild(node) {
-      const index = scriptNodes.indexOf(node);
-      if (index >= 0) scriptNodes.splice(index, 1);
+      // Keep scriptNodes as an append-only history so retry counts remain observable.
       node.parentNode = null;
       return node;
     }
