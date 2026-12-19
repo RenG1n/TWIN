@@ -411,6 +411,8 @@ require("runs-on: ubuntu-latest" in release_workflow, "release publication shoul
 require("verify-ipa.py" in release_workflow and "CFBundleShortVersionString" in release_workflow and "CFBundleVersion" in release_workflow, "release must verify IPA structure and exact app version")
 require('"0.2.1"' in release_workflow and '"7"' in release_workflow, "release must pin expected app version 0.2.1 build 7")
 require("gh run download" in release_workflow and "TWIN_IPA_PATH" in release_workflow, "release must download and verify the macOS IPA artifact")
+require('gh release edit "$RELEASE_TAG" --title "TWIN v0.2.1 Beta 5"' in release_workflow, "existing Beta 5 release metadata must be corrected without overwriting an IPA pinned to another commit")
+require("Updating release metadata only and preserving the previously verified IPA." in release_workflow, "release workflow must preserve the already verified asset when only correcting metadata")
 
 
 print(f"PASS: validated Info.plist, iOS 12 target, {len(objc_files)} Objective-C files, {len(selectors)} selector references, OAuth/chat invariants, and native fullscreen Twitch player configuration.")
