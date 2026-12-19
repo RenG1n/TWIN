@@ -1379,10 +1379,16 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         self.settingsButton.hidden = YES;
         self.timelineSlider.hidden = YES;
         self.timeLabel.hidden = YES;
-        [self setRetryButtonHidden:YES];
         [self.loadingIndicator stopAnimating];
-        self.statusLabel.text = @"Нативный режим включён. Для просмотра Twitch включи «Устаревший Twitch Embed» в специальных возможностях."; 
-        self.statusLabel.accessibilityLabel = @"Нативный режим TWIN включён. Для Twitch пока нет доступного публичного прямого источника видео. Устаревший Twitch Embed можно включить в специальных возможностях для проверки совместимости.";
+        self.statusLabel.text = @"Для Twitch пока нет совместимого прямого источника видео. Можно попробовать официальный встроенный плеер или открыть эфир отдельно.";
+        self.statusLabel.accessibilityLabel = @"TWIN использует официальный Twitch Embed. Попробуй встроенный плеер или открой трансляцию в Twitch или Safari.";
+        self.safariButton.hidden = NO;
+        [self.safariButton setTitle:@"↗ Twitch / Safari" forState:UIControlStateNormal];
+        [self.retryButton setTitle:@"Попробовать встроенный плеер Twitch" forState:UIControlStateNormal];
+        self.retryButton.accessibilityLabel = @"Попробовать официальный встроенный плеер Twitch";
+        [self.retryButton removeTarget:self action:@selector(retryLoading) forControlEvents:UIControlEventTouchUpInside];
+        [self.retryButton addTarget:self action:@selector(enableLegacyTwitchEmbedForCurrentSession) forControlEvents:UIControlEventTouchUpInside];
+        [self setRetryButtonHidden:NO];
         TWINRecordPlayerError(@"TWIN-P008", @"Native Twitch playback source is not available through the supported public API.");
         return;
     }
@@ -1618,6 +1624,17 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     chat.channelLogin = self.channelLogin ?: @"";
     chat.modalPresentationStyle = UIModalPresentationFullScreen;
     [self presentViewController:chat animated:YES completion:nil];
+}
+
+- (void)enableLegacyTwitchEmbedForCurrentSession {
+    if (self.usesNativeHLS) return;
+    self.usesLegacyTwitchEmbed = YES;
+    [[NSUserDefaults standardUserDefaults] setBool:YES forKey:@"TWINLegacyTwitchEmbedEnabled"];
+    [self.retryButton removeTarget:self action:@selector(enableLegacyTwitchEmbedForCurrentSession) forControlEvents:UIControlEventTouchUpInside];
+    [self.retryButton addTarget:self action:@selector(retryLoading) forControlEvents:UIControlEventTouchUpInside];
+    [self.retryButton setTitle:@"Повторить подключение" forState:UIControlStateNormal];
+    self.statusLabel.text = @"Включаем официальный встроенный плеер Twitch…";
+    [self loadChannelWhenAvailable];
 }
 
 - (void)retryLoading {
