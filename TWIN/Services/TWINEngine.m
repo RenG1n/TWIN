@@ -74,7 +74,7 @@ static BOOL TWINEngineIsTwitchMediaHost(NSString *host) {
 - (BOOL)loadHLSURL:(NSURL *)URL error:(NSError **)error {
     NSString *scheme = [URL.scheme lowercaseString];
     BOOL validURL = URL != nil &&
-        ([scheme isEqualToString:@"https"] || [scheme isEqualToString:@"http"]) &&
+        ([scheme isEqualToString:@"https"]) &&
         URL.host.length > 0 && URL.user.length == 0 && URL.password.length == 0;
     if (!validURL) {
         if (error) *error = [NSError errorWithDomain:TWINEngineErrorDomain code:1
