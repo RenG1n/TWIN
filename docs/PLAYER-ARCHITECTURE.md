@@ -31,6 +31,16 @@ These endpoints are not documented as providing a supported direct HLS playback 
 
 The current TWIN implementation follows this approach: hosted wrapper, SDK retries, direct iframe fallback, and native UIKit controls outside the Twitch embed. Twitch documents a minimum embedded player size of 400×300 pixels. On narrow iPhone 6 layouts, TWIN should guide the user to landscape rather than shrink the embed below that minimum.
 
+## Legacy iOS compatibility boundary
+
+Twitch's current [supported browsers guidance](https://help.twitch.tv/s/article/supported-browsers) officially lists current browser releases and warns that other browsers may work without a guarantee that every feature will operate correctly. It does not list the legacy Safari/WebKit bundled with iOS 12.5.8 as a supported browser. This does not prove that the official Embed player cannot work on iPhone 6, but it means TWIN cannot claim official compatibility with that legacy WebKit version.
+
+Twitch also requires embedded video windows to be at least 400×300 pixels. TWIN keeps the embed's CSS layout box at 400×300 and scales only its visual presentation to fit the narrow screen; the user must still be able to access Twitch's own controls and fullscreen flow.
+
+GitHub Actions verifies source contracts, the hosted wrapper's JavaScript behavior, and the iOS build. It cannot verify that Twitch's live service, current Embed SDK, or media codecs work inside the physical iPhone 6 / iOS 12.5.8 WebKit runtime. The final acceptance test must therefore be performed on that device and confirm both picture and audio for at least 60 seconds. A timeout or fallback iframe load is not counted as successful playback.
+
+If the current Twitch Embed SDK is incompatible with iOS 12, TWIN must show a clear compatibility/network diagnostic and retain the supported Embed path. It must not bypass Twitch's player requirement by extracting private HLS URLs or sending Twitch media to AVPlayer.
+
 ## Where AVPlayer is allowed
 
 A separate native AVPlayer engine may be developed for:
