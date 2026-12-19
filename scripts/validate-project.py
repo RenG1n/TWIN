@@ -36,6 +36,7 @@ objc_files = sorted(APP.rglob("*.m"))
 require(bool(objc_files), "no Objective-C implementation files found")
 sources = {path: path.read_text(encoding="utf-8") for path in objc_files}
 playback_source = sources.get(APP / "Services" / "TWINPlaybackSource.m", "")
+bridge = sources.get(APP / "UI" / "TWINLegacyTwitchEmbedBridge.m", "")
 player_header = (APP / "UI" / "TWINPlayerViewController.h").read_text(encoding="utf-8")
 
 # Confirm every Objective-C implementation is part of the actual Xcode compile phase.
@@ -285,7 +286,8 @@ require("TWINPlaybackSourceNormalizeVideoID" in playback_source and "TWINPlaybac
 require("if (!self.isVOD || self.playbackDuration <= 0.0) return;" in player, "live streams must not expose unsupported VOD seeking")
 require("togglePlayback" in player and "stopPlayback" in player and "showQualitySettings" in player, "custom player controls are incomplete")
 require("WKScriptMessageHandler" in player and "addScriptMessageHandler:handler name:@\"twinPlayer\"" in player, "Twitch player events must be bridged to UIKit")
-require("TWINWeakScriptMessageHandler" in player and "removeScriptMessageHandlerForName:@\"twinPlayer\"" in player, "WKWebView event bridge must not retain the player controller")
+require("TWINLegacyTwitchEmbedBridge" in player and "attachToWebView:self.webView delegate:self" in player and "detachFromWebView" in player, "optional Embed JavaScript bridge must be delegated to its isolated lifecycle manager")
+require("TWINLegacyWeakScriptMessageHandler" in bridge and "weak) id<WKScriptMessageHandler> delegate" in bridge and "removeScriptMessageHandlerForName:@\"twinPlayer\"" in bridge, "Embed script forwarding must use a weak delegate and remove its message handler on teardown")
 require("PLAYBACK_BLOCKED" in player and "OFFLINE" in player and "PLAYING" in player, "Twitch playback events must produce actionable UI states")
 require("schedulePlayerReadyTimeoutForGeneration" in player and "Twitch не ответил за 100 секунд" in player, "player must expose a bounded readiness timeout")
 require("fresh generation token" in player and "[self loadChannelWhenAvailable];" in player and "[self.webView reload];" not in player, "player retry must rebuild its hosted URL so JavaScript and native generation guards stay synchronized")
@@ -634,3 +636,4 @@ require('if (!self.usesNativeHLS && !self.usesLegacyTwitchEmbed) return;' in pla
 require('self.settingsButton.hidden = YES;' in player and 'self.timelineSlider.hidden = YES;' in player and 'self.timeLabel.hidden = YES;' in player, "native-first Twitch placeholder must hide playback controls that have no underlying media source")
 require('TWINLegacyTwitchEmbedFactory newEmbedViewWithFrame:' in player, "legacy WebKit construction must be delegated to its isolated factory")
 require('TWINLegacyTwitchEmbedFactory' in project and 'TWINLegacyTwitchEmbedFactory.m' in project, "isolated legacy Embed factory must be registered in the Xcode project")
+require('TWINLegacyTwitchEmbedBridge' in project and 'TWINLegacyTwitchEmbedBridge.m' in project, "isolated legacy Embed bridge must be registered in the Xcode project")
