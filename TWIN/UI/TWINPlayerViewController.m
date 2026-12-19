@@ -15,6 +15,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 #import "TWINChatViewController.h"
 #import "../Services/TWINTwitchAPIClient.h"
 #import <WebKit/WebKit.h>
+#import <SafariServices/SafariServices.h>
 
 @interface TWINWeakScriptMessageHandler : NSObject <WKScriptMessageHandler>
 @property (nonatomic, weak) id<WKScriptMessageHandler> delegate;
@@ -41,6 +42,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 @property (nonatomic, strong) UIButton *miniPlayerButton;
 @property (nonatomic, strong) UIButton *chatButton;
 @property (nonatomic, strong) UIButton *vodButton;
+@property (nonatomic, strong) UIButton *safariButton;
 @property (nonatomic, strong) UIButton *playButton;
 @property (nonatomic, strong) UIButton *settingsButton;
 @property (nonatomic, strong) UISlider *timelineSlider;
@@ -255,6 +257,15 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.vodButton.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
     [self.vodButton addTarget:self action:@selector(openChannelVideos) forControlEvents:UIControlEventTouchUpInside];
 
+    self.safariButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.safariButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.safariButton setTitle:@"↗ Twitch" forState:UIControlStateNormal];
+    [self.safariButton setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
+    self.safariButton.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+    self.safariButton.accessibilityLabel = @"Открыть официальный Twitch";
+    self.safariButton.accessibilityHint = @"Открывает страницу трансляции в системном браузере Safari";
+    [self.safariButton addTarget:self action:@selector(openOfficialTwitchInSafari) forControlEvents:UIControlEventTouchUpInside];
+
     self.miniPlayerButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.miniPlayerButton.translatesAutoresizingMaskIntoConstraints = NO;
     [self.miniPlayerButton setTitle:@"⌄" forState:UIControlStateNormal];
@@ -294,6 +305,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     [self.view addSubview:self.statusLabel];
     [self.view addSubview:self.chatButton];
     [self.view addSubview:self.vodButton];
+    [self.view addSubview:self.safariButton];
     [self.view addSubview:self.loadingIndicator];
     [self.view addSubview:self.retryButton];
 
@@ -322,6 +334,10 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         [self.vodButton.leadingAnchor constraintEqualToAnchor:self.chatButton.trailingAnchor constant:8.0],
         [self.vodButton.widthAnchor constraintEqualToConstant:124.0],
         [self.vodButton.heightAnchor constraintEqualToConstant:36.0],
+        [self.safariButton.centerYAnchor constraintEqualToAnchor:self.chatButton.centerYAnchor],
+        [self.safariButton.leadingAnchor constraintEqualToAnchor:self.vodButton.trailingAnchor constant:8.0],
+        [self.safariButton.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-14.0],
+        [self.safariButton.heightAnchor constraintEqualToConstant:36.0],
         [self.retryButton.topAnchor constraintEqualToAnchor:self.chatButton.bottomAnchor constant:8.0],
         [self.retryButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
         [self.retryButton.heightAnchor constraintEqualToConstant:36.0],
@@ -448,6 +464,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         self.miniPlayerButton.hidden = YES;
         self.chatButton.hidden = YES;
         self.vodButton.hidden = YES;
+        self.safariButton.hidden = YES;
         self.retryButton.hidden = YES;
         self.loadingIndicator.hidden = YES;
     } else {
@@ -473,6 +490,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         self.miniPlayerButton.hidden = NO;
         self.chatButton.hidden = NO;
         self.vodButton.hidden = NO;
+        self.safariButton.hidden = NO;
         self.retryButton.hidden = self.retryButtonWasHidden;
         self.loadingIndicator.hidden = self.loadingIndicatorWasHidden;
     }
@@ -968,6 +986,39 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     if (self.navigationController.topViewController != self) return NO;
     if (self.tabBarController.selectedViewController != self.navigationController) return NO;
     return YES;
+}
+
+- (void)openOfficialTwitchInSafari {
+    NSString *login = [self.channelLogin stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    NSURLComponents *components = [[NSURLComponents alloc] init];
+    components.scheme = @"https";
+    components.host = @"www.twitch.tv";
+    if (self.videoID.length > 0) {
+        NSString *videoID = [self.videoID hasPrefix:@"v"] ? [self.videoID substringFromIndex:1] : self.videoID;
+        NSCharacterSet *digits = [NSCharacterSet characterSetWithCharactersInString:@"0123456789"];
+        if (videoID.length == 0 || [videoID rangeOfCharacterFromSet:[digits invertedSet]].location != NSNotFound) {
+            self.statusLabel.text = @"Не удалось подготовить безопасную ссылку на запись Twitch.";
+            return;
+        }
+        components.path = [@"/videos/" stringByAppendingString:videoID];
+    } else {
+        NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"];
+        if (login.length == 0 || [login rangeOfCharacterFromSet:[allowed invertedSet]].location != NSNotFound) {
+            self.statusLabel.text = @"Не удалось подготовить безопасную ссылку на канал Twitch.";
+            return;
+        }
+        components.path = [@"/" stringByAppendingString:login];
+    }
+
+    NSURL *url = components.URL;
+    if (!url || ![url.scheme isEqualToString:@"https"] || ![url.host isEqualToString:@"www.twitch.tv"]) {
+        self.statusLabel.text = @"Не удалось открыть официальный сайт Twitch.";
+        return;
+    }
+
+    SFSafariViewController *browser = [[SFSafariViewController alloc] initWithURL:url];
+    browser.preferredControlTintColor = TWINColorPurple();
+    [self presentViewController:browser animated:YES completion:nil];
 }
 
 - (void)openChannelVideos {
