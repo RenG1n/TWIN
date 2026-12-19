@@ -950,6 +950,10 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             self.playButton.enabled = YES;
             if (error) {
                 self.statusLabel.text = [NSString stringWithFormat:@"Не удалось остановить видео: %@", error.localizedDescription ?: @"ошибка"];
+                // The command may have failed before Twitch applied the pause.
+                // Re-read the authoritative player state instead of leaving the
+                // native button's optimistic state out of sync with the iframe.
+                [self refreshPlaybackState];
                 return;
             }
             self.isPlaying = NO;
