@@ -78,7 +78,6 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 @property (nonatomic, assign) BOOL playerViewportBelowTwitchMinimum;
 @property (nonatomic, assign, getter=isFullscreen) BOOL fullscreen;
 @property (nonatomic, assign) BOOL retryButtonWasHidden;
-@property (nonatomic, assign) BOOL loadingIndicatorWasHidden;
 @property (nonatomic, assign) BOOL isVOD;
 @property (nonatomic, assign) BOOL isPlaying;
 @property (nonatomic, assign) BOOL isSeeking;
@@ -452,10 +451,24 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     [NSLayoutConstraint activateConstraints:self.fullscreenButtonConstraints];
 }
 
+- (void)setRetryButtonHidden:(BOOL)hidden {
+    if (!self.retryButton) return;
+
+    if (self.isFullscreen) {
+        // The retry button lives below the fullscreen overlay. Keep it hidden
+        // while fullscreen is active, but remember the latest requested state
+        // so an error received in fullscreen is visible after exiting.
+        self.retryButtonWasHidden = hidden;
+        self.retryButton.hidden = YES;
+        return;
+    }
+
+    self.retryButton.hidden = hidden;
+}
+
 - (void)toggleFullscreen {
     if (!self.isFullscreen) {
         self.retryButtonWasHidden = self.retryButton.hidden;
-        self.loadingIndicatorWasHidden = self.loadingIndicator.hidden;
         self.fullscreen = YES;
         [NSLayoutConstraint deactivateConstraints:self.webViewConstraints];
         [NSLayoutConstraint deactivateConstraints:self.controlPanelConstraints];
@@ -545,7 +558,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         self.vodButton.hidden = self.usesNativeHLS;
         self.safariButton.hidden = self.usesNativeHLS;
         self.retryButton.hidden = self.retryButtonWasHidden;
-        self.loadingIndicator.hidden = self.loadingIndicatorWasHidden;
+        self.loadingIndicator.hidden = !self.loadingIndicator.isAnimating;
     }
     if (!self.isFullscreen) {
         self.fullscreenWebViewWidthConstraint = nil;
@@ -666,7 +679,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             self.playerReady = YES;
             self.fallbackMode = NO;
             [self applyFallbackUI:NO];
-            self.retryButton.hidden = YES;
+            [self setRetryButtonHidden:YES];
             self.statusLabel.text = self.playerViewportBelowTwitchMinimum
                 ? @"Открой полноэкранный режим, чтобы увеличить видео Twitch."
                 : @"Плеер Twitch готов. Нажми Play для запуска эфира.";
@@ -712,14 +725,14 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             self.playButton.hidden = YES;
             [self.loadingIndicator startAnimating];
             self.statusLabel.text = @"Не удалось загрузить API Twitch. Открываем резервный плеер…";
-            self.retryButton.hidden = YES;
+            [self setRetryButtonHidden:YES];
         } else if ([event isEqualToString:@"PLAYER_FALLBACK_READY"]) {
             self.playerReady = NO;
             self.fallbackMode = YES;
             self.isPlaying = NO;
             [self applyFallbackUI:YES];
             [self.loadingIndicator stopAnimating];
-            self.retryButton.hidden = NO;
+            [self setRetryButtonHidden:NO];
             [self.retryButton setTitle:@"Повторить подключение" forState:UIControlStateNormal];
             self.statusLabel.text = @"Iframe Twitch ответил на загрузку, но запуск видео не подтверждён. Нажми Play внутри самого видео. В резервном режиме кнопки TWIN Play/Stop и качество недоступны; «Повторить подключение» заново загрузит плеер.";
         } else if ([event isEqualToString:@"PLAYER_FALLBACK_TIMEOUT"] || [event isEqualToString:@"PLAYER_FALLBACK_ERROR"]) {
@@ -730,14 +743,14 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             [self.loadingIndicator stopAnimating];
             self.statusLabel.text = [NSString stringWithFormat:@"Резервный iframe Twitch не загрузился: %@. Повтори подключение.", detail];
             [self.retryButton setTitle:@"Повторить подключение" forState:UIControlStateNormal];
-            self.retryButton.hidden = NO;
+            [self setRetryButtonHidden:NO];
         } else if ([event isEqualToString:@"PAGE_ERROR"] || [event isEqualToString:@"PLAYER_ERROR"]) {
             NSString *detail = [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : @"неизвестная ошибка";
             TWINRecordPlayerError([event isEqualToString:@"PAGE_ERROR"] ? @"TWIN-P001" : @"TWIN-P002", detail);
             self.playerReady = NO;
             [self.loadingIndicator stopAnimating];
             self.statusLabel.text = [NSString stringWithFormat:@"Не удалось запустить плеер Twitch: %@", detail];
-            self.retryButton.hidden = NO;
+            [self setRetryButtonHidden:NO];
         }
     });
 }
@@ -784,13 +797,13 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             self.playButton.enabled = YES;
             [self.loadingIndicator stopAnimating];
             self.statusLabel.text = @"Не удалось восстановить видеоплеер Twitch. Нажми «Повторить загрузку».";
-            self.retryButton.hidden = NO;
+            [self setRetryButtonHidden:NO];
             return;
         }
         if (![result isKindOfClass:[NSDictionary class]]) return;
         NSDictionary *state = (NSDictionary *)result;
         self.playerReady = YES;
-        self.retryButton.hidden = YES;
+        [self setRetryButtonHidden:YES];
         self.isPlaying = ![state[@"paused"] boolValue];
         self.isVOD = ![state[@"live"] boolValue];
         self.playbackDuration = [state[@"duration"] doubleValue];
@@ -1073,7 +1086,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         [self.loadingIndicator stopAnimating];
         self.statusLabel.text = @"Twitch не ответил за 100 секунд. Проверь сеть и попробуй перезапустить подключение.";
         [self.retryButton setTitle:@"Повторить загрузку" forState:UIControlStateNormal];
-        self.retryButton.hidden = NO;
+        [self setRetryButtonHidden:NO];
     });
 }
 
@@ -1113,7 +1126,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     if (!self.nativeEngine.player) {
         if (!self.authorizedHLSURL) {
             self.statusLabel.text = @"Не указан разрешённый HLS-источник.";
-            self.retryButton.hidden = NO;
+            [self setRetryButtonHidden:NO];
             self.playButton.hidden = YES;
             return;
         }
@@ -1125,7 +1138,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             self.statusLabel.text = error.localizedDescription ?: @"Не удалось загрузить HLS-источник.";
             TWINRecordPlayerError(@"TWIN-E001", self.statusLabel.text);
             [self.loadingIndicator stopAnimating];
-            self.retryButton.hidden = NO;
+            [self setRetryButtonHidden:NO];
             return;
         }
     }
@@ -1177,7 +1190,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             case TWINEngineStateEnded: self.statusLabel.text = @"Видео завершено."; break;
             case TWINEngineStateFailed: self.statusLabel.text = @"Ошибка воспроизведения HLS. Нажми «Повторить подключение»."; break;
         }
-        self.retryButton.hidden = (state != TWINEngineStateFailed);
+        [self setRetryButtonHidden:(state != TWINEngineStateFailed)];
         self.playButton.hidden = (state == TWINEngineStateFailed || state == TWINEngineStateIdle || state == TWINEngineStatePreparing);
         [self.playButton setTitle:(self.isPlaying ? @"■" : @"▶") forState:UIControlStateNormal];
         self.playButton.accessibilityLabel = self.isPlaying ? @"Остановить" : @"Воспроизвести";
@@ -1192,7 +1205,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         BOOL timeout = [error.domain isEqualToString:@"com.rengin.twin.engine"] && error.code == 7;
         TWINRecordPlayerError(timeout ? @"TWIN-E004" : @"TWIN-E002", self.statusLabel.text);
         [self.loadingIndicator stopAnimating];
-        self.retryButton.hidden = NO;
+        [self setRetryButtonHidden:NO];
         self.playButton.hidden = YES;
         self.playerReady = NO;
     });
@@ -1246,10 +1259,10 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     if (!playerURL) {
         self.statusLabel.text = @"Не удалось подготовить адрес Twitch-плеера.";
         [self.loadingIndicator stopAnimating];
-        self.retryButton.hidden = NO;
+        [self setRetryButtonHidden:NO];
         return;
     }
-    self.retryButton.hidden = YES;
+    [self setRetryButtonHidden:YES];
     [self.retryButton setTitle:@"Повторить загрузку" forState:UIControlStateNormal];
     self.playerReady = NO;
     self.fallbackMode = NO;
@@ -1418,7 +1431,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             return;
         }
         self.nativeVideoView.player = self.nativeEngine.player;
-        self.retryButton.hidden = YES;
+        [self setRetryButtonHidden:YES];
         [self.loadingIndicator startAnimating];
         return;
     }
@@ -1426,7 +1439,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.playerReady = NO;
     self.playbackCommandInProgress = NO;
     self.isPlaying = NO;
-    self.retryButton.hidden = YES;
+    [self setRetryButtonHidden:YES];
     [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
     self.playButton.accessibilityLabel = @"Воспроизвести";
     self.statusLabel.text = @"Повторная загрузка Twitch…";
@@ -1484,14 +1497,14 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     if (![self isCurrentNavigation:navigation webView:webView]) return;
     self.allowingInitialHTMLNavigation = NO;
     [self.loadingIndicator startAnimating];
-    self.retryButton.hidden = YES;
+    [self setRetryButtonHidden:YES];
 }
 
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
     if (![self isCurrentNavigation:navigation webView:webView]) return;
     if (self.playerReady) {
         [self.loadingIndicator stopAnimating];
-        self.retryButton.hidden = YES;
+        [self setRetryButtonHidden:YES];
         return;
     }
     self.statusLabel.text = @"Страница загружена. Ожидаем готовность Twitch Player…";
@@ -1507,7 +1520,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     TWINRecordPlayerError(@"TWIN-P003", error.localizedDescription ?: @"Не удалось загрузить страницу плеера.");
     [self.loadingIndicator stopAnimating];
     self.statusLabel.text = [NSString stringWithFormat:@"Не удалось загрузить видеоплеер Twitch: %@.", error.localizedDescription ?: @"ошибка сети"];
-    self.retryButton.hidden = NO;
+    [self setRetryButtonHidden:NO];
 }
 
 - (void)webView:(WKWebView *)webView didFailNavigation:(WKNavigation *)navigation withError:(NSError *)error {
@@ -1518,7 +1531,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     TWINRecordPlayerError(@"TWIN-P004", error.localizedDescription ?: @"Ошибка навигации плеера.");
     [self.loadingIndicator stopAnimating];
     self.statusLabel.text = [NSString stringWithFormat:@"Ошибка воспроизведения Twitch: %@", error.localizedDescription ?: @"ошибка"];
-    self.retryButton.hidden = NO;
+    [self setRetryButtonHidden:NO];
 }
 
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {
@@ -1530,7 +1543,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     TWINRecordPlayerError(@"TWIN-P005", @"WebKit завершил процесс содержимого плеера. Возможна нехватка памяти.");
     [self.loadingIndicator stopAnimating];
     self.statusLabel.text = @"Twitch перезапустил веб-плеер из-за нехватки памяти. Попробуй загрузить страницу ещё раз.";
-    self.retryButton.hidden = NO;
+    [self setRetryButtonHidden:NO];
 }
 
 - (void)adoptWebView:(WKWebView *)webView navigation:(WKNavigation *)navigation generation:(NSUInteger)generation videoID:(NSString *)videoID {
