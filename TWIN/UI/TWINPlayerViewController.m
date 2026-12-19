@@ -36,6 +36,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 @property (nonatomic, assign) BOOL allowingInitialHTMLNavigation;
 @property (nonatomic, assign) NSUInteger vodRequestGeneration;
 @property (nonatomic, strong) UILabel *statusLabel;
+@property (nonatomic, strong) NSLayoutConstraint *statusTopConstraint;
 @property (nonatomic, strong) UIButton *retryButton;
 @property (nonatomic, strong) UIActivityIndicatorView *loadingIndicator;
 @property (nonatomic, strong) UIView *videoSurface;
@@ -382,7 +383,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         [self.miniPlayerButton.heightAnchor constraintEqualToConstant:38.0],
         [self.videoSurface.topAnchor constraintEqualToAnchor:backButton.bottomAnchor constant:12.0],
         [self.videoSurface.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-        [self.statusLabel.topAnchor constraintEqualToAnchor:self.controlPanel.bottomAnchor constant:10.0],
+        self.statusTopConstraint,
         [self.statusLabel.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
         [self.statusLabel.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor],
         [self.chatButton.topAnchor constraintEqualToAnchor:self.statusLabel.bottomAnchor constant:8.0],
@@ -421,6 +422,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         [self.playbackView.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor],
         [self.playbackView.bottomAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor]
     ];
+    self.statusTopConstraint = [self.statusLabel.topAnchor constraintEqualToAnchor:self.controlPanel.bottomAnchor constant:10.0];
     self.controlPanelConstraints = @[
         [self.controlPanel.topAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor constant:8.0],
         [self.controlPanel.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
@@ -1339,6 +1341,11 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     if (!self.usesLegacyTwitchEmbed) {
         self.playerReady = NO;
         self.isPlaying = NO;
+        self.controlPanel.hidden = YES;
+        [NSLayoutConstraint deactivateConstraints:self.controlPanelConstraints];
+        [NSLayoutConstraint deactivateConstraints:@[self.statusTopConstraint]];
+        self.statusTopConstraint = [self.statusLabel.topAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor constant:12.0];
+        self.statusTopConstraint.active = YES;
         self.playButton.hidden = YES;
         self.fullscreenButton.hidden = YES;
         self.miniPlayerButton.hidden = YES;
