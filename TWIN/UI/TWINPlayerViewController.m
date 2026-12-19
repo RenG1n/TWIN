@@ -504,6 +504,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         [self.view addSubview:self.controlPanel];
         [NSLayoutConstraint activateConstraints:self.webViewConstraints];
         [NSLayoutConstraint activateConstraints:self.controlPanelConstraints];
+        [NSLayoutConstraint activateConstraints:self.playButtonConstraints];
         [NSLayoutConstraint activateConstraints:self.fullscreenButtonConstraints];
         self.view.backgroundColor = TWINColorBackground();
         self.statusLabel.hidden = NO;
@@ -1096,6 +1097,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     }
     self.nativeEngine.delegate = self;
     self.nativeVideoView.player = self.nativeEngine.player;
+    [self twinEngine:self.nativeEngine didChangeState:self.nativeEngine.state];
     self.settingsButton.accessibilityLabel = @"Ограничение качества HLS";
     self.chatButton.hidden = YES;
     self.vodButton.hidden = YES;

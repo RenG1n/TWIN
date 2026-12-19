@@ -18,6 +18,14 @@
 @property (nonatomic, copy) NSString *miniPlayerChannelName;
 @property (nonatomic, copy) NSString *miniPlayerChannelLogin;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *miniPlayerConstraints;
+- (void)showMiniPlayerWithMediaView:(UIView *)mediaView
+                            webView:(WKWebView *)webView
+                             engine:(TWINEngine *)engine
+                         navigation:(WKNavigation *)navigation
+                         generation:(NSUInteger)generation
+                            videoID:(NSString *)videoID
+                         channelName:(NSString *)channelName
+                        channelLogin:(NSString *)channelLogin;
 @end
 
 static UIImage *TWINCreateTabIcon(NSInteger index) {
@@ -145,6 +153,11 @@ static UIImage *TWINCreateTabIcon(NSInteger index) {
 
 - (void)showMiniPlayerWithEngine:(TWINEngine *)engine title:(NSString *)title {
     if (!engine.player) return;
+    if (self.miniPlayerNativeVideoView) {
+        self.miniPlayerNativeVideoView.player = nil;
+        [self.miniPlayerNativeVideoView removeFromSuperview];
+        self.miniPlayerNativeVideoView = nil;
+    }
     TWINEngineVideoView *preview = [[TWINEngineVideoView alloc] initWithFrame:CGRectZero];
     preview.player = engine.player;
     preview.backgroundColor = [UIColor blackColor];

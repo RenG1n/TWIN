@@ -421,6 +421,10 @@ require("showMiniPlayerWithEngine:" in root_header and "showMiniPlayerWithEngine
 require("adoptNativeEngine:" in player_header and "adoptNativeEngine:" in player, "shared player must restore an existing native engine without reloading its source")
 require("self.miniPlayerEngine = engine;" in root and "[self.miniPlayerEngine stop];" in root, "native mini-player must retain and dispose the same TWINEngine session")
 require("self.nativeEngine = nil;" in player and "[root showMiniPlayerWithEngine:self.nativeEngine" in player, "minimizing native HLS must transfer engine ownership before popping its controller")
+require("[self twinEngine:self.nativeEngine didChangeState:self.nativeEngine.state]" in player, "restoring an HLS mini-player must refresh controls from the existing engine state")
+require("[NSLayoutConstraint activateConstraints:self.playButtonConstraints];" in player, "leaving fullscreen must restore the shared Play button constraints")
+require("self.miniPlayerNativeVideoView.player = nil;" in root and "[self.miniPlayerNativeVideoView removeFromSuperview]" in root, "replacing or closing an HLS mini-player must detach its previous AVPlayerLayer")
+
 
 require("TWINEngineBufferingTimeout = 30.0" in engine_source and "scheduleBufferingTimeoutForItem:" in engine_source and "cancelBufferingTimeout" in engine_source, "native engine must time out a prolonged stall and cancel stale buffering timers after recovery")
 require("UIActivityIndicatorView" in engine_demo and "self.loadingIndicator startAnimating" in engine_demo and "self.loadingIndicator stopAnimating" in engine_demo, "engine test screen must show and stop its video loading indicator with engine state")
