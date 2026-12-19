@@ -6,7 +6,6 @@
   <meta name="referrer" content="origin">
   <title>TWIN Player</title>
   <!-- Published by the TWIN GitHub Pages deployment workflow. -->
-  <!-- Pages deployment refresh: 2026-12-19. -->
   <style>
     html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}
     #twin-player{position:absolute;left:50%;top:50%;width:400px;height:300px;transform:translate(-50%,-50%);transform-origin:center center;background:#000}
@@ -22,6 +21,12 @@
       var channel=params.get('channel')||'';
       var video=params.get('video')||'';
       var generation=parseInt(params.get('generation')||'0',10);
+      var MAX_SCRIPT_ATTEMPTS=3;
+      var SCRIPT_ATTEMPT_TIMEOUT=20000;
+      var scriptAttempt=0;
+      var activeScript=null;
+      var scriptTimer=null;
+      var finished=false;
       window.twinLoadGeneration=generation;
       window.twinPlayer=null;
       window.twinPlayerReady=false;
@@ -41,7 +46,7 @@
       }
       function createPlayer(){
         try{
-          if(!window.Twitch||!window.Twitch.Player){notify('PLAYER_ERROR','Библиотека Twitch Player не инициализирована.');return;}
+          if(!window.Twitch||!window.Twitch.Player){notify('PLAYER_ERROR','Библиотека Twitch загрузилась, но Twitch.Player недоступен.');return;}
           if(!channel&&!video){notify('PLAYER_ERROR','Не указан Twitch-канал или ID записи.');return;}
           var options={width:400,height:300,parent:[window.location.hostname],autoplay:false,muted:false,allowfullscreen:true,theme:'dark'};
           if(video){options.video='v'+video.replace(/^v/,'');}else{options.channel=channel;}
@@ -71,15 +76,53 @@
               var frame=document.querySelector('#twin-player iframe');
               notify('PLAYER_ERROR',frame?'Twitch iframe создан, но не прислал READY. Проверь доступ к Twitch и ограничения WKWebView.':'Twitch не создал iframe. Проверь соединение и DNS.');
             }
-          },20000);
+          },30000);
         }catch(error){notify('PLAYER_ERROR',error&&error.message?error.message:error);}
       }
-      var script=document.createElement('script');
-      script.src='https://player.twitch.tv/js/embed/v1.js';
-      script.onload=function(){notify('SCRIPT_LOADED');createPlayer();};
-      script.onerror=function(){notify('PLAYER_ERROR','Не удалось загрузить player.twitch.tv. Проверь интернет, DNS или блокировщик.');};
-      document.head.appendChild(script);
-      setTimeout(function(){if(!window.Twitch)notify('PLAYER_ERROR','Тайм-аут загрузки библиотеки Twitch.');},18000);
+      function failScriptLoad(reason){
+        if(finished)return;
+        clearTimeout(scriptTimer);
+        if(activeScript&&activeScript.parentNode)activeScript.parentNode.removeChild(activeScript);
+        activeScript=null;
+        if(scriptAttempt<MAX_SCRIPT_ATTEMPTS){
+          notify('SCRIPT_RETRY','Не удалось загрузить Twitch Embed ('+scriptAttempt+'/'+MAX_SCRIPT_ATTEMPTS+'). Повторяем…');
+          setTimeout(loadScript,1000*scriptAttempt);
+          return;
+        }
+        finished=true;
+        notify('PLAYER_ERROR','Не удалось загрузить библиотеку Twitch Embed после '+MAX_SCRIPT_ATTEMPTS+' попыток. Последняя ошибка: '+reason+'. Проверь DNS, VPN, фильтрацию player.twitch.tv и дату/время устройства.');
+      }
+      function loadScript(){
+        if(finished||window.Twitch&&window.Twitch.Player){createPlayer();return;}
+        scriptAttempt++;
+        notify('SCRIPT_LOADING','Загрузка Twitch Embed: попытка '+scriptAttempt+'/'+MAX_SCRIPT_ATTEMPTS+'.');
+        var script=document.createElement('script');
+        activeScript=script;
+        script.async=true;
+        script.src='https://player.twitch.tv/js/embed/v1.js';
+        script.onload=function(){
+          if(script!==activeScript||finished)return;
+          clearTimeout(scriptTimer);
+          activeScript=null;
+          if(window.Twitch&&window.Twitch.Player){
+            finished=true;
+            notify('SCRIPT_LOADED','Twitch Embed загружен.');
+            createPlayer();
+          }else{
+            failScriptLoad('скрипт завершился без объекта Twitch.Player');
+          }
+        };
+        script.onerror=function(){
+          if(script!==activeScript||finished)return;
+          failScriptLoad('сетевой сбой или блокировка запроса');
+        };
+        document.head.appendChild(script);
+        scriptTimer=setTimeout(function(){
+          if(script!==activeScript||finished)return;
+          failScriptLoad('тайм-аут '+SCRIPT_ATTEMPT_TIMEOUT+' мс');
+        },SCRIPT_ATTEMPT_TIMEOUT);
+      }
+      loadScript();
     })();
   </script>
 </body>
