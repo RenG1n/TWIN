@@ -316,6 +316,7 @@ require("#twin-player iframe{position:absolute;top:0;left:0;right:0;bottom:0" in
 require("https://reng1n.github.io/TWIN/" in player, "native player must use the HTTPS-hosted embed document")
 require("controls:false" not in player, "do not pass undocumented Twitch embed options")
 require("new Twitch.Player" in player_page and "parent:[window.location.hostname]" in player_page and "window.webkit.messageHandlers.twinPlayer.postMessage" in player_page, "hosted Twitch player must use its real HTTPS hostname as parent and bridge events back to native TWIN")
+require("var scale=1;" in player_page and "Math.min(1,window.innerWidth/400" not in player_page, "Twitch embed must retain its documented 400x300 CSS size instead of scaling below minimum on portrait iPhone")
 require("function loadDirectIframeFallback(reason)" in player_page and "'https://player.twitch.tv/?'+query.join('&')" in player_page, "Twitch player must provide the documented direct iframe fallback when the JavaScript SDK fails")
 require("PLAYER_FALLBACK_READY" in player and "PLAYER_FALLBACK_TIMEOUT" in player and "Резервный плеер Twitch загружен" in player, "native UI must handle direct iframe fallback readiness and timeout")
 require('[livePill.topAnchor constraintEqualToAnchor:preview.topAnchor' in screen, "live badge must appear in the top-right overlay position")
