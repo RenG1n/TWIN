@@ -13,6 +13,21 @@
 - Added a dedicated navigation policy for the opt-in legacy Embed, restricting top-level navigation to the hosted wrapper and blocking pop-up windows.
 - Improved the compact iPhone 6 native-first Twitch screen by hiding its unused control panel and moving the status message directly below the video surface.
 - Corrected the README release and player-architecture status to reflect Beta 9 and the merged native-first player changes.
+## [0.2.1-beta10] - 2026-12-19
+
+### Changed
+- Extracted the optional Twitch Embed WebKit navigation and UI delegate lifecycle into `TWINTwitchEmbedSession`.
+- Kept the player controller focused on playback UI while the session owns navigation identity, initial document-load allowance, popup rejection, delegate attachment and teardown.
+- Preserved the active `WKNavigation` across mini-player handoff and restored it when the full player is reopened.
+
+### Fixed
+- Updated regression checks to follow the new session-owned WebKit termination callback and popup-navigation boundary.
+- Retained native-first UIKit mode without creating a `WKWebView` unless the legacy Twitch Embed option is enabled.
+
+### Release
+- Prepared **TWIN v0.2.1 Beta 10** (build 11). The release workflow publishes the unsigned IPA only from a successful main-branch iOS build.
+- Physical playback compatibility has not been tested on an iPhone 6 running iOS 12.5.8.
+
 ## [0.2.1] - 2026-12-18
 
 ### Added
