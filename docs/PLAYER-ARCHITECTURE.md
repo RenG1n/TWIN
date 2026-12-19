@@ -78,3 +78,25 @@ For an optional native AVPlayer engine:
 - test only with a permitted HLS or local source;
 - verify H.264/AAC compatibility, buffering, seek behavior, interruptions, memory use and background/foreground transitions on the actual iPhone 6;
 - keep the feature isolated from Twitch streams unless written permission is obtained.
+
+
+## iOS 12 Embed observability
+
+The hosted wrapper uses an explicit `WRAPPER_VERSION` and reports it to the native bridge on startup. The app adds its short version and build number as the `v` query item to reduce stale GitHub Pages cache reuse. The wrapper reports the user-agent and the availability of the browser APIs it checks before loading Twitch's SDK. Runtime JavaScript errors and unhandled promise rejections are forwarded with bounded text and a maximum of five reports per document.
+
+The wrapper distinguishes the following milestones:
+- `WRAPPER_VERSION`: the deployed wrapper version was loaded.
+- `PLAYER_UNSUPPORTED`: one or more checked browser APIs are missing; SDK startup is skipped.
+- `READY`: Twitch initialized its player. This is not playback.
+- `PLAYING`: Twitch reported active playback; only this event marks Twitch playback as active in TWIN.
+- `PLAYER_READY_NO_PLAYING`: the player initialized but did not report playback after the initial wait.
+- `PLAYER_FALLBACK_DOCUMENT_LOADED`: the direct iframe document loaded. This does not confirm video or audio.
+
+The wrapper's browser capability list is a diagnostic gate, not a claim that the listed APIs are Twitch's complete internal requirements. If the Embed SDK reports additional runtime errors, those errors must guide any further compatibility checks. A successful wrapper load, iframe load, HTTP 200 or player READY event is never treated as proof of picture and sound.
+
+New player error codes:
+- `TWIN-P010`: JavaScript error from the hosted wrapper.
+- `TWIN-P011`: required browser capability unavailable.
+- `TWIN-P012`: READY received without subsequent PLAYING.
+
+A physical iPhone 6 test is still needed to verify picture, sound, fullscreen behavior and at least 60 seconds of stable playback.
