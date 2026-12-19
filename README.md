@@ -200,6 +200,7 @@ The Settings screen contains **Error history**. The app stores the latest 100 di
 | `TWIN-P004` | The WebKit player page failed during navigation. | Retry the player and check connection stability, page availability and iOS WebKit compatibility. |
 | `TWIN-P005` | The WebKit content process for the player terminated. | Close other apps, retry playback and check available memory; iPhone 6 has limited RAM. |
 | `TWIN-P006` | Twitch blocked a programmatic playback attempt. | Tap Play inside the Twitch embed; autoplay policies may require a direct user gesture. |
+| `TWIN-P007` | The direct Twitch iframe fallback failed to load or timed out. | Check access to `player.twitch.tv`, DNS, network filtering and channel/embed restrictions, then retry or open Twitch in Safari. |
 
 A successful diagnostic run confirms the checks listed above only. It cannot guarantee that Twitch will render and play video on every iOS 12 device or network; the final playback check must still be performed on the iPhone.
 
