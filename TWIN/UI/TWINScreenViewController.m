@@ -3,6 +3,7 @@
 #import <objc/runtime.h>
 #import "TWINTheme.h"
 #import "TWINPlayerViewController.h"
+#import "TWINEngineDemoViewController.h"
 #import "../Services/TWINOAuthManager.h"
 #import "../Services/TWINTwitchAPIClient.h"
 #import "../Services/TWINChatManager.h"
@@ -1078,6 +1079,36 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
     ]];
     [self.contentStack addArrangedSubview:card];
     [self.contentStack addArrangedSubview:[self cardWithTitle:@"Что проверяется" detail:@"1. Подключение к Twitch и действительность токена.\n2. Доступ к Twitch API и поиск случайного эфира.\n3. Доступность Twitch Embed по HTTPS (без показа видео).\n4. TLS/IRC-подключение к чату выбранного канала."]];
+
+    UIView *engineCard = [[UIView alloc] initWithFrame:CGRectZero];
+    engineCard.translatesAutoresizingMaskIntoConstraints = NO;
+    engineCard.backgroundColor = TWINColorSurface();
+    engineCard.layer.cornerRadius = 16.0;
+    engineCard.layer.masksToBounds = YES;
+
+    UILabel *engineTitle = [self labelWithText:@"TWIN Engine · тест HLS" size:17.0 weight:UIFontWeightSemibold color:TWINColorTextPrimary()];
+    UILabel *engineDetail = [self labelWithText:@"Проверь отдельный нативный видеодвижок на разрешённом HLS-источнике. Тест не использует Twitch и не влияет на основной плеер." size:12.0 weight:UIFontWeightRegular color:TWINColorTextSecondary()];
+    UIButton *engineButton = [self primaryButtonWithTitle:@"Открыть тестовый плеер" action:@selector(openEngineTest)];
+    engineButton.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UIStackView *engineStack = [[UIStackView alloc] initWithArrangedSubviews:@[engineTitle, engineDetail, engineButton]];
+    engineStack.translatesAutoresizingMaskIntoConstraints = NO;
+    engineStack.axis = UILayoutConstraintAxisVertical;
+    engineStack.spacing = 12.0;
+    [engineCard addSubview:engineStack];
+    [NSLayoutConstraint activateConstraints:@[
+        [engineStack.topAnchor constraintEqualToAnchor:engineCard.topAnchor constant:16.0],
+        [engineStack.leadingAnchor constraintEqualToAnchor:engineCard.leadingAnchor constant:16.0],
+        [engineStack.trailingAnchor constraintEqualToAnchor:engineCard.trailingAnchor constant:-16.0],
+        [engineStack.bottomAnchor constraintEqualToAnchor:engineCard.bottomAnchor constant:-16.0],
+        [engineButton.heightAnchor constraintEqualToConstant:44.0]
+    ]];
+    [self.contentStack addArrangedSubview:engineCard];
+}
+
+- (void)openEngineTest {
+    TWINEngineDemoViewController *controller = [[TWINEngineDemoViewController alloc] init];
+    [self.navigationController pushViewController:controller animated:YES];
 }
 
 - (void)addDiagnosticResult:(NSString *)title detail:(NSString *)detail success:(BOOL)success code:(NSString *)code {
