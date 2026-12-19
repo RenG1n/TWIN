@@ -635,7 +635,9 @@ static BOOL TWINEngineIsTwitchMediaHost(NSString *host) {
     [self registerRemoteCommand:center.togglePlayPauseCommand handler:^(__unused MPRemoteCommandEvent *event) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf || !strongSelf.player) return MPRemoteCommandHandlerStatusNoSuchContent;
-        if (strongSelf.state == TWINEngineStatePlaying || strongSelf.state == TWINEngineStateBuffering) {
+        // Toggle against the user's latest requested state, not an AVPlayer
+        // time-control callback that may still be queued on the main thread.
+        if (strongSelf.playbackRequested) {
             [strongSelf pause];
         } else {
             [strongSelf play];
