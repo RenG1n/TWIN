@@ -40,7 +40,7 @@ static BOOL TWINEngineIsTwitchMediaHost(NSString *host) {
 @property (nonatomic, assign) NSUInteger recoveryStabilityGeneration;
 @property (nonatomic, assign) NSUInteger stateNotificationGeneration;
 @property (nonatomic, assign) NSUInteger playbackIntentGeneration;
-@property (nonatomic, assign) BOOL playbackRequested;
+@property (nonatomic, assign, readwrite, getter=isPlaybackRequested) BOOL playbackRequested;
 @property (nonatomic, assign) BOOL resumeAfterAutomaticRecovery;
 @property (nonatomic, assign) NSTimeInterval recoveryResumeTime;
 @property (nonatomic, copy, readwrite) NSString *nowPlayingTitle;
