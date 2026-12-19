@@ -315,7 +315,7 @@ player_view_will_disappear = player.split("- (void)viewWillDisappear:", 1)[1].sp
 require("self.playbackCommandGeneration += 1;" in player_view_will_disappear and "self.playbackCommandInProgress = NO;" in player_view_will_disappear and "self.playButton.enabled = YES;" in player_view_will_disappear, "leaving the player screen must invalidate pending WebKit commands and release the Play/Stop control lock")
 webkit_termination = player.split("- (void)twitchEmbedSessionWebContentProcessDidTerminate:", 1)[1].split("- (void)adoptWebView:", 1)[0]
 require("self.playbackCommandGeneration += 1;" in webkit_termination and "self.playbackCommandInProgress = NO;" in webkit_termination and "self.playButton.enabled = YES;" in webkit_termination, "WebKit process termination must invalidate pending commands and re-enable playback controls")
-session_webkit_termination = session.split("- (void)webViewWebContentProcessDidTerminate:", 1)[1].split("\\n@end", 1)[0]
+session_webkit_termination = session.split("- (void)webViewWebContentProcessDidTerminate:", 1)[1].split("\n@end", 1)[0]
 require("if (webView != self.webView) return;" in session_webkit_termination and "self.activeNavigation = nil;" in session_webkit_termination and "self.allowingInitialHTMLNavigation = NO;" in session_webkit_termination and "[self.delegate twitchEmbedSessionWebContentProcessDidTerminate:self];" in session_webkit_termination, "Embed session must validate WebView identity, invalidate its navigation, and forward WebKit termination")
 retry_loading = player.split("- (void)retryLoading", 1)[1].split("- (BOOL)isCurrentNavigation", 1)[0]
 require("self.playbackCommandGeneration += 1;" in retry_loading and "self.playButton.enabled = YES;" in retry_loading, "player retry must invalidate stale playback commands and re-enable the native control")
@@ -610,7 +610,7 @@ require("self.playbackCommandGeneration += 1;" in player_lifecycle and "self.pla
 player_pop_cleanup = player.split("- (void)viewDidDisappear:", 1)[1].split("- (void)dealloc", 1)[0]
 require("self.vodRequestGeneration += 1;" in player_pop_cleanup and "[self.webView stopLoading];" in player_pop_cleanup and "[self removePlayerScriptBridge];" in player_pop_cleanup, "popping the player must invalidate pending VOD requests and release WebKit loading and message-bridge resources")
 require("if (self.usesNativeHLS)" in player_pop_cleanup and "[self.nativeEngine stop];" in player_pop_cleanup, "normal native player dismissal must stop its owned engine, while a transferred nil engine remains untouched")
-webkit_termination = player.split("- (void)webViewWebContentProcessDidTerminate:", 1)[1].split("- (void)adoptWebView:", 1)[0]
+webkit_termination = player.split("- (void)twitchEmbedSessionWebContentProcessDidTerminate:", 1)[1].split("- (void)adoptWebView:", 1)[0]
 require("self.playerLoadGeneration++;" in webkit_termination and "self.playbackCommandGeneration += 1;" in webkit_termination and "self.playbackCommandInProgress = NO;" in webkit_termination, "WebKit process termination must invalidate both player loads and pending playback commands before retry")
 
 print(f"PASS: validated Info.plist, iOS 12 target, {len(objc_files)} Objective-C files, {len(selectors)} selector references, OAuth/chat invariants, and native fullscreen Twitch player configuration.")
