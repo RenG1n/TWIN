@@ -10,6 +10,9 @@
 
 
 - Extracted legacy Twitch Embed WebView construction and weak JavaScript message forwarding into dedicated components; the message bridge now has an explicit attach/detach lifecycle.
+- Added a dedicated navigation policy for the opt-in legacy Embed, restricting top-level navigation to the hosted wrapper and blocking pop-up windows.
+- Improved the compact iPhone 6 native-first Twitch screen by hiding its unused control panel and moving the status message directly below the video surface.
+- Corrected the README release and player-architecture status to reflect Beta 9 and the merged native-first player changes.
 ## [0.2.1] - 2026-12-18
 
 ### Added
