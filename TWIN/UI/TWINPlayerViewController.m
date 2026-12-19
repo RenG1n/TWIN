@@ -18,18 +18,9 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 #import "../Services/TWINPlaybackSource.h"
 #import "TWINEngineVideoView.h"
 #import "TWINLegacyTwitchEmbedFactory.h"
+#import "TWINLegacyTwitchEmbedBridge.h"
 #import "../Services/TWINTwitchAPIClient.h"
 #import <WebKit/WebKit.h>
-
-@interface TWINWeakScriptMessageHandler : NSObject <WKScriptMessageHandler>
-@property (nonatomic, weak) id<WKScriptMessageHandler> delegate;
-@end
-
-@implementation TWINWeakScriptMessageHandler
-- (void)userContentController:(WKUserContentController *)userContentController didReceiveScriptMessage:(WKScriptMessage *)message {
-    [self.delegate userContentController:userContentController didReceiveScriptMessage:message];
-}
-@end
 
 @interface TWINPlayerViewController () <WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, TWINEngineDelegate>
 @property (nonatomic, strong) WKWebView *webView;
@@ -60,7 +51,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 @property (nonatomic, strong) UILabel *timeLabel;
 @property (nonatomic, strong) UILabel *liveBadge;
 @property (nonatomic, strong) NSTimer *playbackTimer;
-@property (nonatomic, strong) TWINWeakScriptMessageHandler *scriptMessageHandler;
+@property (nonatomic, strong) TWINLegacyTwitchEmbedBridge *scriptMessageBridge;
 @property (nonatomic, assign) BOOL playerReady;
 @property (nonatomic, assign) BOOL fallbackMode;
 @property (nonatomic, assign) BOOL playbackCommandInProgress;
@@ -660,20 +651,13 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 
 - (void)installPlayerScriptBridge {
     if (!self.webView) return;
-    WKUserContentController *controller = self.webView.configuration.userContentController;
-    [controller removeScriptMessageHandlerForName:@"twinPlayer"];
-    TWINWeakScriptMessageHandler *handler = [[TWINWeakScriptMessageHandler alloc] init];
-    handler.delegate = self;
-    [controller addScriptMessageHandler:handler name:@"twinPlayer"];
-    self.scriptMessageHandler = handler;
+    if (!self.scriptMessageBridge) self.scriptMessageBridge = [[TWINLegacyTwitchEmbedBridge alloc] init];
+    [self.scriptMessageBridge attachToWebView:self.webView delegate:self];
 }
 
 - (void)removePlayerScriptBridge {
-    if (!self.webView) return;
-    WKUserContentController *controller = self.webView.configuration.userContentController;
-    [controller removeScriptMessageHandlerForName:@"twinPlayer"];
-    self.scriptMessageHandler.delegate = nil;
-    self.scriptMessageHandler = nil;
+    [self.scriptMessageBridge detachFromWebView];
+    self.scriptMessageBridge = nil;
 }
 
 - (void)invalidatePendingPlaybackCommand {
