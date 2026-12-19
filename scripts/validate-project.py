@@ -265,7 +265,7 @@ require("timelineTouchBegan:" in player and "timelineTouchCancelled:" in player 
 require("NSUInteger seekGeneration = self.playerLoadGeneration;" in player and "self.playerLoadGeneration != seekGeneration" in player, "late VOD seek callbacks must not update a different active player")
 require("width:400,height:300" in player_page and "width:400px;height:300px" in player_page, "Twitch embed must keep its documented internal 400x300 viewport")
 require("function fitPlayer()" in player_page and "window.addEventListener('resize',fitPlayer)" in player_page, "hosted Twitch embed size must update on device orientation changes")
-require("Math.min(1,window.innerWidth/400,window.innerHeight/300)" in player_page and "width:400px;height:300px" in player_page, "hosted Twitch embed may visually fit the device but must retain its internal 400x300 CSS viewport")
+require("var scale=1;" in player_page and "width:400px;height:300px" in player_page and "Math.min(1,window.innerWidth/400,window.innerHeight/300)" not in player_page, "hosted Twitch embed must retain its full 400x300 CSS viewport without scaling below the documented minimum")
 require("LAYOUT_SMALL" in player_page and "LAYOUT_OK" in player_page and "Поверните iPhone в альбомную ориентацию для комфортного просмотра Twitch." in player, "narrow iPhone viewports must clearly recommend landscape orientation for the Twitch embed minimum")
 require("viewDidLayoutSubviews" in player and "self.view.bounds.size" in player and "viewportSize.width < 400.0" in player, "UIKit must detect the physical narrow viewport even when WKWebView reports a wider CSS viewport")
 
