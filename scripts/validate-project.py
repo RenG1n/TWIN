@@ -484,6 +484,10 @@ engine_pause_method = engine_source.split("- (void)pause {", 1)[1].split("- (voi
 engine_stop_method = engine_source.split("- (void)stop {", 1)[1].split("- (void)seekToTime:", 1)[0]
 require("@property (nonatomic, assign) BOOL playbackRequested;" in engine_source and "self.playbackRequested = YES;" in engine_play_method and "self.playbackRequested = NO;" in engine_pause_method and "self.playbackRequested = NO;" in engine_stop_method, "native engine must track explicit playback intent and clear it on user pause/stop")
 require("if (!self.playbackRequested)" in engine_waiting and "[self cancelBufferingTimeout];" in engine_waiting, "AVPlayer Waiting updates must not start a buffering timeout before playback has been requested")
+stalled_notification = engine_source.split("id stalled = [center addObserverForName:AVPlayerItemPlaybackStalledNotification", 1)[1].split("AVAudioSession *audioSession", 1)[0]
+buffering_timeout = engine_source.split("- (void)scheduleBufferingTimeoutForItem:", 1)[1].split("- (void)attemptAutomaticRecoveryForItem:", 1)[0]
+require("!strongSelf.playbackRequested" in stalled_notification, "a late PlaybackStalled notification after Pause must not schedule recovery")
+require("!self.playbackRequested" in buffering_timeout and "!strongSelf.playbackRequested" in buffering_timeout, "buffering timeout must require active playback intent both when scheduled and when it fires")
 require("if (!self.playbackRequested)" in engine_playing and "[observedPlayer pause];" in engine_playing, "late AVPlayer Playing updates must not override a newer explicit pause")
 require("strongSelf.playbackRequested = NO;" in engine_source.split("AVPlayerItemDidPlayToEndTimeNotification", 1)[1].split("AVPlayerItemFailedToPlayToEndTimeNotification", 1)[0], "reaching the end of a VOD must clear the engine playback intent")
 require("BOOL shouldResume = strongSelf.playbackRequested;" in engine_source, "audio interruptions must preserve whether playback was actually requested rather than infer it from a delayed state")
