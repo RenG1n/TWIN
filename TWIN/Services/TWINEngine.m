@@ -22,6 +22,7 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
 @property (nonatomic, assign) NSUInteger bufferingGeneration;
 @property (nonatomic, assign) BOOL bufferingTimeoutScheduled;
 @property (nonatomic, assign) NSUInteger automaticRecoveryAttempts;
+@property (nonatomic, assign) NSUInteger playbackIntentGeneration;
 @property (nonatomic, assign) BOOL resumeAfterAutomaticRecovery;
 @property (nonatomic, copy, readwrite) NSString *nowPlayingTitle;
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *remoteCommandRegistrations;
@@ -326,11 +327,18 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
         return;
     }
     [self installRemoteControls];
+
+    NSUInteger intentGeneration = ++self.playbackIntentGeneration;
     if (self.state == TWINEngineStateEnded) {
+        AVPlayer *endedPlayer = self.player;
+        AVPlayerItem *endedItem = self.item;
         __weak typeof(self) weakSelf = self;
         [self seekToTime:0 completion:^(BOOL finished) {
             __strong typeof(weakSelf) strongSelf = weakSelf;
-            if (finished && strongSelf.player) [strongSelf.player play];
+            if (!strongSelf || !finished ||
+                strongSelf.playbackIntentGeneration != intentGeneration ||
+                strongSelf.player != endedPlayer || strongSelf.item != endedItem) return;
+            [endedPlayer play];
         }];
         return;
     }
@@ -338,6 +346,7 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
 }
 
 - (void)pause {
+    self.playbackIntentGeneration += 1;
     self.resumeAfterAutomaticRecovery = NO;
     [self cancelBufferingTimeout];
     [self.player pause];
@@ -345,6 +354,7 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
 }
 
 - (void)stop {
+    self.playbackIntentGeneration += 1;
     [self cancelBufferingTimeout];
     AVPlayer *oldPlayer = self.player;
     AVPlayerItem *oldItem = self.item;
@@ -384,19 +394,28 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
 }
 
 - (void)seekToTime:(NSTimeInterval)seconds completion:(void (^)(BOOL))completion {
-    if (!self.player || !isfinite(seconds) || seconds < 0) {
-        if (completion) completion(NO);
+    AVPlayer *targetPlayer = self.player;
+    AVPlayerItem *targetItem = self.item;
+    if (!targetPlayer || !targetItem || !isfinite(seconds) || seconds < 0) {
+        if (completion) {
+            dispatch_async(dispatch_get_main_queue(), ^{ completion(NO); });
+        }
         return;
     }
+
     NSTimeInterval safeSeconds = seconds;
-    if (self.duration > 0) {
-        safeSeconds = MIN(safeSeconds, self.duration);
+    NSTimeInterval itemDuration = self.duration;
+    if (itemDuration > 0 && isfinite(itemDuration)) {
+        safeSeconds = MIN(safeSeconds, itemDuration);
     } else {
-        NSArray<NSValue *> *ranges = self.item.seekableTimeRanges;
+        NSArray<NSValue *> *ranges = targetItem.seekableTimeRanges;
         if (ranges.count == 0) {
-            if (completion) completion(NO);
+            if (completion) {
+                dispatch_async(dispatch_get_main_queue(), ^{ completion(NO); });
+            }
             return;
         }
+
         NSTimeInterval earliest = DBL_MAX;
         NSTimeInterval latest = 0.0;
         for (NSValue *value in ranges) {
@@ -410,14 +429,27 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
             }
         }
         if (earliest == DBL_MAX || latest <= earliest) {
-            if (completion) completion(NO);
+            if (completion) {
+                dispatch_async(dispatch_get_main_queue(), ^{ completion(NO); });
+            }
             return;
         }
         safeSeconds = MIN(MAX(safeSeconds, earliest), latest);
     }
+
     CMTime target = CMTimeMakeWithSeconds(safeSeconds, NSEC_PER_SEC);
-    [self.player seekToTime:target toleranceBefore:kCMTimeZero
-        toleranceAfter:kCMTimeZero completionHandler:completion];
+    __weak typeof(self) weakSelf = self;
+    [targetPlayer seekToTime:target toleranceBefore:kCMTimeZero
+        toleranceAfter:kCMTimeZero completionHandler:^(BOOL finished) {
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            BOOL isCurrentItem = strongSelf &&
+                strongSelf.player == targetPlayer && strongSelf.item == targetItem;
+            if (completion) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    completion(finished && isCurrentItem);
+                });
+            }
+        }];
 }
 
 - (NSTimeInterval)duration {

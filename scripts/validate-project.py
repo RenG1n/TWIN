@@ -409,6 +409,9 @@ require("AVPlayerItemPlaybackStalledNotification" in engine_source and "TWINEngi
 require("- (BOOL)isLive" in engine_source and "CMTIME_IS_INDEFINITE" in engine_source, "native engine must identify live HLS streams with no finite duration")
 require("preferredPeakBitRate" in engine_header and "setPreferredPeakBitRate:" in engine_header and "preferredPeakBitRate = bitRate" in engine_source, "native engine must support a real AVPlayerItem peak-bitrate cap")
 require("- (BOOL)retryCurrentStream:" in engine_header and "return [self loadHLSURL:URL error:error];" in engine_source, "native engine must support a user-triggered retry using the last accepted HLS source")
+require("@property (nonatomic, assign) NSUInteger playbackIntentGeneration;" in engine_source and "self.playbackIntentGeneration += 1;" in engine_source and "strongSelf.playbackIntentGeneration != intentGeneration" in engine_source, "restarting an ended video must not override a newer pause, stop or playback command");
+require("AVPlayer *targetPlayer = self.player;" in engine_source and "AVPlayerItem *targetItem = self.item;" in engine_source and "strongSelf.player == targetPlayer && strongSelf.item == targetItem" in engine_source, "asynchronous seek completions must be ignored after the player item has been replaced");
+require("dispatch_async(dispatch_get_main_queue(), ^{\\n                    completion(finished && isCurrentItem);" in engine_source, "seek completion callbacks must return on the main queue and report stale items as unsuccessful")
 player_header = (APP / "UI" / "TWINPlayerViewController.h").read_text(encoding="utf-8")
 require("configureForAuthorizedHLSURL:" in player_header and "usesNativeHLS" in player, "shared player must accept an explicitly authorized HLS source")
 require("TWINEngineVideoView" in player and "self.playbackView = self.nativeVideoView;" in player, "shared player must render authorized HLS through AVPlayerLayer")
