@@ -1,4 +1,6 @@
 #import "TWINEngine.h"
+#import <float.h>
+#import <math.h>
 
 static NSString * const TWINEngineErrorDomain = @"com.rengin.twin.engine";
 static void *TWINItemStatusContext = &TWINItemStatusContext;
@@ -7,6 +9,7 @@ static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
 @interface TWINEngine ()
 @property (nonatomic, strong, readwrite) AVPlayer *player;
 @property (nonatomic, strong) AVPlayerItem *item;
+@property (nonatomic, copy, nullable) NSURL *sourceURL;
 @property (nonatomic, assign, readwrite) TWINEngineState state;
 @property (nonatomic, assign) BOOL observingItemStatus;
 @property (nonatomic, assign) BOOL observingTimeControl;
@@ -34,12 +37,15 @@ static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
         return NO;
     }
 
+    float requestedPeakBitRate = self.item ? self.item.preferredPeakBitRate : 0.0f;
     [self stop];
+    self.sourceURL = [URL copy];
     [self setStateAndNotify:TWINEngineStatePreparing];
 
     AVURLAsset *asset = [AVURLAsset URLAssetWithURL:URL
         options:@{AVURLAssetPreferPreciseDurationAndTimingKey: @NO}];
     AVPlayerItem *newItem = [AVPlayerItem playerItemWithAsset:asset];
+    newItem.preferredPeakBitRate = requestedPeakBitRate;
     self.item = newItem;
     self.player = [AVPlayer playerWithPlayerItem:newItem];
     self.player.actionAtItemEnd = AVPlayerActionAtItemEndPause;
@@ -175,6 +181,16 @@ static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
     }
 
     [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
+}
+
+- (BOOL)retryCurrentStream:(NSError **)error {
+    NSURL *URL = [self.sourceURL copy];
+    if (!URL) {
+        if (error) *error = [NSError errorWithDomain:TWINEngineErrorDomain code:6
+            userInfo:@{NSLocalizedDescriptionKey: @"Нет сохранённого источника для повторной загрузки."}];
+        return NO;
+    }
+    return [self loadHLSURL:URL error:error];
 }
 
 - (BOOL)activateAudioSessionWithError:(NSError **)error {

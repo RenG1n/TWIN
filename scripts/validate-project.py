@@ -408,6 +408,9 @@ require("AVAudioSessionRouteChangeReasonOldDeviceUnavailable" in engine_source, 
 require("AVPlayerItemPlaybackStalledNotification" in engine_source and "TWINEngineStateBuffering" in engine_source, "native engine must report stalls as buffering rather than successful playback")
 require("- (BOOL)isLive" in engine_source and "CMTIME_IS_INDEFINITE" in engine_source, "native engine must identify live HLS streams with no finite duration")
 require("preferredPeakBitRate" in engine_header and "setPreferredPeakBitRate:" in engine_header and "preferredPeakBitRate = bitRate" in engine_source, "native engine must support a real AVPlayerItem peak-bitrate cap")
+require("- (BOOL)retryCurrentStream:" in engine_header and "return [self loadHLSURL:URL error:error];" in engine_source, "native engine must support a user-triggered retry using the last accepted HLS source")
+require("requestedPeakBitRate" in engine_source and "newItem.preferredPeakBitRate = requestedPeakBitRate;" in engine_source, "reloading an HLS source must preserve the user's selected bitrate cap")
+require("Повторить подключение" in engine_demo and "retryCurrentStream:" in engine_demo and "TWINEngineStateFailed" in engine_demo, "engine test UI must expose a retry action after a playback failure")
 require("Ограничение битрейта" in engine_demo and "setPreferredPeakBitRate:" in engine_demo, "native engine test screen must expose bitrate limits")
 require("if (self.engine.isLive)" in engine_demo and 'self.currentTimeLabel.text = @"LIVE";' in engine_demo, "live streams must not show a fake 0:00 duration or enable VOD seeking")
 

@@ -108,6 +108,7 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
 @property (nonatomic, strong) UIButton *fullscreenButton;
 @property (nonatomic, strong) UIButton *qualityButton;
 @property (nonatomic, strong) UIButton *loadButton;
+@property (nonatomic, strong) UIButton *retryButton;
 @property (nonatomic, strong) NSTimer *progressTimer;
 @property (nonatomic, assign) BOOL isSeeking;
 @end
@@ -193,6 +194,8 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
     self.statusLabel.text = @"Вставь HLS-адрес и нажми «Загрузить поток».";
 
     self.loadButton = [self buttonWithTitle:@"Загрузить поток" primary:YES action:@selector(loadStream)];
+    self.retryButton = [self buttonWithTitle:@"Повторить подключение" primary:NO action:@selector(retryStream)];
+    self.retryButton.hidden = YES;
     self.playPauseButton = [self buttonWithTitle:@"Play" primary:NO action:@selector(togglePlayback)];
     self.stopButton = [self buttonWithTitle:@"Stop" primary:NO action:@selector(stopPlayback)];
     self.fullscreenButton = [self buttonWithTitle:@"Экран" primary:NO action:@selector(openFullscreen)];
@@ -242,6 +245,7 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
     [stack addArrangedSubview:description];
     [stack addArrangedSubview:self.URLField];
     [stack addArrangedSubview:self.loadButton];
+    [stack addArrangedSubview:self.retryButton];
     [stack addArrangedSubview:self.videoView];
     [stack addArrangedSubview:self.statusLabel];
     [stack addArrangedSubview:transport];
@@ -288,6 +292,7 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
 
 - (void)loadStream {
     [self.URLField resignFirstResponder];
+    self.retryButton.hidden = YES;
     NSString *value = [self.URLField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     NSURLComponents *components = [NSURLComponents componentsWithString:value];
     NSURL *URL = components.URL;
@@ -317,6 +322,19 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
     [self updateControlsForState:self.engine.state];
 }
 
+- (void)retryStream {
+    NSError *error = nil;
+    if (![self.engine retryCurrentStream:&error]) {
+        self.statusLabel.text = error.localizedDescription ?: @"Не удалось повторно загрузить источник.";
+        TWINEngineRecordError(@"TWIN-E003", @"Не удалось повторно создать AVPlayerItem для сохранённого HLS-источника.");
+        return;
+    }
+    self.videoView.player = self.engine.player;
+    self.retryButton.hidden = YES;
+    self.statusLabel.text = @"Повторно подключаемся к HLS-потоку…";
+    [self updateControlsForState:self.engine.state];
+}
+
 - (void)togglePlayback {
     if (!self.engine.player) return;
     if (self.engine.state == TWINEngineStatePlaying ||
@@ -329,6 +347,7 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
 
 - (void)stopPlayback {
     [self.engine stop];
+    self.retryButton.hidden = YES;
     self.videoView.player = nil;
     self.seekSlider.value = 0.0;
     self.currentTimeLabel.text = @"0:00";
@@ -452,6 +471,7 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
 
 - (void)updateControlsForState:(TWINEngineState)state {
     BOOL hasPlayer = self.engine.player != nil;
+    self.retryButton.hidden = (state != TWINEngineStateFailed);
     self.playPauseButton.enabled = hasPlayer && state != TWINEngineStateFailed;
     self.stopButton.enabled = hasPlayer;
     self.fullscreenButton.enabled = hasPlayer;
@@ -494,7 +514,7 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
             [self.playPauseButton setTitle:@"Повтор" forState:UIControlStateNormal];
             break;
         case TWINEngineStateFailed:
-            self.statusLabel.text = @"Не удалось воспроизвести поток. Проверь адрес, формат HLS и доступность источника.";
+            self.statusLabel.text = @"Не удалось воспроизвести поток. Проверь источник и нажми «Повторить подключение».";
             [self.playPauseButton setTitle:@"Play" forState:UIControlStateNormal];
             break;
     }

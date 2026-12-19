@@ -31,6 +31,7 @@ typedef NS_ENUM(NSInteger, TWINEngineState) {
 
 // The caller is responsible for ensuring that the HLS URL is authorized for playback.
 - (BOOL)loadHLSURL:(NSURL *)URL error:(NSError * _Nullable * _Nullable)error;
+- (BOOL)retryCurrentStream:(NSError * _Nullable * _Nullable)error;
 - (void)play;
 - (void)pause;
 - (void)stop;
