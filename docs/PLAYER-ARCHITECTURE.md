@@ -50,14 +50,17 @@ A separate native AVPlayer engine may be developed for:
 
 It must not be used to replace Twitch's official player for Twitch content without prior written Twitch permission.
 
-## Future architecture
+## Current source routing
 
-Keep player responsibilities separated so a future lawful native source does not destabilize the existing Twitch integration:
+`TWINPlaybackSource` is the immutable source model used by the shared player and native HLS test surface. It distinguishes Twitch channels, Twitch VODs, and explicitly authorized non-Twitch HLS sources. Its factory normalizes and validates channel logins and numeric VOD IDs, requires credential-free HTTPS for HLS, and rejects Twitch media/CDN hostnames.
 
-- `TWINPlayerViewController`: screen, controls, orientation and lifecycle.
-- `TWINTwitchEmbedEngine`: official Twitch Embed/iframe integration and its readiness/playback events.
-- `TWINNativeMediaEngine`: optional AVPlayer backend for permitted non-Twitch media only, or Twitch content only after written permission and approved technical access are obtained.
-- `TWINPlaybackSource`: explicit source classification (Twitch embed, licensed HLS, local file). The app must never silently route a Twitch source to the native engine.
+`TWINEngine` is the AVFoundation backend. Its typed `loadSource:` entry point accepts only the authorized-HLS source kind; `loadHLSURL:` remains a lower-level compatibility entry point with its own HTTPS, credential and Twitch-host checks. Both checks are intentional defense in depth. Playback intent is tracked separately from AVPlayer's asynchronous time-control state so a late Playing/Waiting callback cannot undo a user pause or start a stall-recovery timer without an active play request.
+
+`TWINPlayerViewController` currently owns the player screen, UIKit controls, orientation, lifecycle and the hosted Twitch Embed bridge. It uses typed Twitch channel/VOD sources for Embed and typed authorized-HLS sources for AVPlayer. The HLS test screen and shared native player both route through the same source model.
+
+## Remaining separation work
+
+A later refactor may extract the hosted Twitch Embed bridge into a dedicated `TWINTwitchEmbedEngine` class. That extraction must preserve the existing generation guards, fallback behavior, navigation restrictions and iOS 12 compatibility. It must not move Twitch video to AVPlayer.
 
 ## Acceptance tests
 
