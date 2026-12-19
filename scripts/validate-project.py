@@ -536,6 +536,8 @@ engine_remote_header = (APP / "Services" / "TWINEngine.h").read_text(encoding="u
 require("MediaPlayer.framework" in project and "A50000000000000000000010" in project, "MediaPlayer framework must be linked to the TWIN target")
 require("MPNowPlayingInfoCenter" in engine_remote and "MPMediaItemPropertyTitle" in engine_remote and "MPNowPlayingInfoPropertyElapsedPlaybackTime" in engine_remote, "native HLS must publish lock-screen Now Playing metadata")
 require("playCommand" in engine_remote and "pauseCommand" in engine_remote and "togglePlayPauseCommand" in engine_remote and "stopCommand" in engine_remote, "native HLS must support system play, pause, toggle and stop commands")
+toggle_command = engine_source.split("togglePlayPauseCommand handler:", 1)[1].split("stopCommand handler:", 1)[0]
+require("if (strongSelf.playbackRequested)" in toggle_command and "[strongSelf pause];" in toggle_command and "[strongSelf play];" in toggle_command, "lock-screen Toggle must use the authoritative playback intent rather than stale AVPlayer state")
 require("changePlaybackPositionCommand" in engine_remote and "positionEvent.positionTime" in engine_remote and "strongSelf.isLive" in engine_remote, "native HLS must expose VOD seeking remotely while excluding live streams")
 require("addPeriodicTimeObserverForInterval" in engine_remote and "removeTimeObserver" in engine_remote, "Now Playing elapsed time observer must be created and removed with the player lifecycle")
 require("removeTarget:" in engine_remote and "wasEnabled" in engine_remote and "previousNowPlayingInfo" in engine_remote, "remote commands and previous Now Playing state must be restored when TWIN stops")
