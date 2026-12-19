@@ -62,6 +62,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 @property (nonatomic, assign) BOOL fallbackMode;
 @property (nonatomic, assign) BOOL playbackCommandInProgress;
 @property (nonatomic, assign) NSUInteger playbackCommandGeneration;
+@property (nonatomic, assign) NSUInteger playbackStateRequestGeneration;
 @property (nonatomic, assign) NSUInteger playerLoadGeneration;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *webViewConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *controlPanelConstraints;
@@ -783,12 +784,14 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     }
     if (!self.webView || !self.isViewLoaded || !self.view.window) return;
     NSUInteger stateGeneration = self.playerLoadGeneration;
+    NSUInteger stateRequestGeneration = ++self.playbackStateRequestGeneration;
     __weak WKWebView *weakWebView = self.webView;
     NSString *script = @"(function(){var p=window.twinPlayer;if(!p||!window.twinPlayerReady)return null;var live=!!p.getChannel();var d=live?0:Number(p.getDuration()||0);return {paused:!!p.isPaused(),live:live,duration:d,current:live?0:Number(p.getCurrentTime()||0),qualities:p.getQualities()||[],quality:p.getQuality()||''};})()";
     __weak typeof(self) weakSelf = self;
     [self.webView evaluateJavaScript:script completionHandler:^(id result, NSError *error) {
         __strong typeof(weakSelf) self = weakSelf;
-        if (![self isCurrentPlayerGeneration:stateGeneration webView:weakWebView]) return;
+        if (![self isCurrentPlayerGeneration:stateGeneration webView:weakWebView] ||
+            self.playbackStateRequestGeneration != stateRequestGeneration) return;
         if (error) {
             // The WebKit content process may have exited while the player was
             // minimized, when this controller was not the navigation delegate.
