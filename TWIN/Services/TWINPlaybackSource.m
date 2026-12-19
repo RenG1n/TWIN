@@ -7,18 +7,18 @@ static NSError *TWINPlaybackSourceMakeError(TWINPlaybackSourceErrorCode code, NS
         userInfo:@{NSLocalizedDescriptionKey: message ?: @"Некорректный источник воспроизведения."}];
 }
 
-static NSString *TWINPlaybackSourceTrim(NSString *value) {
+static NSString *TWINPlaybackSourceTrim(NSString * _Nullable value) {
     return [(value ?: @"") stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
 }
 
-static NSString * _Nullable TWINPlaybackSourceNormalizeChannelLogin(NSString *value) {
+static NSString * _Nullable TWINPlaybackSourceNormalizeChannelLogin(NSString * _Nullable value) {
     NSString *login = TWINPlaybackSourceTrim(value).lowercaseString;
     if (login.length == 0 || login.length > 25) return nil;
     NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyz0123456789_"];
     return [login rangeOfCharacterFromSet:[allowed invertedSet]].location == NSNotFound ? login : nil;
 }
 
-static NSString * _Nullable TWINPlaybackSourceNormalizeVideoID(NSString *value) {
+static NSString * _Nullable TWINPlaybackSourceNormalizeVideoID(NSString * _Nullable value) {
     NSString *videoID = TWINPlaybackSourceTrim(value);
     if ([videoID hasPrefix:@"v"] || [videoID hasPrefix:@"V"]) videoID = [videoID substringFromIndex:1];
     if (videoID.length == 0) return nil;
@@ -51,7 +51,7 @@ static BOOL TWINPlaybackSourceIsTwitchMediaHost(NSString *host) {
 @implementation TWINPlaybackSource
 
 - (instancetype)initWithType:(TWINPlaybackSourceType)type title:(NSString *)title
-                channelLogin:(NSString *)channelLogin videoID:(NSString *)videoID URL:(NSURL *)URL {
+                channelLogin:(nullable NSString *)channelLogin videoID:(nullable NSString *)videoID URL:(nullable NSURL *)URL {
     self = [super init];
     if (self) {
         _type = type;
@@ -63,7 +63,7 @@ static BOOL TWINPlaybackSourceIsTwitchMediaHost(NSString *host) {
     return self;
 }
 
-+ (instancetype)twitchChannelWithLogin:(NSString *)login title:(NSString *)title error:(NSError **)error {
++ (nullable instancetype)twitchChannelWithLogin:(NSString *)login title:(nullable NSString *)title error:(NSError * _Nullable * _Nullable)error {
     NSString *normalizedLogin = TWINPlaybackSourceNormalizeChannelLogin(login);
     if (!normalizedLogin) {
         if (error) *error = TWINPlaybackSourceMakeError(TWINPlaybackSourceErrorInvalidChannelLogin,
@@ -76,8 +76,8 @@ static BOOL TWINPlaybackSourceIsTwitchMediaHost(NSString *host) {
         channelLogin:normalizedLogin videoID:nil URL:nil];
 }
 
-+ (instancetype)twitchVideoWithID:(NSString *)videoID channelLogin:(NSString *)channelLogin
-                             title:(NSString *)title error:(NSError **)error {
++ (nullable instancetype)twitchVideoWithID:(NSString *)videoID channelLogin:(nullable NSString *)channelLogin
+                             title:(nullable NSString *)title error:(NSError * _Nullable * _Nullable)error {
     NSString *normalizedVideoID = TWINPlaybackSourceNormalizeVideoID(videoID);
     if (!normalizedVideoID) {
         if (error) *error = TWINPlaybackSourceMakeError(TWINPlaybackSourceErrorInvalidVideoID,
@@ -99,7 +99,7 @@ static BOOL TWINPlaybackSourceIsTwitchMediaHost(NSString *host) {
         channelLogin:normalizedLogin videoID:normalizedVideoID URL:nil];
 }
 
-+ (instancetype)authorizedHLSWithURL:(NSURL *)URL title:(NSString *)title error:(NSError **)error {
++ (nullable instancetype)authorizedHLSWithURL:(NSURL *)URL title:(nullable NSString *)title error:(NSError * _Nullable * _Nullable)error {
     NSString *scheme = URL.scheme.lowercaseString;
     BOOL validURL = URL != nil && [scheme isEqualToString:@"https"] &&
         URL.host.length > 0 && URL.user.length == 0 && URL.password.length == 0;
