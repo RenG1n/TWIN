@@ -117,7 +117,8 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             CGSize statusSize = [self.statusLabel sizeThatFits:CGSizeMake(statusTextWidth, CGFLOAT_MAX)];
             statusHeight = MIN(48.0, MAX(18.0, statusSize.height));
         }
-        CGFloat reservedBottomHeight = 8.0 + 58.0 + 10.0 + statusHeight + 8.0 + 36.0 + 8.0 +
+        CGFloat reservedBottomHeight = 8.0 + 58.0 + 10.0 + statusHeight +
+            8.0 + 36.0 + 8.0 + 36.0 + 8.0 +
             self.view.safeAreaInsets.bottom;
         CGFloat availableVideoHeight = MAX(1.0, viewSize.height - videoTop - reservedBottomHeight);
         CGFloat aspectRatio = self.usesNativeHLS ? (16.0 / 9.0) : (4.0 / 3.0);
