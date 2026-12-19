@@ -19,8 +19,9 @@
       var WRAPPER_VERSION='2026.12.19.1';
       var params=null;
       var channel='';
-      var video=params.get('video')||'';
-      var generation=parseInt(params.get('generation')||'0',10);
+      var video='';
+      var generationMatch=/(?:^|[?&])generation=([^&]*)/.exec(window.location.search||'');
+      var generation=generationMatch?parseInt(decodeURIComponent(generationMatch[1]),10)||0:0;
       var MAX_SCRIPT_ATTEMPTS=3;
       var SCRIPT_ATTEMPT_TIMEOUT=20000;
       var scriptAttempt=0;
@@ -28,7 +29,6 @@
       var scriptTimer=null;
       var finished=false;
       var fallbackStarted=false;
-      var generation=0;
       var jsErrorCount=0;
       var playbackStarted=false;
       var playRequested=false;
