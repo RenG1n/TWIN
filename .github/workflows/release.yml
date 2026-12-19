@@ -14,10 +14,9 @@ permissions:
   contents: write
 
 jobs:
-  # Publishing is intentionally disabled while the native TWIN Engine migration is in progress.
-  # Build artifacts may be produced by CI, but no IPA is uploaded to GitHub Releases.
+  # Publish only the exact IPA from a successful main-branch build.
   release:
-    if: false
+    if: github.event.workflow_run.conclusion == 'success'
     name: Verify and publish the exact successful TWIN IPA
     runs-on: ubuntu-latest
     steps:
@@ -56,35 +55,35 @@ jobs:
           expected = {
               "CFBundleIdentifier": "com.rengin.twin",
               "CFBundleShortVersionString": "0.2.1",
-              "CFBundleVersion": "8",
+              "CFBundleVersion": "9",
           }
           for key, value in expected.items():
               actual = info.get(key)
               if actual != value:
                   raise SystemExit(f"FAIL: {key}: expected {value!r}, got {actual!r}")
-          print("PASS: verified TWIN 0.2.1 (build 8) IPA.")
+          print("PASS: verified TWIN 0.2.1 (build 9) IPA.")
           PY
 
-      - name: Publish TWIN v0.2.1 Beta 7
+      - name: Publish TWIN v0.2.1 Beta 8
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: v0.2.1-beta7
+          RELEASE_TAG: v0.2.1-beta8
           TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          NOTES="TWIN v0.2.1 Beta 7 (version 0.2.1, build 8) for iPhone 6 / iOS 12.5.8.
+          NOTES="TWIN v0.2.1 Beta 8 (version 0.2.1, build 9) for iPhone 6 / iOS 12.5.8.
 
-          Adds an explicit fallback button that opens the official Twitch channel or VOD page in SFSafariViewController when embedded playback fails. The in-app player, Twitch API, subscriptions, and optional chat remain available. This is a browser-based official Twitch playback fallback, not a native AVPlayer replacement. The centered Play/Stop and fullscreen controls remain for the official embed SDK path.
+          Adds the TWIN native playback engine based on AVFoundation for authorized HTTPS HLS sources, with playback state handling, buffering recovery, seeking, audio-session handling, lock-screen controls, and mini-player lifecycle management. Twitch channels and VODs continue to use the official Twitch Embed player; Twitch CDN media URLs are not extracted or passed to AVPlayer.
 
-          Includes Twitch player startup diagnostics, local error history, and staged account, stream, hosted player endpoint, and read-only chat checks. Playback still needs confirmation on a physical iPhone 6 running iOS 12.5.8. The IPA is unsigned; installation on a non-jailbroken iPhone requires valid Apple signing and provisioning."
+          Includes typed playback-source validation, Twitch-host rejection for native HLS, playback-intent synchronization, and additional automated regression checks for mini-player handoff and replacement. CI verifies the iOS build and packages an unsigned IPA. Physical-device playback still requires confirmation on an iPhone 6 running iOS 12.5.8. The IPA is unsigned; install on a jailbroken device requires a compatible IPA installation setup such as AppSync Unified."
 
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             TAG_SHA="$(git rev-list -n 1 "$RELEASE_TAG")"
             if [ "$TAG_SHA" != "$TARGET_SHA" ]; then
-              echo "The existing Beta 7 release is pinned to $TAG_SHA; this build is $TARGET_SHA. Preserving the verified Beta 7 IPA."
+              echo "The existing Beta 8 release is pinned to $TAG_SHA; this build is $TARGET_SHA. Preserving the verified Beta 8 IPA."
               exit 0
             fi
             gh release upload "$RELEASE_TAG" "$TWIN_IPA_PATH" --clobber
-            gh release edit "$RELEASE_TAG" --title "TWIN v0.2.1 Beta 7" --notes "$NOTES" --prerelease
+            gh release edit "$RELEASE_TAG" --title "TWIN v0.2.1 Beta 8" --notes "$NOTES" --prerelease
           else
             gh release create "$RELEASE_TAG" "$TWIN_IPA_PATH" --target "$TARGET_SHA" --title "TWIN v0.2.1 Beta 7" --prerelease --notes "$NOTES"
           fi
