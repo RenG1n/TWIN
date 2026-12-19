@@ -1188,7 +1188,7 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
 }
 
 - (void)runHostedPlayerPageCheckForGeneration:(NSUInteger)generation channel:(NSString *)channel {
-    NSURL *url = [NSURL URLWithString:@"https://rengin.github.io/TWIN/"];
+    NSURL *url = [NSURL URLWithString:@"https://reng1n.github.io/TWIN/"];
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:15.0];
     request.HTTPMethod = @"GET";
     __weak typeof(self) weakSelf = self;
@@ -1213,7 +1213,7 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
     NSURLComponents *components = [NSURLComponents componentsWithString:@"https://player.twitch.tv/"];
     components.queryItems = @[
         [NSURLQueryItem queryItemWithName:@"channel" value:channel],
-        [NSURLQueryItem queryItemWithName:@"parent" value:@"rengin.github.io"]
+        [NSURLQueryItem queryItemWithName:@"parent" value:@"reng1n.github.io"]
     ];
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:components.URL cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:15.0];
     request.HTTPMethod = @"GET";
