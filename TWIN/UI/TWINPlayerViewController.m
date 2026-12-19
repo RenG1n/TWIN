@@ -63,6 +63,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 @property (nonatomic, assign) BOOL playbackCommandInProgress;
 @property (nonatomic, assign) NSUInteger playbackCommandGeneration;
 @property (nonatomic, assign) NSUInteger playbackStateRequestGeneration;
+@property (nonatomic, assign) NSUInteger timelineSeekGeneration;
 @property (nonatomic, assign) NSUInteger playerLoadGeneration;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *webViewConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *controlPanelConstraints;
@@ -636,6 +637,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     [super viewWillDisappear:animated];
     [self.playbackTimer invalidate];
     self.playbackTimer = nil;
+    self.timelineSeekGeneration += 1;
     self.isSeeking = NO;
 
     // A WebKit command callback may be discarded while another screen is
@@ -973,6 +975,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         slider.enabled = NO;
         return;
     }
+    self.timelineSeekGeneration += 1;
     self.isSeeking = YES;
 }
 
@@ -986,14 +989,18 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 - (void)timelineTouchEnded:(UISlider *)slider {
     if (self.usesNativeHLS) {
         if (!self.nativeEngine || !self.isVOD || self.playbackDuration <= 0.0) {
+            self.timelineSeekGeneration += 1;
             self.isSeeking = NO;
             return;
         }
         NSTimeInterval target = MIN(self.playbackDuration, MAX(0.0, slider.value));
+        NSUInteger seekRequestGeneration = self.timelineSeekGeneration;
+        TWINEngine *seekEngine = self.nativeEngine;
         __weak typeof(self) weakSelf = self;
-        [self.nativeEngine seekToTime:target completion:^(BOOL finished) {
+        [seekEngine seekToTime:target completion:^(BOOL finished) {
             __strong typeof(weakSelf) strongSelf = weakSelf;
-            if (!strongSelf) return;
+            if (!strongSelf || strongSelf.timelineSeekGeneration != seekRequestGeneration ||
+                strongSelf.nativeEngine != seekEngine) return;
             strongSelf.isSeeking = NO;
             if (!finished) strongSelf.statusLabel.text = @"Источник не поддержал эту позицию.";
             [strongSelf refreshPlaybackState];
@@ -1001,17 +1008,21 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         return;
     }
     if (!self.isVOD || self.playbackDuration <= 0.0 || !self.playerReady || !self.webView) {
+        self.timelineSeekGeneration += 1;
         self.isSeeking = NO;
         return;
     }
     NSTimeInterval target = MIN(self.playbackDuration, MAX(0.0, slider.value));
     NSUInteger seekGeneration = self.playerLoadGeneration;
+    NSUInteger seekRequestGeneration = self.timelineSeekGeneration;
     NSString *script = [NSString stringWithFormat:@"(function(){if(!window.twinPlayer||!window.twinPlayerReady)throw new Error('Twitch player is not ready');window.twinPlayer.seek(%.3f);return true;})()", target];
     __weak typeof(self) weakSelf = self;
     [self.webView evaluateJavaScript:script completionHandler:^(id result, NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
             __strong typeof(weakSelf) self = weakSelf;
-            if (!self || self.playerLoadGeneration != seekGeneration || !self.isViewLoaded || !self.view.window) return;
+            if (!self || self.playerLoadGeneration != seekGeneration ||
+                self.timelineSeekGeneration != seekRequestGeneration ||
+                !self.isViewLoaded || !self.view.window) return;
             self.isSeeking = NO;
             if (error) {
                 self.statusLabel.text = [NSString stringWithFormat:@"Не удалось перемотать запись: %@", error.localizedDescription ?: @"ошибка"];
@@ -1027,6 +1038,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (void)timelineTouchCancelled:(UISlider *)slider {
+    self.timelineSeekGeneration += 1;
     self.isSeeking = NO;
     [self refreshPlaybackState];
 }
@@ -1324,6 +1336,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     [self setRetryButtonHidden:YES];
     [self.retryButton setTitle:@"Повторить загрузку" forState:UIControlStateNormal];
     self.playerReady = NO;
+    self.timelineSeekGeneration += 1;
     self.isSeeking = NO;
     self.fallbackMode = NO;
     self.playbackCommandInProgress = NO;
@@ -1579,6 +1592,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.activeNavigation = nil;
     self.playerLoadGeneration++;
     self.playerReady = NO;
+    self.timelineSeekGeneration += 1;
     self.isSeeking = NO;
     TWINRecordPlayerError(@"TWIN-P003", error.localizedDescription ?: @"Не удалось загрузить страницу плеера.");
     [self.loadingIndicator stopAnimating];
@@ -1591,6 +1605,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.activeNavigation = nil;
     self.playerLoadGeneration++;
     self.playerReady = NO;
+    self.timelineSeekGeneration += 1;
     self.isSeeking = NO;
     TWINRecordPlayerError(@"TWIN-P004", error.localizedDescription ?: @"Ошибка навигации плеера.");
     [self.loadingIndicator stopAnimating];
@@ -1607,6 +1622,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.playButton.enabled = YES;
     self.playerReady = NO;
     self.isPlaying = NO;
+    self.timelineSeekGeneration += 1;
     self.isSeeking = NO;
     TWINRecordPlayerError(@"TWIN-P005", @"WebKit завершил процесс содержимого плеера. Возможна нехватка памяти.");
     [self.loadingIndicator stopAnimating];
