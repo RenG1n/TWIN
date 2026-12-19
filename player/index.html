@@ -37,7 +37,11 @@
         }catch(e){}
       }
       function fitPlayer(){
-        var scale=1;
+        // Keep Twitch's embed box at its documented 400x300 CSS layout size.
+        // Scale only its visual presentation to fit the narrower WKWebView on portrait iPhone.
+        var width=Math.max(1,window.innerWidth||document.documentElement.clientWidth||400);
+        var height=Math.max(1,window.innerHeight||document.documentElement.clientHeight||300);
+        var scale=Math.min(1,width/400,height/300);
         var box=document.getElementById('twin-player');
         box.style.transform='translate(-50%,-50%) scale('+scale+')';
         notify((window.innerWidth<400||window.innerHeight<300)?'LAYOUT_SMALL':'LAYOUT_OK');

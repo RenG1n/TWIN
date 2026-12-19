@@ -537,11 +537,13 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         CGFloat width = MIN(availableWidth, availableHeight * (16.0 / 9.0));
         return CGSizeMake(width, width * (9.0 / 16.0));
     }
-    CGFloat availableWidth = MAX(400.0, containerSize.width - 16.0);
-    CGFloat availableHeight = MAX(300.0, containerSize.height - 58.0);
-    CGFloat widthLimitedByHeight = availableHeight * (16.0 / 9.0);
-    CGFloat width = MAX(400.0, MIN(availableWidth, widthLimitedByHeight));
-    CGFloat height = MAX(300.0, width * (9.0 / 16.0));
+    // Twitch's intrinsic embed viewport is 4:3 (400x300 CSS px).
+    // The hosted page preserves that internal size and scales its presentation
+    // to the available WKWebView viewport, so the outer layout stays on-screen.
+    CGFloat availableWidth = MAX(1.0, containerSize.width - 16.0);
+    CGFloat availableHeight = MAX(1.0, containerSize.height - 58.0);
+    CGFloat width = MIN(availableWidth, availableHeight * (4.0 / 3.0));
+    CGFloat height = width * (3.0 / 4.0);
     return CGSizeMake(width, height);
 }
 
