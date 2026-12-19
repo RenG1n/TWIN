@@ -317,7 +317,7 @@ require("https://reng1n.github.io/TWIN/" in player, "native player must use the 
 require("controls:false" not in player, "do not pass undocumented Twitch embed options")
 require("new Twitch.Player" in player_page and "parent:[window.location.hostname]" in player_page and "window.webkit.messageHandlers.twinPlayer.postMessage" in player_page, "hosted Twitch player must use its real HTTPS hostname as parent and bridge events back to native TWIN")
 require("function loadDirectIframeFallback(reason)" in player_page and "'https://player.twitch.tv/?'+query.join('&')" in player_page, "Twitch player must provide the documented direct iframe fallback when the JavaScript SDK fails")
-require("PLAYER_FALLBACK_READY" in player and "PLAYER_FALLBACK_TIMEOUT" in player and "резервный плеер Twitch загружен" in player, "native UI must handle direct iframe fallback readiness and timeout")
+require("PLAYER_FALLBACK_READY" in player and "PLAYER_FALLBACK_TIMEOUT" in player and "Резервный плеер Twitch загружен" in player, "native UI must handle direct iframe fallback readiness and timeout")
 require('[livePill.topAnchor constraintEqualToAnchor:preview.topAnchor' in screen, "live badge must appear in the top-right overlay position")
 
 require("controlPanelInternalConstraints" in player and "fullscreenControlConstraints" in player, "fullscreen layout must preserve all custom player controls")
