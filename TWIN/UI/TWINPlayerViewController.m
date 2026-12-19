@@ -50,7 +50,6 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 @property (nonatomic, strong) TWINWeakScriptMessageHandler *scriptMessageHandler;
 @property (nonatomic, assign) BOOL playerReady;
 @property (nonatomic, assign) BOOL fallbackMode;
-@property (nonatomic, assign) BOOL fallbackPlaybackRequested;
 @property (nonatomic, assign) BOOL playbackCommandInProgress;
 @property (nonatomic, assign) NSUInteger playerLoadGeneration;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *webViewConstraints;
@@ -485,8 +484,8 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         ? @"Свернуть интерфейс TWIN"
         : @"Развернуть интерфейс TWIN";
     self.fullscreenButton.accessibilityHint = self.isFullscreen
-        ? @"Возвращает плеер к обычному экрану TWIN. Системный fullscreen видео закрывается средствами Twitch."
-        : @"Разворачивает интерфейс TWIN. Для системного медиаплеера iOS используйте значок полного экрана внутри видео Twitch.";
+        ? @"Возвращает плеер к обычному экрану TWIN."
+        : @"Разворачивает плеер TWIN. На iOS 12 включи автоповорот и поверни iPhone в альбомную ориентацию.";
     [self setNeedsStatusBarAppearanceUpdate];
     [self.view setNeedsLayout];
     [UIViewController attemptRotationToDeviceOrientation];
@@ -586,6 +585,8 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             }
         } else if ([event isEqualToString:@"READY"]) {
             self.playerReady = YES;
+            self.fallbackMode = NO;
+            self.playButton.hidden = NO;
             self.retryButton.hidden = YES;
             self.statusLabel.text = self.playerViewportBelowTwitchMinimum
                 ? @"Поверните iPhone в альбомную ориентацию для комфортного просмотра Twitch."
@@ -635,8 +636,8 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         } else if ([event isEqualToString:@"PLAYER_FALLBACK_READY"]) {
             self.playerReady = NO;
             self.fallbackMode = YES;
-            self.fallbackPlaybackRequested = NO;
             self.isPlaying = NO;
+            self.playButton.hidden = YES;
             [self.loadingIndicator stopAnimating];
             self.retryButton.hidden = YES;
             self.playButton.enabled = YES;
@@ -644,7 +645,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             self.timelineSlider.enabled = NO;
             [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
             self.playButton.accessibilityLabel = @"Запустить трансляцию";
-            self.statusLabel.text = @"Резервный плеер Twitch загружен. Кнопка Play отправит запрос запуска; если автозапуск заблокирован, нажми Play внутри видео.";
+            self.statusLabel.text = @"Резервный плеер Twitch загружен. API управления недоступен — нажми Play в самом видео Twitch. Элементы управления Twitch останутся доступны.";
         } else if ([event isEqualToString:@"PLAYER_FALLBACK_TIMEOUT"] || [event isEqualToString:@"PLAYER_FALLBACK_ERROR"]) {
             NSString *detail = [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : @"резервный видеоплеер недоступен";
             TWINRecordPlayerError(@"TWIN-P007", detail);
@@ -727,36 +728,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     if (!self.webView || self.playbackCommandInProgress) return;
 
     if (self.fallbackMode) {
-        if (self.fallbackPlaybackRequested) {
-            [self stopPlayback];
-            return;
-        }
-
-        NSString *script = @"if(typeof window.twinFallbackSetPlayback!=='function'){throw new Error('Fallback control is unavailable');}window.twinFallbackSetPlayback(true);true;";
-        self.playbackCommandInProgress = YES;
-        self.playButton.enabled = NO;
-        NSUInteger commandGeneration = self.playerLoadGeneration;
-        __weak WKWebView *weakWebView = self.webView;
-        __weak typeof(self) weakSelf = self;
-        [self.webView evaluateJavaScript:script completionHandler:^(id result, NSError *error) {
-            dispatch_async(dispatch_get_main_queue(), ^{
-                __strong typeof(weakSelf) self = weakSelf;
-                if (![self isCurrentPlayerGeneration:commandGeneration webView:weakWebView]) return;
-                self.playbackCommandInProgress = NO;
-                self.playButton.enabled = YES;
-                if (error || result == nil) {
-                    self.statusLabel.text = [NSString stringWithFormat:@"Не удалось отправить запрос запуска Twitch: %@", error.localizedDescription ?: @"резервный плеер не ответил"];
-                    return;
-                }
-                // The fallback iframe has no cross-origin playback API. This is
-                // only a launch request; Twitch may still require its own in-frame
-                // Play tap on iOS. The Stop state reloads the iframe to end playback.
-                self.fallbackPlaybackRequested = YES;
-                [self.playButton setTitle:@"■" forState:UIControlStateNormal];
-                self.playButton.accessibilityLabel = @"Остановить трансляцию";
-                self.statusLabel.text = @"Запрос запуска отправлен. Если видео не стартовало, нажми Play внутри самого плеера Twitch.";
-            });
-        }];
+        self.statusLabel.text = @"Для запуска нажми Play внутри видео Twitch: резервный iframe не предоставляет TWIN API управления.";
         return;
     }
 
@@ -797,29 +769,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     if (!self.webView || self.playbackCommandInProgress) return;
 
     if (self.fallbackMode) {
-        NSString *script = @"if(typeof window.twinFallbackSetPlayback!=='function'){throw new Error('Fallback control is unavailable');}window.twinFallbackSetPlayback(false);true;";
-        self.playbackCommandInProgress = YES;
-        self.playButton.enabled = NO;
-        NSUInteger commandGeneration = self.playerLoadGeneration;
-        __weak WKWebView *weakWebView = self.webView;
-        __weak typeof(self) weakSelf = self;
-        [self.webView evaluateJavaScript:script completionHandler:^(id result, NSError *error) {
-            dispatch_async(dispatch_get_main_queue(), ^{
-                __strong typeof(weakSelf) self = weakSelf;
-                if (![self isCurrentPlayerGeneration:commandGeneration webView:weakWebView]) return;
-                self.playbackCommandInProgress = NO;
-                self.playButton.enabled = YES;
-                if (error || result == nil) {
-                    self.statusLabel.text = [NSString stringWithFormat:@"Не удалось остановить Twitch: %@", error.localizedDescription ?: @"резервный плеер не ответил"];
-                    return;
-                }
-                self.fallbackPlaybackRequested = NO;
-                self.isPlaying = NO;
-                [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
-                self.playButton.accessibilityLabel = @"Воспроизвести";
-                self.statusLabel.text = @"Воспроизведение остановлено перезагрузкой Twitch iframe.";
-            });
-        }];
+        self.statusLabel.text = @"Останови видео средствами управления внутри Twitch: резервный iframe не предоставляет TWIN API управления.";
         return;
     }
 
@@ -994,7 +944,6 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.retryButton.hidden = YES;
     self.playerReady = NO;
     self.fallbackMode = NO;
-    self.fallbackPlaybackRequested = NO;
     self.playbackCommandInProgress = NO;
     self.playButton.enabled = YES;
     self.isPlaying = NO;
@@ -1122,7 +1071,6 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.playerReady = NO;
     self.playbackCommandInProgress = NO;
     self.isPlaying = NO;
-    self.fallbackPlaybackRequested = NO;
     self.retryButton.hidden = YES;
     [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
     self.playButton.accessibilityLabel = @"Воспроизвести";
