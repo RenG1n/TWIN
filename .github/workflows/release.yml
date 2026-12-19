@@ -55,35 +55,35 @@ jobs:
           expected = {
               "CFBundleIdentifier": "com.rengin.twin",
               "CFBundleShortVersionString": "0.2.1",
-              "CFBundleVersion": "9",
+              "CFBundleVersion": "10",
           }
           for key, value in expected.items():
               actual = info.get(key)
               if actual != value:
                   raise SystemExit(f"FAIL: {key}: expected {value!r}, got {actual!r}")
-          print("PASS: verified TWIN 0.2.1 (build 9) IPA.")
+          print("PASS: verified TWIN 0.2.1 (build 10) IPA.")
           PY
 
-      - name: Publish TWIN v0.2.1 Beta 8
+      - name: Publish TWIN v0.2.1 Beta 9
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: v0.2.1-beta8
+          RELEASE_TAG: v0.2.1-beta9
           TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          NOTES="TWIN v0.2.1 Beta 8 (version 0.2.1, build 9) for iPhone 6 / iOS 12.5.8.
+          NOTES="TWIN v0.2.1 Beta 9 (version 0.2.1, build 10) for iPhone 6 / iOS 12.5.8.
 
           Adds the TWIN native playback engine based on AVFoundation for authorized HTTPS HLS sources, with playback state handling, buffering recovery, seeking, audio-session handling, lock-screen controls, and mini-player lifecycle management. Twitch channels and VODs continue to use the official Twitch Embed player; Twitch CDN media URLs are not extracted or passed to AVPlayer.
 
-          Includes typed playback-source validation, Twitch-host rejection for native HLS, playback-intent synchronization, and additional automated regression checks for mini-player handoff and replacement. CI verifies the iOS build and packages an unsigned IPA. Physical-device playback still requires confirmation on an iPhone 6 running iOS 12.5.8. The IPA is unsigned; install on a jailbroken device requires a compatible IPA installation setup such as AppSync Unified."
+          Includes typed playback-source validation, Twitch-host rejection for native HLS, playback-intent synchronization, and additional automated regression checks for mini-player handoff and replacement. The optional legacy Twitch Embed is isolated into separate factory, weak JavaScript bridge, and navigation-policy components; native-first mode remains independent from WebKit. CI verifies the iOS build and packages an unsigned IPA. Physical-device playback still requires confirmation on an iPhone 6 running iOS 12.5.8. The IPA is unsigned; install on a jailbroken device requires a compatible IPA installation setup such as AppSync Unified."
 
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             TAG_SHA="$(git rev-list -n 1 "$RELEASE_TAG")"
             if [ "$TAG_SHA" != "$TARGET_SHA" ]; then
-              echo "The existing Beta 8 release is pinned to $TAG_SHA; this build is $TARGET_SHA. Preserving the verified Beta 8 IPA."
+              echo "The existing Beta 9 release is pinned to $TAG_SHA; this build is $TARGET_SHA. Preserving the verified Beta 9 IPA."
               exit 0
             fi
             gh release upload "$RELEASE_TAG" "$TWIN_IPA_PATH" --clobber
-            gh release edit "$RELEASE_TAG" --title "TWIN v0.2.1 Beta 8" --notes "$NOTES" --prerelease
+            gh release edit "$RELEASE_TAG" --title "TWIN v0.2.1 Beta 9" --notes "$NOTES" --prerelease
           else
-            gh release create "$RELEASE_TAG" "$TWIN_IPA_PATH" --target "$TARGET_SHA" --title "TWIN v0.2.1 Beta 8" --prerelease --notes "$NOTES"
+            gh release create "$RELEASE_TAG" "$TWIN_IPA_PATH" --target "$TARGET_SHA" --title "TWIN v0.2.1 Beta 9" --prerelease --notes "$NOTES"
           fi

@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- Switched the Twitch player screen to a native UIKit shell by default; the legacy official Twitch Embed/WebKit path is retained as an opt-in diagnostic setting under Special Accessibility.
+- Kept AVFoundation playback restricted to authorized non-Twitch HLS sources; native Twitch video remains unavailable until an approved media playback path exists.
+- Added explicit player-mode diagnostics and updated the playback architecture documentation and source validator.
+- Replaced the in-app Twitch browser action in native-first mode with the documented Twitch iOS app deep link and an external HTTPS browser fallback; hid playback controls when no playable media source is available.
+
+
+- Extracted legacy Twitch Embed WebView construction and weak JavaScript message forwarding into dedicated components; the message bridge now has an explicit attach/detach lifecycle.
 ## [0.2.1] - 2026-12-18
 
 ### Added

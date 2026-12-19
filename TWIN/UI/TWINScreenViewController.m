@@ -440,10 +440,11 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
     NSArray<NSString *> *scopes = [defaults arrayForKey:@"TWINGrantedOAuthScopes"] ?: @[];
     NSString *scopeSignature = [scopes componentsJoinedByString:@","];
     BOOL chatEnabled = [defaults boolForKey:@"TWINChatEnabled"];
+    BOOL legacyEmbedEnabled = [defaults boolForKey:@"TWINLegacyTwitchEmbedEnabled"];
 
     // Never include access/refresh tokens in this UI refresh signature.
-    return [NSString stringWithFormat:@"%@|%@|%@|%@|%@|%@|%d",
-        authState, clientID, userID, login, favorites, scopeSignature, chatEnabled];
+    return [NSString stringWithFormat:@"%@|%@|%@|%@|%@|%@|%d|%d",
+        authState, clientID, userID, login, favorites, scopeSignature, chatEnabled, legacyEmbedEnabled];
 }
 
 - (BOOL)isValidChannelLogin:(NSString *)login {
@@ -978,7 +979,7 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
     [self addHeader:@"Настройки" subtitle:@"Подключение Twitch, внешний вид и параметры приложения."];
     [self addSettingRow:@"Чат трансляций" detail:@"Выключен по умолчанию; разрешения Twitch для чата запрашиваются только при включённой настройке." key:@"TWINChatEnabled" defaultValue:NO];
     [self.contentStack addArrangedSubview:[self cardWithTitle:@"Воспроизведение и ресурсы"
-        detail:@"TWIN использует официальный встроенный плеер Twitch. Качество выбирается в меню самого плеера; публичный API Twitch не предоставляет TWIN прямой поток для отдельного нативного AVPlayer. Системный fullscreen зависит от WebKit и версии iOS."]];
+        detail:@"Основной интерфейс TWIN работает нативно на UIKit, а отдельный AVFoundation Engine воспроизводит разрешённые HLS-источники. Для Twitch публичный API не предоставляет прямой медиапоток, поэтому старый Embed отключён по умолчанию и доступен отдельно в разделе «Специальные возможности»."]];
     [self.contentStack addArrangedSubview:[self buildAppIconPicker]];
     [self.contentStack addArrangedSubview:[self buildTwitchClientIDCard]];
     [self.contentStack addArrangedSubview:[self buildErrorHistoryCard]];
@@ -1078,7 +1079,8 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
         [self.diagnosticStartButton.heightAnchor constraintEqualToConstant:44.0]
     ]];
     [self.contentStack addArrangedSubview:card];
-    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Что проверяется" detail:@"1. Подключение к Twitch и действительность токена.\n2. Доступ к Twitch API и поиск случайного эфира.\n3. Доступность Twitch Embed по HTTPS (без показа видео).\n4. TLS/IRC-подключение к чату выбранного канала."]];
+    [self addSettingRow:@"Устаревший Twitch Embed" detail:@"Выключен по умолчанию. Включает прежний WebKit-плеер для диагностики совместимости; после изменения открой канал заново." key:@"TWINLegacyTwitchEmbedEnabled" defaultValue:NO];
+    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Что проверяется" detail:@"1. Подключение к Twitch и действительность токена.\n2. Доступ к Twitch API и поиск случайного эфира.\n3. Доступность официального Twitch Embed (только при включённом устаревшем режиме).\n4. TLS/IRC-подключение к чату выбранного канала."]];
 
     UIView *engineCard = [[UIView alloc] initWithFrame:CGRectZero];
     engineCard.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1568,7 +1570,7 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     toggle.on = [defaults objectForKey:key] ? [defaults boolForKey:key] : defaultValue;
     toggle.accessibilityLabel = title;
-    NSArray<NSString *> *keys = @[@"TWINChatEnabled"];
+    NSArray<NSString *> *keys = @[@"TWINChatEnabled", @"TWINLegacyTwitchEmbedEnabled"];
     toggle.tag = (NSInteger)[keys indexOfObject:key] + 1;
     [toggle addTarget:self action:@selector(settingChanged:) forControlEvents:UIControlEventValueChanged];
 
@@ -1588,13 +1590,23 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
 }
 
 - (void)settingChanged:(UISwitch *)sender {
-    NSArray<NSString *> *keys = @[@"TWINChatEnabled"];
+    NSArray<NSString *> *keys = @[@"TWINChatEnabled", @"TWINLegacyTwitchEmbedEnabled"];
     NSInteger index = sender.tag - 1;
     if (index < 0 || index >= (NSInteger)keys.count) return;
 
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     NSString *key = keys[(NSUInteger)index];
     [defaults setBool:sender.isOn forKey:key];
+    if ([key isEqualToString:@"TWINLegacyTwitchEmbedEnabled"]) {
+        UIAlertController *notice = [UIAlertController alertControllerWithTitle:@"Режим плеера изменён"
+            message:sender.isOn
+                ? @"Устаревший Twitch Embed будет использоваться при следующем открытии канала. Если он не работает на iOS 12, выключи эту настройку снова."
+                : @"WebKit-плеер отключён. TWIN будет использовать нативную оболочку; прямое воспроизведение Twitch пока недоступно без поддерживаемого источника видео."
+            preferredStyle:UIAlertControllerStyleAlert];
+        [notice addAction:[UIAlertAction actionWithTitle:@"Понятно" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:notice animated:YES completion:nil];
+        return;
+    }
     if (![key isEqualToString:@"TWINChatEnabled"] || !sender.isOn) return;
 
     NSString *token = [[TWINOAuthManager sharedManager] storedAccessToken];
