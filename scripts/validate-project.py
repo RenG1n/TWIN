@@ -485,4 +485,9 @@ require("followedChannelPreviewViews" in screen and "followedStreamsByLogin" in 
 require("followedChannelLiveLabels" in screen and "● В ЭФИРЕ" in screen, "Following cards must expose a dedicated live badge")
 require("script.onerror=function()" in player_page and "script.onload=function()" in player_page and "SCRIPT_ATTEMPT_TIMEOUT=20000" in player_page and "MAX_SCRIPT_ATTEMPTS=3" in player_page, "hosted Twitch embed script loading must report network failures and use a bounded timeout")
 require("window.twinReadyTimer=setTimeout" in player_page and "Twitch iframe создан, но не прислал READY" in player_page and "clearTimeout(window.twinReadyTimer)" in player_page, "hosted Twitch player initialization must report a bounded READY timeout")
+require("var fallbackStarted=false;" in player_page and "if(fallbackStarted)return;" in player_page, "Twitch direct iframe fallback must start at most once")
+require("loadDirectIframeFallback(reason);" in player_page and "за 30 секунд; вероятна несовместимость SDK или WKWebView" in player_page, "a Twitch Embed SDK that never sends READY must switch to the documented direct iframe fallback")
+require("loadDirectIframeFallback('ошибка создания Twitch Player:" in player_page and "window.twinEmbedObserver.disconnect()" in player_page, "SDK initialization errors must clean up the old embed observer before fallback")
+require("self.fallbackMode || !self.isViewLoaded" in player, "the generic 100-second readiness timer must not overwrite direct iframe fallback diagnostics");
+
 require('self.hidesBottomBarWhenPushed = YES;' in player and 'constraintEqualToAnchor:self.view.centerXAnchor' in player, "full player must reclaim the tab-bar viewport and keep retry controls centered")

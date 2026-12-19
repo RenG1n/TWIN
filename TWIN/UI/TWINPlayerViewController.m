@@ -1064,7 +1064,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 
 - (void)schedulePlayerReadyTimeoutForGeneration:(NSUInteger)generation {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(100.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if (self.playerLoadGeneration != generation || self.playerReady || !self.isViewLoaded || !self.view.window) return;
+        if (self.playerLoadGeneration != generation || self.playerReady || self.fallbackMode || !self.isViewLoaded || !self.view.window) return;
         [self.loadingIndicator stopAnimating];
         self.statusLabel.text = @"Twitch не ответил за 100 секунд. Проверь сеть и попробуй перезапустить подключение.";
         [self.retryButton setTitle:@"Повторить загрузку" forState:UIControlStateNormal];

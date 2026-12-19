@@ -26,6 +26,7 @@
       var activeScript=null;
       var scriptTimer=null;
       var finished=false;
+      var fallbackStarted=false;
       window.twinLoadGeneration=generation;
       window.twinPlayer=null;
       window.twinPlayerReady=false;
@@ -48,8 +49,11 @@
       }
       function createPlayer(){
         try{
-          if(!window.Twitch||!window.Twitch.Player){notify('PLAYER_ERROR','Библиотека Twitch загружена, но Twitch.Player недоступен.');return;}
-          if(!channel&&!video){notify('PLAYER_ERROR','Не указан Twitch-канал или ID записи.');return;}
+          if(!window.Twitch||!window.Twitch.Player){
+            loadDirectIframeFallback('библиотека Twitch загрузилась, но Twitch.Player недоступен');
+            return;
+          }
+          if(!channel&&!video){finished=true;notify('PLAYER_ERROR','Не указан Twitch-канал или ID записи.');return;}
           var options={width:400,height:300,parent:[window.location.hostname],autoplay:false,muted:false,allowfullscreen:true,theme:'dark'};
           if(video){options.video='v'+video.replace(/^v/,'');}else{options.channel=channel;}
           window.twinPlayer=new Twitch.Player('twin-player',options);
@@ -62,6 +66,7 @@
             }
           }
           var fullscreenObserver=new MutationObserver(ensureNativeFullscreenPermission);
+          window.twinEmbedObserver=fullscreenObserver;
           fullscreenObserver.observe(document.getElementById('twin-player'),{childList:true,subtree:true});
           ensureNativeFullscreenPermission();
           ['READY','PLAY','PLAYING','PAUSE','ENDED','OFFLINE','ONLINE','PLAYBACK_BLOCKED','SEEK'].forEach(function(name){
@@ -74,21 +79,30 @@
           fitPlayer();
           window.addEventListener('resize',fitPlayer);
           window.twinReadyTimer=setTimeout(function(){
-            if(!window.twinPlayerReady){
+            if(!window.twinPlayerReady&&!fallbackStarted){
               var frame=document.querySelector('#twin-player iframe');
-              notify('PLAYER_ERROR',frame?'Twitch iframe создан, но не прислал READY. Проверь доступ к Twitch и ограничения WKWebView.':'Twitch не создал iframe. Проверь соединение и DNS.');
+              var reason=frame
+                ?'Twitch iframe создан, но не прислал READY за 30 секунд; вероятна несовместимость SDK или WKWebView'
+                :'Twitch не создал iframe за 30 секунд; проверь соединение и DNS';
+              loadDirectIframeFallback(reason);
             }
           },30000);
-        }catch(error){notify('PLAYER_ERROR',error&&error.message?error.message:error);}
+        }catch(error){
+          loadDirectIframeFallback('ошибка создания Twitch Player: '+(error&&error.message?error.message:error));
+        }
       }
       function loadDirectIframeFallback(reason){
+        if(fallbackStarted)return;
         if(!channel&&!video){
           finished=true;
           notify('PLAYER_ERROR','Нельзя открыть резервный Twitch-плеер: не указан канал или видео.');
           return;
         }
+        fallbackStarted=true;
         finished=true;
         clearTimeout(scriptTimer);
+        clearTimeout(window.twinReadyTimer);
+        if(window.twinEmbedObserver){window.twinEmbedObserver.disconnect();window.twinEmbedObserver=null;}
         if(activeScript&&activeScript.parentNode)activeScript.parentNode.removeChild(activeScript);
         activeScript=null;
         notify('PLAYER_FALLBACK_LOADING','JavaScript API Twitch недоступен. Открываем резервный iframe-плеер. Причина: '+reason);
