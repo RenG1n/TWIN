@@ -331,7 +331,7 @@ require("constraintEqualToAnchor:self.fullscreenSurface.centerYAnchor constant:-
 require("https://reng1n.github.io/TWIN/" in player, "Twitch embed must use the hosted HTTPS origin rather than a local WKWebView document")
 require("[self.view addSubview:self.controlPanel]" in player and "[self.videoSurface addSubview:self.controlPanel]" not in player, "TWIN controls must not cover or obscure the Twitch embed")
 require("self.controlPanel.topAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor" in player, "custom controls must be placed below the Twitch video")
-require("self.controlPanel.topAnchor constraintEqualToAnchor:self.webView.bottomAnchor" in player, "fullscreen controls must remain outside the Twitch embed")
+require("self.controlPanel.topAnchor constraintEqualToAnchor:self.playbackView.bottomAnchor" in player, "fullscreen controls must remain below the shared playback surface")
 require("[self.view addSubview:self.controlPanel]" in player and "[self.videoSurface addSubview:self.controlPanel]" not in player, "player controls must remain sibling views rather than overlays")
 require("SecItemAdd" in keychain and "kSecClassGenericPassword" in keychain, "OAuth tokens must remain in the Keychain")
 require("TWINAutoQuality" not in screen and "TWINMemorySaver" not in screen, "do not expose settings switches that are not wired to real behavior")

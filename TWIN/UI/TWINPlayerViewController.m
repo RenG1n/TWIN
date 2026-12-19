@@ -493,7 +493,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         [NSLayoutConstraint deactivateConstraints:self.fullscreenControlConstraints];
         [NSLayoutConstraint deactivateConstraints:self.fullscreenPlayButtonConstraints];
         [NSLayoutConstraint deactivateConstraints:self.fullscreenButtonFullscreenConstraints];
-        [self.webView removeFromSuperview];
+        [self.playbackView removeFromSuperview];
         [self.controlPanel removeFromSuperview];
         [self.fullscreenSurface removeFromSuperview];
         self.fullscreenSurface = nil;
@@ -507,10 +507,10 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         [NSLayoutConstraint activateConstraints:self.fullscreenButtonConstraints];
         self.view.backgroundColor = TWINColorBackground();
         self.statusLabel.hidden = NO;
-        self.miniPlayerButton.hidden = NO;
-        self.chatButton.hidden = NO;
-        self.vodButton.hidden = NO;
-        self.safariButton.hidden = NO;
+        self.miniPlayerButton.hidden = self.usesNativeHLS;
+        self.chatButton.hidden = self.usesNativeHLS;
+        self.vodButton.hidden = self.usesNativeHLS;
+        self.safariButton.hidden = self.usesNativeHLS;
         self.retryButton.hidden = self.retryButtonWasHidden;
         self.loadingIndicator.hidden = self.loadingIndicatorWasHidden;
     }
