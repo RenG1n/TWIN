@@ -7,6 +7,7 @@ static NSString * const TWINEngineErrorDomain = @"com.rengin.twin.engine";
 static void *TWINItemStatusContext = &TWINItemStatusContext;
 static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
 static const NSTimeInterval TWINEngineBufferingTimeout = 30.0;
+static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
 
 @interface TWINEngine ()
 @property (nonatomic, strong, readwrite) AVPlayer *player;
@@ -20,6 +21,8 @@ static const NSTimeInterval TWINEngineBufferingTimeout = 30.0;
 @property (nonatomic, assign) BOOL resumeAfterInterruption;
 @property (nonatomic, assign) NSUInteger bufferingGeneration;
 @property (nonatomic, assign) BOOL bufferingTimeoutScheduled;
+@property (nonatomic, assign) NSUInteger automaticRecoveryAttempts;
+@property (nonatomic, assign) BOOL resumeAfterAutomaticRecovery;
 @property (nonatomic, copy, readwrite) NSString *nowPlayingTitle;
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *remoteCommandRegistrations;
 @property (nonatomic, strong, nullable) id periodicTimeObserver;
@@ -29,6 +32,7 @@ static const NSTimeInterval TWINEngineBufferingTimeout = 30.0;
 - (void)removeRemoteControls;
 - (void)updateNowPlayingInfo;
 - (void)startNowPlayingTimeObserver;
+- (void)attemptAutomaticRecoveryForItem:(AVPlayerItem *)item;
 - (void)registerRemoteCommand:(MPRemoteCommand *)command handler:(MPRemoteCommandHandlerStatus (^)(MPRemoteCommandEvent *event))handler;
 @end
 
@@ -57,7 +61,12 @@ static const NSTimeInterval TWINEngineBufferingTimeout = 30.0;
     }
 
     float requestedPeakBitRate = self.item ? self.item.preferredPeakBitRate : 0.0f;
+    BOOL isSameSource = self.sourceURL && [self.sourceURL isEqual:URL];
+    NSUInteger recoveryAttempts = isSameSource ? self.automaticRecoveryAttempts : 0;
+    BOOL shouldResumeAfterRecovery = isSameSource && self.resumeAfterAutomaticRecovery;
     [self stop];
+    self.automaticRecoveryAttempts = recoveryAttempts;
+    self.resumeAfterAutomaticRecovery = shouldResumeAfterRecovery;
     self.sourceURL = [URL copy];
     [self setStateAndNotify:TWINEngineStatePreparing];
 
@@ -171,7 +180,10 @@ static const NSTimeInterval TWINEngineBufferingTimeout = 30.0;
             if (self.item != observedItem) return;
             if (observedItem.status == AVPlayerItemStatusReadyToPlay) {
                 if (self.state == TWINEngineStatePreparing) {
+                    BOOL shouldResume = self.resumeAfterAutomaticRecovery;
+                    self.resumeAfterAutomaticRecovery = NO;
                     [self setStateAndNotify:TWINEngineStateReady];
+                    if (shouldResume) [self play];
                 }
             } else if (observedItem.status == AVPlayerItemStatusFailed) {
                 NSError *failure = observedItem.error ?: [NSError errorWithDomain:TWINEngineErrorDomain
@@ -190,6 +202,8 @@ static const NSTimeInterval TWINEngineBufferingTimeout = 30.0;
             switch (observedPlayer.timeControlStatus) {
                 case AVPlayerTimeControlStatusPlaying:
                     [self cancelBufferingTimeout];
+                    self.automaticRecoveryAttempts = 0;
+                    self.resumeAfterAutomaticRecovery = NO;
                     [self setStateAndNotify:TWINEngineStatePlaying];
                     break;
                 case AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate:
@@ -228,11 +242,46 @@ static const NSTimeInterval TWINEngineBufferingTimeout = 30.0;
             strongSelf.bufferingGeneration != generation ||
             strongSelf.state != TWINEngineStateBuffering) return;
         strongSelf.bufferingTimeoutScheduled = NO;
+        [strongSelf attemptAutomaticRecoveryForItem:item];
+    });
+}
+
+- (void)attemptAutomaticRecoveryForItem:(AVPlayerItem *)item {
+    if (!item || self.item != item || self.state != TWINEngineStateBuffering) return;
+
+    if (self.automaticRecoveryAttempts >= TWINEngineMaximumAutomaticRecoveryAttempts) {
         NSError *timeoutError = [NSError errorWithDomain:TWINEngineErrorDomain code:7
             userInfo:@{NSLocalizedDescriptionKey:
-                @"Поток не восстановился после 30 секунд буферизации. Проверь сеть и повтори подключение."}];
-        [strongSelf failWithError:timeoutError];
-    });
+                @"Поток не восстановился после двух автоматических переподключений. Проверь сеть и повтори подключение вручную."}];
+        [self failWithError:timeoutError];
+        return;
+    }
+
+    NSURL *URL = [self.sourceURL copy];
+    if (!URL) {
+        NSError *sourceError = [NSError errorWithDomain:TWINEngineErrorDomain code:6
+            userInfo:@{NSLocalizedDescriptionKey: @"Нет сохранённого источника для автоматического переподключения."}];
+        [self failWithError:sourceError];
+        return;
+    }
+
+    NSUInteger nextAttempt = self.automaticRecoveryAttempts + 1;
+    self.automaticRecoveryAttempts = nextAttempt;
+    self.resumeAfterAutomaticRecovery = YES;
+
+    NSError *reloadError = nil;
+    if (![self loadHLSURL:URL error:&reloadError]) {
+        self.automaticRecoveryAttempts = nextAttempt;
+        self.resumeAfterAutomaticRecovery = NO;
+        NSError *failure = reloadError ?: [NSError errorWithDomain:TWINEngineErrorDomain code:7
+            userInfo:@{NSLocalizedDescriptionKey: @"Не удалось автоматически переподключить HLS-поток."}];
+        [self failWithError:failure];
+        return;
+    }
+
+    // loadHLSURL: preserves these flags for the same source while replacing the old item.
+    self.automaticRecoveryAttempts = nextAttempt;
+    self.resumeAfterAutomaticRecovery = YES;
 }
 
 - (BOOL)retryCurrentStream:(NSError **)error {
@@ -242,6 +291,8 @@ static const NSTimeInterval TWINEngineBufferingTimeout = 30.0;
             userInfo:@{NSLocalizedDescriptionKey: @"Нет сохранённого источника для повторной загрузки."}];
         return NO;
     }
+    self.automaticRecoveryAttempts = 0;
+    self.resumeAfterAutomaticRecovery = NO;
     return [self loadHLSURL:URL error:error];
 }
 
@@ -282,6 +333,7 @@ static const NSTimeInterval TWINEngineBufferingTimeout = 30.0;
 }
 
 - (void)pause {
+    self.resumeAfterAutomaticRecovery = NO;
     [self.player pause];
     [self updateNowPlayingInfo];
 }
@@ -310,6 +362,8 @@ static const NSTimeInterval TWINEngineBufferingTimeout = 30.0;
     self.player = nil;
     self.item = nil;
     self.resumeAfterInterruption = NO;
+    self.automaticRecoveryAttempts = 0;
+    self.resumeAfterAutomaticRecovery = NO;
     if (self.periodicTimeObserver && oldPlayer) {
         [oldPlayer removeTimeObserver:self.periodicTimeObserver];
         self.periodicTimeObserver = nil;
