@@ -85,6 +85,10 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 @property (nonatomic, assign) NSTimeInterval playbackDuration;
 @property (nonatomic, copy) NSString *videoID;
 @property (nonatomic, copy) NSArray<NSString *> *availableQualities;
+- (void)schedulePlaybackCommandTimeout:(NSUInteger)commandGeneration
+                       playerGeneration:(NSUInteger)playerGeneration
+                                webView:(WKWebView *)webView
+                              operation:(NSString *)operation;
 @end
 
 @implementation TWINPlayerViewController
