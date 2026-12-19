@@ -413,7 +413,7 @@ function eventNames(harness) {
   const errors = harness.messages.filter(message => message.event === "JS_ERROR");
   assert.equal(errors.length, 1, "window error must be forwarded to the native bridge");
   assert.match(errors[0].message, /mock script failure/);
-  assert.match(errors[0].message, /embed\\/v1\\.js:42/);
+  assert.ok(errors[0].message.includes("embed/v1.js:42"));
   for (let i = 0; i < 8; i++) harness.dispatch("error", { message: "repeated", filename: "test.js", lineno: i + 1 });
   assert.equal(harness.messages.filter(message => message.event === "JS_ERROR").length, 5,
     "no more than five JS errors may be forwarded per page load");
