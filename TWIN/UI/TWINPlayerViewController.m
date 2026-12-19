@@ -604,7 +604,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         } else if ([event isEqualToString:@"READY"]) {
             self.playerReady = YES;
             self.fallbackMode = NO;
-            self.playButton.hidden = NO;
+            [self applyFallbackUI:NO];
             self.retryButton.hidden = YES;
             self.statusLabel.text = self.playerViewportBelowTwitchMinimum
                 ? @"Поверните iPhone в альбомную ориентацию для комфортного просмотра Twitch."
@@ -656,20 +656,19 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             self.playerReady = NO;
             self.fallbackMode = YES;
             self.isPlaying = NO;
-            self.playButton.hidden = YES;
+            [self applyFallbackUI:YES];
             [self.loadingIndicator stopAnimating];
-            self.retryButton.hidden = YES;
-            self.playButton.enabled = YES;
-            self.settingsButton.enabled = NO;
-            self.timelineSlider.enabled = NO;
-            [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
-            self.playButton.accessibilityLabel = @"Запустить трансляцию";
-            self.statusLabel.text = @"Резервный плеер Twitch загружен. API управления недоступен — нажми Play в самом видео Twitch. Элементы управления Twitch останутся доступны.";
+            self.retryButton.hidden = NO;
+            [self.retryButton setTitle:@"Повторить подключение" forState:UIControlStateNormal];
+            self.statusLabel.text = @"Iframe Twitch ответил на загрузку, но запуск видео не подтверждён. Нажми Play внутри самого видео. В резервном режиме кнопки TWIN Play/Stop и качество недоступны; «Повторить подключение» заново загрузит плеер.";
         } else if ([event isEqualToString:@"PLAYER_FALLBACK_TIMEOUT"] || [event isEqualToString:@"PLAYER_FALLBACK_ERROR"]) {
             NSString *detail = [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : @"резервный видеоплеер недоступен";
             TWINRecordPlayerError(@"TWIN-P007", detail);
+            self.fallbackMode = YES;
+            [self applyFallbackUI:YES];
             [self.loadingIndicator stopAnimating];
-            self.statusLabel.text = [NSString stringWithFormat:@"Резервный плеер Twitch: %@", detail];
+            self.statusLabel.text = [NSString stringWithFormat:@"Резервный iframe Twitch не загрузился: %@. Повтори подключение.", detail];
+            [self.retryButton setTitle:@"Повторить подключение" forState:UIControlStateNormal];
             self.retryButton.hidden = NO;
         } else if ([event isEqualToString:@"PAGE_ERROR"] || [event isEqualToString:@"PLAYER_ERROR"]) {
             NSString *detail = [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : @"неизвестная ошибка";
@@ -904,11 +903,25 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     [self presentViewController:sheet animated:YES completion:nil];
 }
 
+- (void)applyFallbackUI:(BOOL)fallback {
+    // The direct cross-origin iframe has no supported TWIN control API.
+    // Hide native controls that would look interactive but cannot control it.
+    self.playButton.hidden = fallback;
+    self.playButton.enabled = !fallback;
+    self.settingsButton.hidden = fallback;
+    self.settingsButton.enabled = !fallback;
+    self.timeLabel.hidden = fallback;
+    self.timelineSlider.hidden = fallback || !self.isVOD;
+    self.timelineSlider.enabled = !fallback && self.isVOD && self.playbackDuration > 0.0;
+    self.fullscreenButton.hidden = NO;
+}
+
 - (void)schedulePlayerReadyTimeoutForGeneration:(NSUInteger)generation {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(100.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (self.playerLoadGeneration != generation || self.playerReady || !self.isViewLoaded || !self.view.window) return;
         [self.loadingIndicator stopAnimating];
-        self.statusLabel.text = @"Twitch не ответил за 100 секунд. Проверь соединение и нажми «Повторить загрузку».";
+        self.statusLabel.text = @"Twitch не ответил за 100 секунд. Проверь сеть и попробуй перезапустить подключение.";
+        [self.retryButton setTitle:@"Повторить загрузку" forState:UIControlStateNormal];
         self.retryButton.hidden = NO;
     });
 }
@@ -961,12 +974,13 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         return;
     }
     self.retryButton.hidden = YES;
+    [self.retryButton setTitle:@"Повторить загрузку" forState:UIControlStateNormal];
     self.playerReady = NO;
     self.fallbackMode = NO;
     self.playbackCommandInProgress = NO;
-    self.playButton.enabled = YES;
     self.isPlaying = NO;
     self.isVOD = self.videoID.length > 0;
+    [self applyFallbackUI:NO];
     self.availableQualities = @[];
     self.playbackDuration = 0.0;
     self.timelineSlider.value = 0.0;

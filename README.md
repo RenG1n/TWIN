@@ -2,7 +2,7 @@
 
 ## Current build
 - Latest published release: **TWIN v0.2.1 Beta 6** — version **0.2.1**, build **7**; tag `v0.2.1-beta6`.
-- Beta 6 adds a centered Play/Stop button for the official Twitch Embed SDK, a fullscreen control over the video, and fallback behavior that exposes Twitch's own controls when the SDK is unavailable.
+- TWIN's centered Play/Stop and quality controls are available when the official Twitch Embed SDK reports READY. If the SDK cannot load, the app uses Twitch's direct iframe fallback, hides native controls that cannot control that cross-origin iframe, and shows a retry action. The iframe's onload event confirms only that its document loaded; it does not confirm video playback.
 - Verified app metadata: bundle ID `com.rengin.twin`, iPhone-only, ARM64, minimum iOS **12.0**.
 - Beta 6 IPA: **1,151,882 bytes**; SHA-256 `b49159ffecf70513041652bb5d464a1df0468620718a617acbdfca07b9e4b095`.
 - iOS build **#483** and GitHub Release publication run **#107** both succeeded; the published IPA was verified as version 0.2.1, build 7.
