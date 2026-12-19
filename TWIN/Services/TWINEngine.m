@@ -27,7 +27,7 @@ static BOOL TWINEngineIsTwitchMediaHost(NSString *host) {
 @interface TWINEngine ()
 @property (nonatomic, strong, readwrite) AVPlayer *player;
 @property (nonatomic, strong) AVPlayerItem *item;
-@property (nonatomic, copy, nullable) NSURL *sourceURL;
+@property (nonatomic, copy, readwrite, nullable) NSURL *sourceURL;
 @property (nonatomic, assign, readwrite) TWINEngineState state;
 @property (nonatomic, assign) BOOL observingItemStatus;
 @property (nonatomic, assign) BOOL observingTimeControl;
@@ -70,6 +70,16 @@ static BOOL TWINEngineIsTwitchMediaHost(NSString *host) {
         _nowPlayingTitle = @"TWIN";
     }
     return self;
+}
+
+- (BOOL)loadSource:(TWINPlaybackSource *)source error:(NSError **)error {
+    if (!source || !source.nativeMediaSource || !source.URL) {
+        if (error) *error = [NSError errorWithDomain:TWINEngineErrorDomain code:9
+            userInfo:@{NSLocalizedDescriptionKey:
+                @"AVPlayer принимает только явно разрешённый HLS-источник. Twitch использует официальный Embed-плеер."}];
+        return NO;
+    }
+    return [self loadHLSURL:source.URL error:error];
 }
 
 - (BOOL)loadHLSURL:(NSURL *)URL error:(NSError **)error {
