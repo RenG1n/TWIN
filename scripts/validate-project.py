@@ -404,9 +404,9 @@ require("actions/upload-artifact@v7.0.2" in (ROOT / ".github" / "workflows" / "i
 
 engine_header = (APP / "Services" / "TWINEngine.h").read_text(encoding="utf-8")
 engine_source = (APP / "Services" / "TWINEngine.m").read_text(encoding="utf-8")
+engine_demo = (APP / "UI" / "TWINEngineDemoViewController.m").read_text(encoding="utf-8")
 require("TWINEngineIsTwitchMediaHost" in engine_source and '@[@"twitch.tv", @"ttvnw.net", @"twitchcdn.net"]' in engine_source, "native AVPlayer engine must reject Twitch media/CDN domains and their subdomains")
 require("TWINEngineErrorDomain code:8" in engine_source and "TWIN-E005" in player and "TWIN-E005" in engine_demo and "TWIN-E005" in readme, "rejected Twitch native-playback sources must produce the documented TWIN-E005 diagnostic")
-engine_demo = (APP / "UI" / "TWINEngineDemoViewController.m").read_text(encoding="utf-8")
 require("AVAudioSessionCategoryPlayback" in engine_source and "AVAudioSessionModeMoviePlayback" in engine_source, "native engine must activate a playback audio session for video sound")
 require("AVAudioSessionInterruptionNotification" in engine_source and "AVAudioSessionInterruptionOptionShouldResume" in engine_source, "native engine must handle audio interruptions and resume only when iOS permits")
 require("strongSelf.audioSessionActivated = NO;" in engine_source.split("AVAudioSessionInterruptionTypeBegan", 1)[1].split("AVAudioSessionInterruptionTypeEnded", 1)[0] and "if (!self.audioSessionActivated && ![self activateAudioSessionWithError:&audioError])" in engine_source, "native engine must reactivate AVAudioSession after an interruption before resuming playback")
