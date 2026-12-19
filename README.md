@@ -205,3 +205,17 @@ The Settings screen contains **Error history**. The app stores the latest 100 di
 
 A successful diagnostic run confirms the checks listed above only. It cannot guarantee that Twitch will render and play video on every iOS 12 device or network; the final playback check must still be performed on the iPhone.
 
+
+
+### Legacy Embed diagnostics (iOS 12)
+
+The hosted wrapper now reports its own `WRAPPER_VERSION`, the device user-agent, missing browser capabilities and up to five JavaScript errors per page load. TWIN adds an app/build cache-busting query parameter when it requests the hosted wrapper. These signals make it possible to distinguish a stale GitHub Pages document, an unsupported WebKit feature and an Embed startup failure.
+
+Twitch Embed `READY` means only that the player initialized. TWIN marks playback as active only after Twitch emits `PLAYING`. A direct iframe `onload` is reported as `PLAYER_FALLBACK_DOCUMENT_LOADED` and is not evidence that video or audio started.
+
+New player diagnostics:
+- `TWIN-P010`: JavaScript error reported by the hosted wrapper.
+- `TWIN-P011`: one or more required browser capabilities are missing.
+- `TWIN-P012`: Embed sent `READY` but no `PLAYING` event arrived after the initial wait.
+
+These checks improve observability; they do not prove that the stream renders or that audio is audible on an iPhone 6. Physical-device testing remains required.
