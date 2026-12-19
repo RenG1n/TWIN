@@ -622,3 +622,11 @@ require("loadDirectIframeFallback('ошибка создания Twitch Player:"
 require("self.fallbackMode || !self.isViewLoaded" in player, "the generic 100-second readiness timer must not overwrite direct iframe fallback diagnostics");
 
 require('self.hidesBottomBarWhenPushed = YES;' in player and 'constraintEqualToAnchor:self.view.centerXAnchor' in player, "full player must reclaim the tab-bar viewport and keep retry controls centered")
+
+require('TWINLegacyTwitchEmbedEnabled' in screen and 'key:@"TWINLegacyTwitchEmbedEnabled" defaultValue:NO' in screen, "legacy Twitch Embed must be disabled by default and exposed in Special Accessibility settings")
+require('NSArray<NSString *> *keys = @[@"TWINChatEnabled", @"TWINLegacyTwitchEmbedEnabled"];' in screen, "accessibility setting switch must persist the legacy Embed toggle")
+require('if (self.usesNativeHLS || !self.usesLegacyTwitchEmbed) return;' in player, "native-first player layout must not apply WebKit Embed sizing rules when legacy mode is off")
+require('else if (self.usesLegacyTwitchEmbed)' in player and 'nativePlaceholder' in player, "the default Twitch player must use a native UIKit placeholder instead of instantiating WKWebView")
+require('self.usesLegacyTwitchEmbed = [[NSUserDefaults standardUserDefaults] boolForKey:@"TWINLegacyTwitchEmbedEnabled"];' in player, "player must read the persisted legacy Embed preference before building its UI")
+require('TWIN-P008' in player and 'Для Twitch пока нет доступного публичного прямого источника видео' in player, "native-first mode must explain that Twitch playback requires an approved media source rather than pretending it is playing")
+require('if (!self.usesNativeHLS && !self.usesLegacyTwitchEmbed) return;' in player, "native-first mode must not send playback commands to an absent WebKit player")
