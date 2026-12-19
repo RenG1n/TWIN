@@ -11,7 +11,7 @@ const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)];
 assert.ok(scripts.length, "player/index.html must contain its runtime script");
 const source = scripts[scripts.length - 1][1];
 
-function createHarness(search = "?channel=test_channel&generation=17") {
+function createHarness(search = "?channel=test_channel&generation=17", width = 375, height = 260) {
   let nextTimer = 1;
   let now = 0;
   const timers = new Map();
@@ -86,7 +86,7 @@ function createHarness(search = "?channel=test_channel&generation=17") {
   };
 
   const document = {
-    documentElement: { clientWidth: 375, clientHeight: 260 },
+    documentElement: { clientWidth: width, clientHeight: height },
     head,
     getElementById(id) { return id === "twin-player" ? root : null; },
     querySelector(selector) { return root.querySelector(selector); },
@@ -137,8 +137,8 @@ function createHarness(search = "?channel=test_channel&generation=17") {
 
   let Twitch = null;
   const window = {
-    innerWidth: 375,
-    innerHeight: 260,
+    innerWidth: width,
+    innerHeight: height,
     location: {
       search,
       hostname: "reng1n.github.io"
@@ -170,6 +170,7 @@ function createHarness(search = "?channel=test_channel&generation=17") {
     messages,
     scriptNodes,
     iframeNodes,
+    get playerTransform() { return root.style.transform; },
     advance,
     get player() { return playerInstance || window.twinPlayer; },
     loadSDK(expectPlayer = true) {
@@ -198,7 +199,18 @@ function eventNames(harness) {
   assert.ok(eventNames(harness).includes("SCRIPT_LOADED"));
   assert.ok(eventNames(harness).includes("LAYOUT_SMALL"));
   assert.equal(harness.player.options.channel, "test_channel");
+  assert.equal(harness.player.options.autoplay, false,
+    "Twitch playback must wait for an explicit user action");
+  assert.equal(harness.player.options.width, 400);
+  assert.equal(harness.player.options.height, 300);
+  assert.equal(harness.player.options.parent[0], "reng1n.github.io",
+    "Twitch Embed must receive the hosted parent hostname");
   harness.player.emit("READY");
+  ["PLAY", "PLAYING", "PAUSE", "ENDED", "OFFLINE", "ONLINE", "PLAYBACK_BLOCKED", "SEEK"]
+    .forEach(event => harness.player.emit(event));
+  for (const event of ["PLAY", "PLAYING", "PAUSE", "ENDED", "OFFLINE", "ONLINE", "PLAYBACK_BLOCKED", "SEEK"]) {
+    assert.ok(eventNames(harness).includes(event), event + " must reach the native bridge");
+  }
   assert.equal(harness.window.twinPlayerReady, true);
   assert.ok(eventNames(harness).includes("READY"));
   assert.ok(harness.messages.every(message => message.generation === 17),
@@ -301,4 +313,30 @@ function eventNames(harness) {
     "SDK timeout followed by failures must reach fallback");
 }
 
-console.log("PASS: Twitch channel and VOD startup, READY handling, missing input, SDK retry/timeout, iframe error/timeout reporting, generation tagging, and honest fallback load reporting.");
+
+{
+  const portrait = createHarness("?channel=test_channel&generation=2", 375, 260);
+  portrait.loadSDK();
+  assert.match(portrait.playerTransform, /scale\(0\.8666/,
+    "portrait layout must scale the 400x300 player to fit the 260pt viewport height");
+}
+
+{
+  const landscape = createHarness("?channel=test_channel&generation=3", 667, 375);
+  landscape.loadSDK();
+  assert.match(landscape.playerTransform, /scale\(1\)/,
+    "landscape layout with at least 400x300 points must not shrink the player");
+}
+
+{
+  const harness = createHarness("?video=987654321&generation=44");
+  harness.loadSDK();
+  harness.advance(30000);
+  const fallback = harness.iframeNodes[harness.iframeNodes.length - 1];
+  assert.match(fallback.src, /video=v987654321/,
+    "VOD fallback must preserve the video ID");
+  assert.match(fallback.src, /parent=reng1n\.github\.io/,
+    "VOD fallback must preserve the Twitch parent hostname");
+}
+
+console.log("PASS: channel/VOD startup, event bridge, parent/autoplay settings, portrait/landscape fit, invalid input, SDK retry/timeout, iframe fallback errors/timeouts, and generation tagging.");
