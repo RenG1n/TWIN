@@ -17,6 +17,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 #import "../Services/TWINEngine.h"
 #import "../Services/TWINPlaybackSource.h"
 #import "TWINEngineVideoView.h"
+#import "TWINLegacyTwitchEmbedFactory.h"
 #import "../Services/TWINTwitchAPIClient.h"
 #import <WebKit/WebKit.h>
 
@@ -203,15 +204,8 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         self.playbackView = self.nativeVideoView;
         [self.videoSurface addSubview:self.playbackView];
     } else if (self.usesLegacyTwitchEmbed) {
-        WKWebViewConfiguration *configuration = [[WKWebViewConfiguration alloc] init];
-        WKUserContentController *userContentController = [[WKUserContentController alloc] init];
-        configuration.userContentController = userContentController;
-        configuration.allowsInlineMediaPlayback = YES;
-        configuration.allowsAirPlayForMediaPlayback = YES;
-        configuration.allowsPictureInPictureMediaPlayback = YES;
-        configuration.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
         if (!self.webView) {
-            self.webView = [[WKWebView alloc] initWithFrame:CGRectZero configuration:configuration];
+            self.webView = [TWINLegacyTwitchEmbedFactory newEmbedViewWithFrame:CGRectZero];
         }
         self.playbackView = self.webView;
         [self installPlayerScriptBridge];
