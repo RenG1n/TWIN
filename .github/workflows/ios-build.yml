@@ -25,6 +25,18 @@ jobs:
       - name: Run source-level validation
         run: python3 scripts/validate-project.py
 
+      - name: Validate hosted Twitch player JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("player/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script\\b[^>]*>([\\s\\S]*?)</script\\s*>", html, re.IGNORECASE)
+          assert scripts, "No inline JavaScript found in player/index.html"
+          Path("/tmp/twin-player-inline.js").write_text(scripts[-1], encoding="utf-8")
+          PY
+          node --check /tmp/twin-player-inline.js
+
   build:
     name: Build TWIN for iOS
     needs: validate
