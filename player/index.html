@@ -224,7 +224,8 @@
           failScriptLoad('тайм-аут '+SCRIPT_ATTEMPT_TIMEOUT+' мс');
         },SCRIPT_ATTEMPT_TIMEOUT);
       }
-      notify('WRAPPER_VERSION',WRAPPER_VERSION+' | '+navigator.userAgent.slice(0,180));
+      var wrapperIOSMatch=navigator.userAgent.match(/OS ([0-9_]+)/);
+      notify('WRAPPER_VERSION',WRAPPER_VERSION+' | iOS '+(wrapperIOSMatch?wrapperIOSMatch[1].replace(/_/g,'.'):'unknown')+' | '+navigator.userAgent.slice(0,180));
       var missing=browserCapabilities();
       if(missing.length){
         var iosMatch=navigator.userAgent.match(/OS ([0-9_]+)/);
