@@ -6,6 +6,10 @@
 	<string>voilu9voauyz4ej8zx7daa62px7is3</string>
 	<key>TWINOAuthRedirectURI</key>
 	<string>com.rengin.twin://oauth</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>twitch</string>
+	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
