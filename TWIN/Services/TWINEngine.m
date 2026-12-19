@@ -22,6 +22,7 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
 @property (nonatomic, assign) NSUInteger bufferingGeneration;
 @property (nonatomic, assign) BOOL bufferingTimeoutScheduled;
 @property (nonatomic, assign) NSUInteger automaticRecoveryAttempts;
+@property (nonatomic, assign) NSUInteger stateNotificationGeneration;
 @property (nonatomic, assign) NSUInteger playbackIntentGeneration;
 @property (nonatomic, assign) BOOL resumeAfterAutomaticRecovery;
 @property (nonatomic, copy, readwrite) NSString *nowPlayingTitle;
@@ -34,6 +35,7 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
 - (void)updateNowPlayingInfo;
 - (void)startNowPlayingTimeObserver;
 - (void)attemptAutomaticRecoveryForItem:(AVPlayerItem *)item error:(NSError *)error;
+- (BOOL)isCurrentStateNotificationGeneration:(NSUInteger)generation expectedState:(TWINEngineState)expectedState;
 - (void)registerRemoteCommand:(MPRemoteCommand *)command handler:(MPRemoteCommandHandlerStatus (^)(MPRemoteCommandEvent *event))handler;
 @end
 
@@ -604,10 +606,25 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
     [MPRemoteCommandCenter sharedCommandCenter].changePlaybackPositionCommand.enabled = !self.isLive;
 }
 
+- (BOOL)isCurrentStateNotificationGeneration:(NSUInteger)generation
+                                  expectedState:(TWINEngineState)expectedState {
+    @synchronized (self) {
+        return self.stateNotificationGeneration == generation && _state == expectedState;
+    }
+}
+
 - (void)setStateAndNotify:(TWINEngineState)newState {
-    if (_state == newState) return;
-    _state = newState;
+    NSUInteger generation = 0;
+    @synchronized (self) {
+        if (_state == newState) return;
+        _state = newState;
+        generation = ++self.stateNotificationGeneration;
+    }
+
     dispatch_async(dispatch_get_main_queue(), ^{
+        // A newer state may have been produced before this callback reaches
+        // the UI queue. Never let an old Buffering/Paused/Failed event replace it.
+        if (![self isCurrentStateNotificationGeneration:generation expectedState:newState]) return;
         [self updateNowPlayingInfo];
         [self.delegate twinEngine:self didChangeState:newState];
     });
@@ -618,7 +635,15 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
     // sourceURL is intentionally retained so Retry can build a fresh item.
     [self stop];
     [self setStateAndNotify:TWINEngineStateFailed];
+
+    NSUInteger failureGeneration = 0;
+    @synchronized (self) {
+        failureGeneration = self.stateNotificationGeneration;
+    }
     dispatch_async(dispatch_get_main_queue(), ^{
+        // A manual retry or another state transition supersedes this failure.
+        if (![self isCurrentStateNotificationGeneration:failureGeneration
+                                         expectedState:TWINEngineStateFailed]) return;
         [self.delegate twinEngine:self didFailWithError:error];
     });
 }
