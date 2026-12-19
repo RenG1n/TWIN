@@ -512,6 +512,15 @@ require("v0.2.1-beta5" not in release_workflow and 'gh release view "$RELEASE_TA
 require("TWIN v0.2.1 Beta 7" in release_workflow and "TWIN v0.2.1 Beta 6" not in release_workflow, "release metadata must preserve the existing Beta 7 identity while publication is disabled")
 
 
+
+player_lifecycle = player.split("- (void)viewWillDisappear:", 1)[1].split("- (void)installPlayerScriptBridge", 1)[0]
+require("[self.playbackTimer invalidate];" in player_lifecycle and "self.playbackTimer = nil;" in player_lifecycle, "player polling timer must stop whenever the player leaves the visible screen")
+require("self.playbackCommandGeneration += 1;" in player_lifecycle and "self.playbackCommandInProgress = NO;" in player_lifecycle and "self.playButton.enabled = YES;" in player_lifecycle, "leaving the player must unlock controls and invalidate any pending JavaScript command callback")
+player_pop_cleanup = player.split("- (void)viewDidDisappear:", 1)[1].split("- (void)dealloc", 1)[0]
+require("self.vodRequestGeneration += 1;" in player_pop_cleanup and "[self.webView stopLoading];" in player_pop_cleanup and "[self removePlayerScriptBridge];" in player_pop_cleanup, "popping the player must invalidate pending VOD requests and release WebKit loading and message-bridge resources")
+webkit_termination = player.split("- (void)webViewWebContentProcessDidTerminate:", 1)[1].split("- (void)adoptWebView:", 1)[0]
+require("self.playerLoadGeneration++;" in webkit_termination and "self.playbackCommandGeneration += 1;" in webkit_termination and "self.playbackCommandInProgress = NO;" in webkit_termination, "WebKit process termination must invalidate both player loads and pending playback commands before retry")
+
 print(f"PASS: validated Info.plist, iOS 12 target, {len(objc_files)} Objective-C files, {len(selectors)} selector references, OAuth/chat invariants, and native fullscreen Twitch player configuration.")
 
 require("@property (nonatomic, assign) NSUInteger playbackStateRequestGeneration;" in player and "NSUInteger stateRequestGeneration = ++self.playbackStateRequestGeneration;" in player and "self.playbackStateRequestGeneration != stateRequestGeneration" in player, "out-of-order asynchronous Twitch state polls must not overwrite newer playback UI state")
