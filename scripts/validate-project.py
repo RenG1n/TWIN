@@ -632,3 +632,5 @@ require('self.usesLegacyTwitchEmbed = [[NSUserDefaults standardUserDefaults] boo
 require('TWIN-P008' in player and 'Для Twitch пока нет доступного публичного прямого источника видео' in player, "native-first mode must explain that Twitch playback requires an approved media source rather than pretending it is playing")
 require('if (!self.usesNativeHLS && !self.usesLegacyTwitchEmbed) return;' in player, "native-first mode must not send playback commands to an absent WebKit player")
 require('self.settingsButton.hidden = YES;' in player and 'self.timelineSlider.hidden = YES;' in player and 'self.timeLabel.hidden = YES;' in player, "native-first Twitch placeholder must hide playback controls that have no underlying media source")
+require('TWINLegacyTwitchEmbedFactory newEmbedViewWithFrame:' in player, "legacy WebKit construction must be delegated to its isolated factory")
+require('TWINLegacyTwitchEmbedFactory' in project and 'TWINLegacyTwitchEmbedFactory.m' in project, "isolated legacy Embed factory must be registered in the Xcode project")
