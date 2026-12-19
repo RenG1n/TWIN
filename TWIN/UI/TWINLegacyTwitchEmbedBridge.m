@@ -20,6 +20,26 @@
 
 @implementation TWINLegacyTwitchEmbedBridge
 
++ (BOOL)readEventFromScriptMessage:(WKScriptMessage *)message
+                 currentGeneration:(NSUInteger)currentGeneration
+                         eventName:(NSString * __autoreleasing *)eventName
+                           payload:(NSDictionary * __autoreleasing *)payload {
+    if (![message.name isEqualToString:@"twinPlayer"] ||
+        ![message.body isKindOfClass:[NSDictionary class]]) return NO;
+
+    NSDictionary *candidate = (NSDictionary *)message.body;
+    id rawEvent = candidate[@"event"];
+    id rawGeneration = candidate[@"generation"];
+    if (![rawEvent isKindOfClass:[NSString class]] ||
+        [(NSString *)rawEvent length] == 0 ||
+        ![rawGeneration isKindOfClass:[NSNumber class]] ||
+        [(NSNumber *)rawGeneration unsignedIntegerValue] != currentGeneration) return NO;
+
+    if (eventName) *eventName = [(NSString *)rawEvent copy];
+    if (payload) *payload = candidate;
+    return YES;
+}
+
 - (void)attachToWebView:(WKWebView *)webView delegate:(id<WKScriptMessageHandler>)delegate {
     if (!webView || !delegate) return;
     if (self.webView != webView) [self detachFromWebView];
