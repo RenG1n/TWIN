@@ -326,7 +326,10 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
     [self.engine setNowPlayingTitle:@"TWIN HLS test"];
     if (![self.engine loadHLSURL:URL error:&error]) {
         self.statusLabel.text = error.localizedDescription ?: @"Не удалось загрузить источник.";
-        TWINEngineRecordError(@"TWIN-E001", @"Движок отклонил адрес видеопотока.");
+        BOOL blockedTwitchSource = [error.domain isEqualToString:@"com.rengin.twin.engine"] && error.code == 8;
+        TWINEngineRecordError(blockedTwitchSource ? @"TWIN-E005" : @"TWIN-E001",
+            blockedTwitchSource ? @"Twitch-видео должно воспроизводиться через официальный Embed-плеер." :
+                                  @"Движок отклонил адрес видеопотока.");
         [self updateControlsForState:self.engine.state];
         return;
     }
