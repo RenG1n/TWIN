@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 #import <AVFoundation/AVFoundation.h>
+#import "TWINPlaybackSource.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -23,6 +24,7 @@ typedef NS_ENUM(NSInteger, TWINEngineState) {
 @interface TWINEngine : NSObject
 @property (nonatomic, weak, nullable) id<TWINEngineDelegate> delegate;
 @property (nonatomic, strong, readonly, nullable) AVPlayer *player;
+@property (nonatomic, copy, readonly, nullable) NSURL *sourceURL;
 @property (nonatomic, assign, readonly) TWINEngineState state;
 @property (nonatomic, assign, readonly) NSTimeInterval duration;
 @property (nonatomic, assign, readonly) NSTimeInterval currentTime;
@@ -30,7 +32,9 @@ typedef NS_ENUM(NSInteger, TWINEngineState) {
 @property (nonatomic, assign, readonly) float preferredPeakBitRate;
 @property (nonatomic, copy, readonly) NSString *nowPlayingTitle;
 
-// The caller is responsible for ensuring that the HLS URL is authorized for playback.
+// Source routing accepts only a validated, authorized non-Twitch HLS source.
+- (BOOL)loadSource:(TWINPlaybackSource *)source error:(NSError * _Nullable * _Nullable)error;
+// Low-level compatibility entry point; URL and Twitch-host guards remain enforced.
 - (BOOL)loadHLSURL:(NSURL *)URL error:(NSError * _Nullable * _Nullable)error;
 - (BOOL)retryCurrentStream:(NSError * _Nullable * _Nullable)error;
 - (void)setNowPlayingTitle:(NSString *)title;
