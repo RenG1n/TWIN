@@ -78,11 +78,12 @@ jobs:
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             TAG_SHA="$(git rev-list -n 1 "$RELEASE_TAG")"
             if [ "$TAG_SHA" != "$TARGET_SHA" ]; then
-              echo "Skipping publication: $RELEASE_TAG is already pinned to $TAG_SHA; this build is $TARGET_SHA. The published release and its verified IPA are left unchanged."
+              echo "The existing release asset is pinned to $TAG_SHA; this build is $TARGET_SHA. Updating release metadata only and preserving the previously verified IPA."
+              gh release edit "$RELEASE_TAG" --title "TWIN v0.2.1 Beta 5" --notes "$NOTES" --prerelease
               exit 0
             fi
             gh release upload "$RELEASE_TAG" "$TWIN_IPA_PATH" --clobber
-            gh release edit "$RELEASE_TAG" --title "TWIN v0.2.1 Beta 4" --notes "$NOTES" --prerelease
+            gh release edit "$RELEASE_TAG" --title "TWIN v0.2.1 Beta 5" --notes "$NOTES" --prerelease
           else
-            gh release create "$RELEASE_TAG" "$TWIN_IPA_PATH" --target "$TARGET_SHA" --title "TWIN v0.2.1 Beta 4" --prerelease --notes "$NOTES"
+            gh release create "$RELEASE_TAG" "$TWIN_IPA_PATH" --target "$TARGET_SHA" --title "TWIN v0.2.1 Beta 5" --prerelease --notes "$NOTES"
           fi
