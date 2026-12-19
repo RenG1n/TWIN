@@ -98,6 +98,7 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
 @interface TWINEngineDemoViewController () <TWINEngineDelegate, UITextFieldDelegate>
 @property (nonatomic, strong) TWINEngine *engine;
 @property (nonatomic, strong) TWINEngineVideoView *videoView;
+@property (nonatomic, strong) UIActivityIndicatorView *loadingIndicator;
 @property (nonatomic, strong) UITextField *URLField;
 @property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UILabel *currentTimeLabel;
@@ -187,6 +188,11 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
     self.videoView.layer.cornerRadius = 14.0;
     self.videoView.layer.masksToBounds = YES;
 
+    self.loadingIndicator = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleWhite];
+    self.loadingIndicator.translatesAutoresizingMaskIntoConstraints = NO;
+    self.loadingIndicator.hidesWhenStopped = YES;
+    [self.videoView addSubview:self.loadingIndicator];
+
     self.statusLabel = [[UILabel alloc] initWithFrame:CGRectZero];
     self.statusLabel.textColor = TWINColorTextSecondary();
     self.statusLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightMedium];
@@ -266,6 +272,8 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
         [self.URLField.heightAnchor constraintEqualToConstant:44.0],
         [self.loadButton.heightAnchor constraintEqualToConstant:44.0],
         [self.videoView.heightAnchor constraintEqualToAnchor:self.videoView.widthAnchor multiplier:(9.0 / 16.0)],
+        [self.loadingIndicator.centerXAnchor constraintEqualToAnchor:self.videoView.centerXAnchor],
+        [self.loadingIndicator.centerYAnchor constraintEqualToAnchor:self.videoView.centerYAnchor],
         [transport.heightAnchor constraintEqualToConstant:42.0],
         [self.seekSlider.heightAnchor constraintEqualToConstant:30.0]
     ]];
@@ -472,6 +480,11 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
 - (void)updateControlsForState:(TWINEngineState)state {
     BOOL hasPlayer = self.engine.player != nil;
     self.retryButton.hidden = (state != TWINEngineStateFailed);
+    if (state == TWINEngineStatePreparing || state == TWINEngineStateBuffering) {
+        [self.loadingIndicator startAnimating];
+    } else {
+        [self.loadingIndicator stopAnimating];
+    }
     self.playPauseButton.enabled = hasPlayer && state != TWINEngineStateFailed;
     self.stopButton.enabled = hasPlayer;
     self.fullscreenButton.enabled = hasPlayer;
@@ -514,7 +527,9 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
             [self.playPauseButton setTitle:@"Повтор" forState:UIControlStateNormal];
             break;
         case TWINEngineStateFailed:
-            self.statusLabel.text = @"Не удалось воспроизвести поток. Проверь источник и нажми «Повторить подключение».";
+            if (self.statusLabel.text.length == 0) {
+                self.statusLabel.text = @"Не удалось воспроизвести поток. Проверь источник и нажми «Повторить подключение».";
+            }
             [self.playPauseButton setTitle:@"Play" forState:UIControlStateNormal];
             break;
     }
@@ -528,7 +543,11 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
 - (void)twinEngine:(TWINEngine *)engine didFailWithError:(NSError *)error {
     NSString *message = error.localizedDescription ?: @"Не удалось воспроизвести HLS-поток.";
     self.statusLabel.text = message;
-    TWINEngineRecordError(@"TWIN-E002", @"AVPlayer сообщил об ошибке подготовки или воспроизведения потока.");
+    BOOL bufferingTimeout = [error.domain isEqualToString:@"com.rengin.twin.engine"] && error.code == 7;
+    TWINEngineRecordError(bufferingTimeout ? @"TWIN-E004" : @"TWIN-E002",
+        bufferingTimeout
+            ? @"Видеопоток не восстановился после продолжительной буферизации."
+            : @"AVPlayer сообщил об ошибке подготовки или воспроизведения потока.");
     [self updateControlsForState:TWINEngineStateFailed];
 }
 
