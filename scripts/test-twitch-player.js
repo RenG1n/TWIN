@@ -136,6 +136,7 @@ function createHarness(search = "?channel=test_channel&generation=17", width = 3
   FakePlayer.SEEK = "SEEK";
 
   let Twitch = null;
+  const windowListeners = {};
   const window = {
     innerWidth: width,
     innerHeight: height,
@@ -144,7 +145,9 @@ function createHarness(search = "?channel=test_channel&generation=17", width = 3
       hostname: "reng1n.github.io"
     },
     Twitch: null,
-    addEventListener() {},
+    addEventListener(name, callback) {
+      (windowListeners[name] ||= []).push(callback);
+    },
     webkit: {
       messageHandlers: {
         twinPlayer: { postMessage(payload) { messages.push(payload); } }
@@ -170,6 +173,13 @@ function createHarness(search = "?channel=test_channel&generation=17", width = 3
     messages,
     scriptNodes,
     iframeNodes,
+    resize(nextWidth, nextHeight) {
+      window.innerWidth = nextWidth;
+      window.innerHeight = nextHeight;
+      document.documentElement.clientWidth = nextWidth;
+      document.documentElement.clientHeight = nextHeight;
+      (windowListeners.resize || []).forEach(callback => callback());
+    },
     get playerTransform() { return root.style.transform; },
     advance,
     get player() { return playerInstance || window.twinPlayer; },
@@ -364,4 +374,21 @@ function eventNames(harness) {
     "the READY timeout must create only one fallback iframe");
 }
 
-console.log("PASS: channel/VOD startup, event bridge, parent/autoplay settings, portrait/landscape fit, invalid input, SDK retry/timeout/missing API, iframe fallback load/error/timeout, and generation tagging.");
+
+{
+  const harness = createHarness("?channel=test_channel&generation=4", 375, 260);
+  harness.loadSDK();
+  assert.match(harness.playerTransform, /scale\(0\.8666/);
+  harness.resize(667, 375);
+  assert.match(harness.playerTransform, /scale\(1\)/,
+    "orientation change to landscape must expand the player to its full 400x300 size");
+  assert.equal(eventNames(harness).filter(name => name === "LAYOUT_OK").length, 1,
+    "landscape resize must report the usable viewport state");
+  harness.resize(375, 260);
+  assert.match(harness.playerTransform, /scale\(0\.8666/,
+    "orientation change back to portrait must refit the player");
+  assert.equal(eventNames(harness).filter(name => name === "LAYOUT_SMALL").length, 2,
+    "both initial and restored portrait layouts must report a small viewport");
+}
+
+console.log("PASS: channel/VOD startup, event bridge, parent/autoplay settings, portrait/landscape resize, invalid input, SDK retry/timeout/missing API, iframe fallback load/error/timeout, and generation tagging.");
