@@ -57,11 +57,11 @@ It must not be used to replace Twitch's official player for Twitch content witho
 
 `TWINEngine` is the AVFoundation backend. Its typed `loadSource:` entry point accepts only the authorized-HLS source kind; `loadHLSURL:` remains a lower-level compatibility entry point with its own HTTPS, credential and Twitch-host checks. Both checks are intentional defense in depth. Playback intent is tracked separately from AVPlayer's asynchronous time-control state so a late Playing/Waiting callback cannot undo a user pause or start a stall-recovery timer without an active play request.
 
-`TWINPlayerViewController` owns the native UIKit player shell and lifecycle. Twitch channel/VOD sources default to the native shell and do not instantiate or load WKWebView. The old hosted Embed bridge is activated only when `TWINLegacyTwitchEmbedEnabled` is explicitly enabled. Authorized HLS sources continue through the AVFoundation engine. The native Twitch video source remains an unresolved integration requirement; this change does not claim that Twitch playback works without its official Embed.
+`TWINPlayerViewController` owns the native UIKit player shell and lifecycle. Twitch channel/VOD sources default to the native shell and do not instantiate or load WKWebView. The optional legacy path is constructed by `TWINLegacyTwitchEmbedFactory`; `TWINLegacyTwitchEmbedBridge` owns the weak JavaScript message proxy and its attach/detach lifecycle. Both are used only when `TWINLegacyTwitchEmbedEnabled` is explicitly enabled. Navigation policy, Embed event interpretation, UI state and playback-generation guards remain in `TWINPlayerViewController` for now. Authorized HLS sources continue through the AVFoundation engine. The native Twitch video source remains an unresolved integration requirement; this change does not claim that Twitch playback works without its official Embed.
 
 ## Remaining separation work
 
-A later refactor may extract the hosted Twitch Embed bridge into a dedicated `TWINTwitchEmbedEngine` class. That extraction must preserve the existing generation guards, fallback behavior, navigation restrictions and iOS 12 compatibility. It must not move Twitch video to AVPlayer.
+The Embed construction and JavaScript message-handler lifecycle are now isolated. A later refactor can move navigation-delegate policy and Embed event-to-UI coordination into a dedicated `TWINTwitchEmbedSession` component. That work must preserve the existing generation guards, hosted-page fallback behavior, navigation restrictions and iOS 12 compatibility. It must not move Twitch video to AVPlayer.
 
 ## Acceptance tests
 
