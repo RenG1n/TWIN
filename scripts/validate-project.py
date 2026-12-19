@@ -411,10 +411,10 @@ require("TARGET_SHA: ${{ github.event.workflow_run.head_sha }}" in release_workf
 require("BUILD_RUN_ID: ${{ github.event.workflow_run.id }}" in release_workflow, "release must download the artifact from the triggering iOS build")
 require("runs-on: ubuntu-latest" in release_workflow, "release publication should not wait for another macOS runner")
 require("verify-ipa.py" in release_workflow and "CFBundleShortVersionString" in release_workflow and "CFBundleVersion" in release_workflow, "release must verify IPA structure and exact app version")
-require('"0.2.1"' in release_workflow and '"7"' in release_workflow, "release must pin expected app version 0.2.1 build 7")
+require('"0.2.1"' in release_workflow and '"8"' in release_workflow, "release must pin expected app version 0.2.1 build 8")
 require("gh run download" in release_workflow and "TWIN_IPA_PATH" in release_workflow, "release must download and verify the macOS IPA artifact")
 require("v0.2.1-beta5" not in release_workflow and 'gh release view "$RELEASE_TAG"' in release_workflow and 'TAG_SHA="$(git rev-list -n 1 "$RELEASE_TAG")"' in release_workflow and 'if [ "$TAG_SHA" != "$TARGET_SHA" ]; then' in release_workflow and "Preserving the verified Beta 6 IPA." in release_workflow, "Beta 6 workflow must preserve its verified asset when a different commit triggers a later build")
-require("TWIN v0.2.1 Beta 6" in release_workflow and "TWIN v0.2.1 Beta 5" not in release_workflow, "release workflow must publish the next beta without reusing the old title")
+require("TWIN v0.2.1 Beta 7" in release_workflow and "TWIN v0.2.1 Beta 6" not in release_workflow, "release workflow must publish the next beta without reusing the old title")
 
 
 print(f"PASS: validated Info.plist, iOS 12 target, {len(objc_files)} Objective-C files, {len(selectors)} selector references, OAuth/chat invariants, and native fullscreen Twitch player configuration.")
