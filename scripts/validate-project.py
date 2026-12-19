@@ -484,7 +484,7 @@ engine_playing = engine_source.split("case AVPlayerTimeControlStatusPlaying:", 1
 engine_play_method = engine_source.split("- (void)play {", 1)[1].split("- (void)pause {", 1)[0]
 engine_pause_method = engine_source.split("- (void)pause {", 1)[1].split("- (void)stop {", 1)[0]
 engine_stop_method = engine_source.split("- (void)stop {", 1)[1].split("- (void)seekToTime:", 1)[0]
-require("@property (nonatomic, assign) BOOL playbackRequested;" in engine_source and "self.playbackRequested = YES;" in engine_play_method and "self.playbackRequested = NO;" in engine_pause_method and "self.playbackRequested = NO;" in engine_stop_method, "native engine must track explicit playback intent and clear it on user pause/stop")
+require("@property (nonatomic, assign, readwrite, getter=isPlaybackRequested) BOOL playbackRequested;" in engine_source and "self.playbackRequested = YES;" in engine_play_method and "self.playbackRequested = NO;" in engine_pause_method and "self.playbackRequested = NO;" in engine_stop_method, "native engine must track explicit playback intent and clear it on user pause/stop")
 require("if (!self.playbackRequested)" in engine_waiting and "[self cancelBufferingTimeout];" in engine_waiting, "AVPlayer Waiting updates must not start a buffering timeout before playback has been requested")
 stalled_notification = engine_source.split("id stalled = [center addObserverForName:AVPlayerItemPlaybackStalledNotification", 1)[1].split("AVAudioSession *audioSession", 1)[0]
 buffering_timeout = engine_source.split("- (void)scheduleBufferingTimeoutForItem:", 1)[1].split("- (void)attemptAutomaticRecoveryForItem:", 1)[0]
@@ -538,6 +538,8 @@ require("MPNowPlayingInfoCenter" in engine_remote and "MPMediaItemPropertyTitle"
 require("playCommand" in engine_remote and "pauseCommand" in engine_remote and "togglePlayPauseCommand" in engine_remote and "stopCommand" in engine_remote, "native HLS must support system play, pause, toggle and stop commands")
 toggle_command = engine_source.split("togglePlayPauseCommand handler:", 1)[1].split("stopCommand handler:", 1)[0]
 require("if (strongSelf.playbackRequested)" in toggle_command and "[strongSelf pause];" in toggle_command and "[strongSelf play];" in toggle_command, "lock-screen Toggle must use the authoritative playback intent rather than stale AVPlayer state")
+player_toggle = player.split("- (void)togglePlayback {", 1)[1].split("- (void)stopPlayback {", 1)[0]
+require("@property (nonatomic, assign, readonly, getter=isPlaybackRequested) BOOL playbackRequested;" in engine_remote_header and "self.nativeEngine.playbackRequested" in player_toggle and "[self stopPlayback];" in player_toggle and "[self.nativeEngine play];" in player_toggle, "native player Play/Stop control must use the public authoritative playback intent")
 require("changePlaybackPositionCommand" in engine_remote and "positionEvent.positionTime" in engine_remote and "strongSelf.isLive" in engine_remote, "native HLS must expose VOD seeking remotely while excluding live streams")
 require("addPeriodicTimeObserverForInterval" in engine_remote and "removeTimeObserver" in engine_remote, "Now Playing elapsed time observer must be created and removed with the player lifecycle")
 require("removeTarget:" in engine_remote and "wasEnabled" in engine_remote and "previousNowPlayingInfo" in engine_remote, "remote commands and previous Now Playing state must be restored when TWIN stops")
