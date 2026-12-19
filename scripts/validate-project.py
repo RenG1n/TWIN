@@ -404,7 +404,7 @@ version = info.get("CFBundleShortVersionString", "")
 require(version == "0.2.1", "marketing version must be TWIN 0.2.1")
 require(info.get("CFBundleVersion", "") == "8", "build number must be 8 for TWIN v0.2.1 Beta 7")
 require("workflow_run:" in release_workflow and "TWIN iOS Build" in release_workflow, "release must be triggered by completion of the iOS build workflow")
-require("github.event.workflow_run.conclusion == 'success'" in release_workflow, "release must only run after a successful iOS build")
+require("if: false" in release_workflow and "Publishing is intentionally disabled while the native TWIN Engine migration is in progress." in release_workflow, "automatic IPA publication must stay disabled until the native TWIN Engine migration is complete")
 require("branches:\n      - main" in release_workflow, "release workflow must only accept main-branch builds")
 require("RELEASE_TAG: v0.2.1-beta7" in release_workflow and '--title "TWIN v0.2.1 Beta 7"' in release_workflow and "gh release create" in release_workflow, "Beta 7 must publish to its own new release tag")
 require("TARGET_SHA: ${{ github.event.workflow_run.head_sha }}" in release_workflow, "release must target the exact source commit that was built")
@@ -414,7 +414,7 @@ require("verify-ipa.py" in release_workflow and "CFBundleShortVersionString" in 
 require('"0.2.1"' in release_workflow and '"8"' in release_workflow, "release must pin expected app version 0.2.1 build 8")
 require("gh run download" in release_workflow and "TWIN_IPA_PATH" in release_workflow, "release must download and verify the macOS IPA artifact")
 require("v0.2.1-beta5" not in release_workflow and 'gh release view "$RELEASE_TAG"' in release_workflow and 'TAG_SHA="$(git rev-list -n 1 "$RELEASE_TAG")"' in release_workflow and 'if [ "$TAG_SHA" != "$TARGET_SHA" ]; then' in release_workflow and "Preserving the verified Beta 7 IPA." in release_workflow, "Beta 7 workflow must preserve its verified asset when a different commit triggers a later build")
-require("TWIN v0.2.1 Beta 7" in release_workflow and "TWIN v0.2.1 Beta 6" not in release_workflow, "release workflow must publish the next beta without reusing the old title")
+require("TWIN v0.2.1 Beta 7" in release_workflow and "TWIN v0.2.1 Beta 6" not in release_workflow, "release metadata must preserve the existing Beta 7 identity while publication is disabled")
 
 
 print(f"PASS: validated Info.plist, iOS 12 target, {len(objc_files)} Objective-C files, {len(selectors)} selector references, OAuth/chat invariants, and native fullscreen Twitch player configuration.")
