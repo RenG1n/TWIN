@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+- Added a wrapper version handshake, app/build cache-busting parameter, WebKit capability checks and bounded JavaScript error reporting for the official Twitch Embed page.
+- Added explicit diagnostics for unsupported WebKit capabilities and READY-without-PLAYING states.
+
+### Changed
+- Treat Twitch playback as active only after the official Embed emits PLAYING; READY and iframe document load are no longer treated as playback success.
+- Renamed the iframe load event to PLAYER_FALLBACK_DOCUMENT_LOADED and clarified its non-success meaning.
+
+
 ### Changed
 - Switched the Twitch player screen to a native UIKit shell by default; the legacy official Twitch Embed/WebKit path is retained as an opt-in diagnostic setting under Special Accessibility.
 - Kept AVFoundation playback restricted to authorized non-Twitch HLS sources; native Twitch video remains unavailable until an approved media playback path exists.
