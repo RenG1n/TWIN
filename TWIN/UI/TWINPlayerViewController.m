@@ -25,13 +25,6 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 @end
 
 @implementation TWINWeakScriptMessageHandler
-- (void)invalidatePendingPlaybackCommand {
-    if (!self.playbackCommandInProgress) return;
-    self.playbackCommandGeneration += 1;
-    self.playbackCommandInProgress = NO;
-    self.playButton.enabled = YES;
-}
-
 - (void)userContentController:(WKUserContentController *)userContentController didReceiveScriptMessage:(WKScriptMessage *)message {
     [self.delegate userContentController:userContentController didReceiveScriptMessage:message];
 }
@@ -672,6 +665,13 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     [controller removeScriptMessageHandlerForName:@"twinPlayer"];
     self.scriptMessageHandler.delegate = nil;
     self.scriptMessageHandler = nil;
+}
+
+- (void)invalidatePendingPlaybackCommand {
+    if (!self.playbackCommandInProgress) return;
+    self.playbackCommandGeneration += 1;
+    self.playbackCommandInProgress = NO;
+    self.playButton.enabled = YES;
 }
 
 - (void)userContentController:(WKUserContentController *)userContentController didReceiveScriptMessage:(WKScriptMessage *)message {
