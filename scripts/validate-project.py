@@ -422,6 +422,7 @@ require("adoptNativeEngine:" in player_header and "adoptNativeEngine:" in player
 require("self.miniPlayerEngine = engine;" in root and "[self.miniPlayerEngine stop];" in root, "native mini-player must retain and dispose the same TWINEngine session")
 require("self.miniPlayerButton.hidden = NO;" in player and "self.chatButton.hidden = self.usesNativeHLS;" in player, "leaving fullscreen must restore the HLS mini-player button without restoring Twitch-only controls")
 require("self.nativeEngine = nil;" in player and "[root showMiniPlayerWithEngine:self.nativeEngine" in player, "minimizing native HLS must transfer engine ownership before popping its controller")
+require("- (void)goBack" in player and "[self.navigationController popViewControllerAnimated:YES];" in player, "shared player must retain its navigation back action after HLS mini-player integration")
 require("[self twinEngine:self.nativeEngine didChangeState:self.nativeEngine.state]" in player, "restoring an HLS mini-player must refresh controls from the existing engine state")
 require("[NSLayoutConstraint activateConstraints:self.playButtonConstraints];" in player, "leaving fullscreen must restore the shared Play button constraints")
 require("self.miniPlayerNativeVideoView.player = nil;" in root and "[self.miniPlayerNativeVideoView removeFromSuperview]" in root, "replacing or closing an HLS mini-player must detach its previous AVPlayerLayer")

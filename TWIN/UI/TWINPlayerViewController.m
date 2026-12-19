@@ -1543,6 +1543,15 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     [self.navigationController popViewControllerAnimated:YES];
 }
 
+- (void)goBack {
+    if (self.usesNativeHLS) {
+        [self.nativeEngine stop];
+    } else {
+        [self.webView stopLoading];
+    }
+    [self.navigationController popViewControllerAnimated:YES];
+}
+
 - (BOOL)shouldAutorotate {
     return YES;
 }
