@@ -153,7 +153,7 @@ static BOOL TWINEngineIsTwitchMediaHost(NSString *host) {
         object:newItem queue:[NSOperationQueue mainQueue]
         usingBlock:^(__unused NSNotification *note) {
             __strong typeof(weakSelf) strongSelf = weakSelf;
-            if (!strongSelf || strongSelf.item != newItem ||
+            if (!strongSelf || strongSelf.item != newItem || !strongSelf.playbackRequested ||
                 strongSelf.state == TWINEngineStateFailed ||
                 strongSelf.state == TWINEngineStateEnded ||
                 strongSelf.state == TWINEngineStatePaused ||
@@ -316,7 +316,7 @@ static BOOL TWINEngineIsTwitchMediaHost(NSString *host) {
 }
 
 - (void)scheduleBufferingTimeoutForItem:(AVPlayerItem *)item {
-    if (!item || self.bufferingTimeoutScheduled) return;
+    if (!item || !self.playbackRequested || self.bufferingTimeoutScheduled) return;
     self.bufferingTimeoutScheduled = YES;
     NSUInteger generation = ++self.bufferingGeneration;
     __weak typeof(self) weakSelf = self;
@@ -325,7 +325,8 @@ static BOOL TWINEngineIsTwitchMediaHost(NSString *host) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf || strongSelf.item != item ||
             strongSelf.bufferingGeneration != generation ||
-            strongSelf.state != TWINEngineStateBuffering) return;
+            strongSelf.state != TWINEngineStateBuffering ||
+            !strongSelf.playbackRequested) return;
         strongSelf.bufferingTimeoutScheduled = NO;
         NSError *timeoutError = [NSError errorWithDomain:TWINEngineErrorDomain code:7
             userInfo:@{NSLocalizedDescriptionKey:
