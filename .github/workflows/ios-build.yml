@@ -37,8 +37,23 @@ jobs:
           PY
           node --check /tmp/twin-player-inline.js
 
+      - name: Validate legacy Embed diagnostic JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("player/compat.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script\\b[^>]*>([\\s\\S]*?)</script\\s*>", html, re.IGNORECASE)
+          assert len(scripts) == 1, "Expected one inline diagnostic script"
+          Path("/tmp/twin-embed-compat.js").write_text(scripts[0], encoding="utf-8")
+          PY
+          node --check /tmp/twin-embed-compat.js
+
       - name: Test Twitch player runtime and fallback behavior
         run: node scripts/test-twitch-player.js
+
+      - name: Test iOS 12 Embed compatibility diagnostic contract
+        run: node scripts/test-embed-compat.js
 
   build:
     name: Build TWIN for iOS
