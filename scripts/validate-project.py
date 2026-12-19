@@ -38,6 +38,7 @@ sources = {path: path.read_text(encoding="utf-8") for path in objc_files}
 playback_source = sources.get(APP / "Services" / "TWINPlaybackSource.m", "")
 bridge = sources.get(APP / "UI" / "TWINLegacyTwitchEmbedBridge.m", "")
 legacy_embed_factory = sources.get(APP / "UI" / "TWINLegacyTwitchEmbedFactory.m", "")
+legacy_embed_navigation = sources.get(APP / "UI" / "TWINLegacyTwitchEmbedNavigationPolicy.m", "")
 player_header = (APP / "UI" / "TWINPlayerViewController.h").read_text(encoding="utf-8")
 
 # Confirm every Objective-C implementation is part of the actual Xcode compile phase.
@@ -298,7 +299,7 @@ require("self.webView.userInteractionEnabled = YES" in player and "self.webView.
 require("navigation:self.activeNavigation" in player and "self.miniPlayerNavigation" in root_controller, "mini-player transfer must preserve the active WKNavigation identity")
 require("navigation:(WKNavigation *)navigation" in root_controller, "mini-player controller must retain the document navigation identity while compacted")
 popup_navigation = player.split("- (WKWebView *)webView:(WKWebView *)webView createWebViewWithConfiguration", 1)[1].split("- (void)webView:(WKWebView *)webView decidePolicyForNavigationAction", 1)[0]
-main_navigation_policy = player.split("- (void)webView:(WKWebView *)webView decidePolicyForNavigationAction", 1)[1].split("- (void)webView:(WKWebView *)webView didStartProvisionalNavigation", 1)[0]
+main_navigation_policy = legacy_embed_navigation
 require("target=_blank link must not replace TWIN's active video document" in popup_navigation and "loadRequest:navigationAction.request" not in popup_navigation, "Twitch popups must not replace the active video document")
 require("targetFrame.isMainFrame" in main_navigation_policy and 'destinationURL.host.lowercaseString isEqualToString:@"reng1n.github.io"' in main_navigation_policy, "only the hosted HTTPS player page may navigate the WebView main frame; Twitch remains an HTTPS subframe")
 require("allowingInitialHTMLNavigation" in player and "loadRequest:" in player and "navigationAction.navigationType == WKNavigationTypeOther" in main_navigation_policy, "the initial hosted player navigation must be tracked for navigation policy")
@@ -638,3 +639,5 @@ require('self.settingsButton.hidden = YES;' in player and 'self.timelineSlider.h
 require('TWINLegacyTwitchEmbedFactory newEmbedViewWithFrame:' in player, "legacy WebKit construction must be delegated to its isolated factory")
 require('TWINLegacyTwitchEmbedFactory' in project and 'TWINLegacyTwitchEmbedFactory.m' in project, "isolated legacy Embed factory must be registered in the Xcode project")
 require('TWINLegacyTwitchEmbedBridge' in project and 'TWINLegacyTwitchEmbedBridge.m' in project, "isolated legacy Embed bridge must be registered in the Xcode project")
+require('TWINLegacyTwitchEmbedNavigationPolicy' in project and 'TWINLegacyTwitchEmbedNavigationPolicy.m' in project, "isolated Embed navigation policy must be registered in the Xcode project")
+require("TWINLegacyTwitchEmbedNavigationPolicy policyForNavigationAction:" in player and "allowingInitialHTMLLoad:self.allowingInitialHTMLNavigation" in player, "player controller must delegate Embed navigation decisions to the isolated policy")
