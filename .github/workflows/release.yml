@@ -54,24 +54,24 @@ jobs:
           expected = {
               "CFBundleIdentifier": "com.rengin.twin",
               "CFBundleShortVersionString": "0.2.1",
-              "CFBundleVersion": "6",
+              "CFBundleVersion": "7",
           }
           for key, value in expected.items():
               actual = info.get(key)
               if actual != value:
                   raise SystemExit(f"FAIL: {key}: expected {value!r}, got {actual!r}")
-          print("PASS: verified TWIN 0.2.1 (build 6) IPA.")
+          print("PASS: verified TWIN 0.2.1 (build 7) IPA.")
           PY
 
-      - name: Publish or update TWIN v0.2.1 Beta 4
+      - name: Publish or update TWIN v0.2.1 Beta 5
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: v0.2.1-beta4
+          RELEASE_TAG: v0.2.1-beta5
           TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          NOTES="TWIN v0.2.1 Beta 4 (version 0.2.1, build 6) for iPhone 6 / iOS 12.5.8.
+          NOTES="TWIN v0.2.1 Beta 5 (version 0.2.1, build 7) for iPhone 6 / iOS 12.5.8.
 
-          Includes Twitch player startup diagnostics, local error history, and staged account, stream, hosted player endpoint, and read-only chat checks.
+          Includes Twitch player startup diagnostics, local error history, and staged account, stream, hosted player endpoint, and read-only chat checks. Includes a direct Twitch iframe fallback when the JavaScript Embed SDK cannot load.
 
           Important: a successful endpoint check does not guarantee that video playback works on physical iOS 12 hardware. The IPA is unsigned; installation on a non-jailbroken iPhone requires valid Apple signing and provisioning."
 
