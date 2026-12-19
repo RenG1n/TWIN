@@ -369,6 +369,8 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     [self.view addSubview:self.loadingIndicator];
     [self.view addSubview:self.retryButton];
 
+    self.statusTopConstraint = [self.statusLabel.topAnchor constraintEqualToAnchor:self.controlPanel.bottomAnchor constant:10.0];
+
     [NSLayoutConstraint activateConstraints:@[
         [backButton.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:2.0],
         [backButton.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:14.0],
@@ -422,7 +424,6 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         [self.playbackView.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor],
         [self.playbackView.bottomAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor]
     ];
-    self.statusTopConstraint = [self.statusLabel.topAnchor constraintEqualToAnchor:self.controlPanel.bottomAnchor constant:10.0];
     self.controlPanelConstraints = @[
         [self.controlPanel.topAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor constant:8.0],
         [self.controlPanel.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
