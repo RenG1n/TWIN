@@ -61,6 +61,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 @property (nonatomic, assign) BOOL playerReady;
 @property (nonatomic, assign) BOOL fallbackMode;
 @property (nonatomic, assign) BOOL playbackCommandInProgress;
+@property (nonatomic, assign) NSUInteger playbackCommandGeneration;
 @property (nonatomic, assign) NSUInteger playerLoadGeneration;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *webViewConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *controlPanelConstraints;
@@ -853,13 +854,16 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     NSString *script = @"if(!window.twinPlayerReady||!window.twinPlayer){throw new Error('Twitch player is not ready');}window.twinPlayer.play();true;";
     self.playbackCommandInProgress = YES;
     self.playButton.enabled = NO;
-    NSUInteger commandGeneration = self.playerLoadGeneration;
+    NSUInteger playerGeneration = self.playerLoadGeneration;
+    NSUInteger commandGeneration = ++self.playbackCommandGeneration;
     __weak WKWebView *weakWebView = self.webView;
     __weak typeof(self) weakSelf = self;
+    [self schedulePlaybackCommandTimeout:commandGeneration playerGeneration:playerGeneration webView:self.webView operation:@"Play"];
     [self.webView evaluateJavaScript:script completionHandler:^(id result, NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
             __strong typeof(weakSelf) self = weakSelf;
-            if (![self isCurrentPlayerGeneration:commandGeneration webView:weakWebView]) return;
+            if (![self isCurrentPlayerGeneration:playerGeneration webView:weakWebView] ||
+                self.playbackCommandGeneration != commandGeneration) return;
             self.playbackCommandInProgress = NO;
             self.playButton.enabled = YES;
             if (error) {
@@ -872,6 +876,26 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             });
         });
     }];
+}
+
+- (void)schedulePlaybackCommandTimeout:(NSUInteger)commandGeneration
+                         playerGeneration:(NSUInteger)playerGeneration
+                                  webView:(WKWebView *)webView
+                                operation:(NSString *)operation {
+    __weak typeof(self) weakSelf = self;
+    __weak WKWebView *weakWebView = webView;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(12.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf ||
+            strongSelf.playbackCommandGeneration != commandGeneration ||
+            !strongSelf.playbackCommandInProgress ||
+            ![strongSelf isCurrentPlayerGeneration:playerGeneration webView:weakWebView]) return;
+
+        strongSelf.playbackCommandInProgress = NO;
+        strongSelf.playButton.enabled = YES;
+        strongSelf.statusLabel.text = [NSString stringWithFormat:@"Twitch не ответил на команду %@ за 12 секунд. Проверь состояние видео и попробуй снова.", operation];
+        [strongSelf refreshPlaybackState];
+    });
 }
 
 - (void)stopPlayback {
@@ -900,13 +924,16 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         : @"if(!window.twinPlayer){throw new Error('Twitch player is not ready');}window.twinPlayer.pause();true;";
     self.playbackCommandInProgress = YES;
     self.playButton.enabled = NO;
-    NSUInteger commandGeneration = self.playerLoadGeneration;
+    NSUInteger playerGeneration = self.playerLoadGeneration;
+    NSUInteger commandGeneration = ++self.playbackCommandGeneration;
     __weak WKWebView *weakWebView = self.webView;
     __weak typeof(self) weakSelf = self;
+    [self schedulePlaybackCommandTimeout:commandGeneration playerGeneration:playerGeneration webView:self.webView operation:@"Stop"];
     [self.webView evaluateJavaScript:script completionHandler:^(id result, NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
             __strong typeof(weakSelf) self = weakSelf;
-            if (![self isCurrentPlayerGeneration:commandGeneration webView:weakWebView]) return;
+            if (![self isCurrentPlayerGeneration:playerGeneration webView:weakWebView] ||
+                self.playbackCommandGeneration != commandGeneration) return;
             self.playbackCommandInProgress = NO;
             self.playButton.enabled = YES;
             if (error) {
