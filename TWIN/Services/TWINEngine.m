@@ -141,18 +141,19 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
             NSDictionary *info = note.userInfo ?: @{};
             AVAudioSessionInterruptionType type = [info[AVAudioSessionInterruptionTypeKey] unsignedIntegerValue];
             if (type == AVAudioSessionInterruptionTypeBegan) {
-                strongSelf.resumeAfterInterruption =
-                    (strongSelf.state == TWINEngineStatePlaying ||
-                     strongSelf.state == TWINEngineStateBuffering);
+                BOOL shouldResume = (strongSelf.state == TWINEngineStatePlaying ||
+                                     strongSelf.state == TWINEngineStateBuffering);
                 [strongSelf pause];
+                // Preserve automatic resume only for the interruption itself.
+                // A later explicit user pause clears this intent.
+                strongSelf.resumeAfterInterruption = shouldResume;
             } else if (type == AVAudioSessionInterruptionTypeEnded) {
                 AVAudioSessionInterruptionOptions options =
                     [info[AVAudioSessionInterruptionOptionKey] unsignedIntegerValue];
-                BOOL shouldResume = (options & AVAudioSessionInterruptionOptionShouldResume) != 0;
-                if (strongSelf.resumeAfterInterruption && shouldResume) {
-                    strongSelf.resumeAfterInterruption = NO;
-                    [strongSelf play];
-                }
+                BOOL shouldResume = strongSelf.resumeAfterInterruption &&
+                    (options & AVAudioSessionInterruptionOptionShouldResume) != 0;
+                strongSelf.resumeAfterInterruption = NO;
+                if (shouldResume) [strongSelf play];
             }
         }];
     [self.notificationObservers addObject:interruption];
@@ -348,6 +349,7 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
 - (void)pause {
     self.playbackIntentGeneration += 1;
     self.resumeAfterAutomaticRecovery = NO;
+    self.resumeAfterInterruption = NO;
     [self cancelBufferingTimeout];
     [self.player pause];
     [self updateNowPlayingInfo];
