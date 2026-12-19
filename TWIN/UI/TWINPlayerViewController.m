@@ -1426,6 +1426,9 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         [queryItems addObject:[NSURLQueryItem queryItemWithName:@"channel" value:login]];
     }
     [queryItems addObject:[NSURLQueryItem queryItemWithName:@"generation" value:[NSString stringWithFormat:@"%lu", (unsigned long)loadGeneration]]];
+     NSString *appVersion = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"0";
+     NSString *appBuild = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleVersion"] ?: @"0";
+     [queryItems addObject:[NSURLQueryItem queryItemWithName:@"v" value:[NSString stringWithFormat:@"%@-%@", appVersion, appBuild]]];
     playerComponents.queryItems = queryItems;
     NSURL *playerURL = playerComponents.URL;
     if (!playerURL) {
