@@ -241,7 +241,7 @@ require("while (self.pendingOutgoingChatEchoes.count > 20)" in chat_manager, "pe
 require('self.chatButton.accessibilityLabel = @"Открыть чат Twitch"' in player and 'self.vodButton.accessibilityLabel = @"Записи канала"' in player, "player secondary controls need VoiceOver labels")
 require('self.retryButton.accessibilityLabel = @"Повторить загрузку плеера"' in player and "externalButton" not in player and "openInSafari" not in player, "player must use its in-app retry action without a Safari escape button")
 require('self.timelineSlider.accessibilityLabel = @"Позиция записи"' in player and "timelineSlider.accessibilityValue" in player, "VOD timeline must expose its position to VoiceOver")
-require('self.playButton.accessibilityLabel = self.isPlaying ? @"Пауза" : @"Воспроизвести"' in player, "player Play/Pause accessibility label must track playback state")
+require('self.playButton.accessibilityLabel = self.isPlaying ? @"Остановить трансляцию" : @"Воспроизвести"' in player, "single centered Play button must become Stop while playback is active")
 require('self.playButton.accessibilityLabel = @"Воспроизвести"' in player, "player recovery and stop states must restore the Play accessibility label")
 require('self.messageInput.accessibilityLabel = @"Текст сообщения"' in chat_view and 'self.sendButton.accessibilityLabel = @"Отправить сообщение"' in chat_view, "chat composer needs VoiceOver labels")
 require('self.reconnectButton.accessibilityLabel = @"Переподключиться к чату"' in chat_view and 'close.accessibilityLabel = @"Закрыть чат"' in chat_view, "chat navigation controls need VoiceOver labels")
@@ -274,7 +274,7 @@ require("new Twitch.Player" in player_page and "Twitch.Player[name]" in player_p
 require("allowfullscreen:true" in player_page and "frame.setAttribute('allowfullscreen','')" in player_page, "Twitch Embed must explicitly enable fullscreen and preserve the iframe permission")
 require("function ensureNativeFullscreenPermission()" in player_page and "frame.setAttribute('allowfullscreen','')" in player_page and "frame.setAttribute('webkitallowfullscreen','')" in player_page, "hosted Twitch iframe must explicitly permit fullscreen presentation on iOS WebKit")
 require("new MutationObserver" in player_page and "fullscreenObserver.observe(document.getElementById('twin-player')" in player_page, "hosted player must apply fullscreen permission when Twitch inserts its iframe asynchronously")
-require('self.fullscreenButton.accessibilityLabel = @"Развернуть интерфейс TWIN"' in player and 'self.fullscreenButton.accessibilityHint = @"Разворачивает интерфейс TWIN. Для системного медиаплеера iOS используйте значок полного экрана внутри видео Twitch."' in player, "TWIN fullscreen action must be distinguished from Twitch’s native iOS media fullscreen control")
+require('self.fullscreenButton.accessibilityLabel = @"Развернуть интерфейс TWIN"' in player and 'self.fullscreenButton.accessibilityHint = @"Разворачивает видео на весь экран. На iOS 12 для поворота устройства используй системный автоповорот."' in player, "fullscreen action must expose its landscape behavior and iOS 12 rotation limitation")
 require("getQualities()" in player and "setQuality(" in player, "custom player must expose Twitch-provided quality options")
 require("getCurrentTime()" in player and "getDuration()" in player and "seek(" in player, "VOD playback must expose time, duration and seeking")
 require("normalizedVideoID" in player and 'queryItemWithName:@"video" value:normalizedVideoID' in player, "Twitch VOD hosted player URL must receive the validated Helix numeric video ID")
@@ -306,7 +306,7 @@ require("isCurrentPlayerGeneration:stateGeneration webView:weakWebView" in playe
 require("Не удалось восстановить видеоплеер Twitch. Нажми «Повторить загрузку»." in player and "WebKit content process may have exited while the player was" in player, "player polling must expose a retry path if WebKit terminated while the mini-player was active")
 require("isCurrentPlayerGeneration:commandGeneration webView:weakWebView" in player, "Play/Pause and Stop completions must not update a replacement stream")
 require("isCurrentPlayerGeneration:qualityGeneration webView:qualityWebView" in player, "quality-change actions and completions must not target an older Twitch document")
-require("self.playButton.enabled = YES;" in player and "self.stopButton.enabled = YES;" in player, "a player reload must recover controls disabled by an interrupted JavaScript command")
+require("self.playButton.enabled = YES;" in player and "stopButton" not in player, "one shared Play/Stop button must recover after interrupted commands")
 require('queryItemWithName:@"generation"' in player and "eventGeneration.unsignedIntegerValue != self.playerLoadGeneration" in player, "hosted player URL and native bridge must retain the page generation guard")
 require("eventGeneration.unsignedIntegerValue != self.playerLoadGeneration" in player, "stale Twitch player events must not mutate the active player UI");
 require("removePlayerScriptBridge" in player and "viewDidDisappear" in player, "player event handlers must be removed during teardown")
@@ -417,7 +417,7 @@ require("Updating release metadata only and preserving the previously verified I
 
 print(f"PASS: validated Info.plist, iOS 12 target, {len(objc_files)} Objective-C files, {len(selectors)} selector references, OAuth/chat invariants, and native fullscreen Twitch player configuration.")
 
-require("self.playButton.leadingAnchor constraintEqualToAnchor:self.timeLabel.trailingAnchor" in player, "player controls must use a stable horizontal sequence on narrow screens")
+require("self.playButton.centerXAnchor constraintEqualToAnchor:self.videoSurface.centerXAnchor" in player and "self.playButton.centerYAnchor constraintEqualToAnchor:self.videoSurface.centerYAnchor" in player and "self.fullscreenButton.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor" in player and "self.fullscreenButton.bottomAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor" in player, "Play/Stop must be centered and fullscreen must sit at the video bottom-right")
 require("followedChannelPreviewViews" in screen and "followedStreamsByLogin" in screen and "loadFeedImageFromURL:url intoImageView:preview" in screen, "Following cards must show live Twitch preview thumbnails")
 require("followedChannelLiveLabels" in screen and "● В ЭФИРЕ" in screen, "Following cards must expose a dedicated live badge")
 require("script.onerror=function()" in player_page and "script.onload=function()" in player_page and "SCRIPT_ATTEMPT_TIMEOUT=20000" in player_page and "MAX_SCRIPT_ATTEMPTS=3" in player_page, "hosted Twitch embed script loading must report network failures and use a bounded timeout")
