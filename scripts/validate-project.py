@@ -284,7 +284,7 @@ require("togglePlayback" in player and "stopPlayback" in player and "showQuality
 require("WKScriptMessageHandler" in player and "addScriptMessageHandler:handler name:@\"twinPlayer\"" in player, "Twitch player events must be bridged to UIKit")
 require("TWINWeakScriptMessageHandler" in player and "removeScriptMessageHandlerForName:@\"twinPlayer\"" in player, "WKWebView event bridge must not retain the player controller")
 require("PLAYBACK_BLOCKED" in player and "OFFLINE" in player and "PLAYING" in player, "Twitch playback events must produce actionable UI states")
-require("schedulePlayerReadyTimeoutForGeneration" in player and "Twitch не ответил за 70 секунд" in player, "player must expose a bounded readiness timeout")
+require("schedulePlayerReadyTimeoutForGeneration" in player and "Twitch не ответил за 100 секунд" in player, "player must expose a bounded readiness timeout")
 require("fresh generation token" in player and "[self loadChannelWhenAvailable];" in player and "[self.webView reload];" not in player, "player retry must rebuild its hosted URL so JavaScript and native generation guards stay synchronized")
 require("WKNavigation *activeNavigation" in player and "isCurrentNavigation:navigation webView:webView" in player, "navigation callbacks must be bound to the active WKNavigation to ignore stale failures and completions")
 require("self.activeNavigation = [self.webView loadRequest:" in player and "https://reng1n.github.io/TWIN/" in player, "the active Twitch document must load from the hosted HTTPS player page and capture its WKNavigation identity")
