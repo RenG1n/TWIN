@@ -539,6 +539,8 @@ require("playCommand" in engine_remote and "pauseCommand" in engine_remote and "
 toggle_command = engine_source.split("togglePlayPauseCommand handler:", 1)[1].split("stopCommand handler:", 1)[0]
 require("if (strongSelf.playbackRequested)" in toggle_command and "[strongSelf pause];" in toggle_command and "[strongSelf play];" in toggle_command, "lock-screen Toggle must use the authoritative playback intent rather than stale AVPlayer state")
 player_toggle = player.split("- (void)togglePlayback {", 1)[1].split("- (void)stopPlayback {", 1)[0]
+require("self.nativeEngine.playbackRequested" in player_toggle and "self.isPlaying = self.nativeEngine.playbackRequested;" in player and "self.isPlaying = engine.playbackRequested;" in player, "native player controls and state updates must use the authoritative playback intent rather than delayed AVPlayer state")
+player_toggle = player.split("- (void)togglePlayback {", 1)[1].split("- (void)stopPlayback {", 1)[0]
 require("@property (nonatomic, assign, readonly, getter=isPlaybackRequested) BOOL playbackRequested;" in engine_remote_header and "self.nativeEngine.playbackRequested" in player_toggle and "[self stopPlayback];" in player_toggle and "[self.nativeEngine play];" in player_toggle, "native player Play/Stop control must use the public authoritative playback intent")
 require("changePlaybackPositionCommand" in engine_remote and "positionEvent.positionTime" in engine_remote and "strongSelf.isLive" in engine_remote, "native HLS must expose VOD seeking remotely while excluding live streams")
 require("addPeriodicTimeObserverForInterval" in engine_remote and "removeTimeObserver" in engine_remote, "Now Playing elapsed time observer must be created and removed with the player lifecycle")
