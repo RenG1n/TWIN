@@ -9,6 +9,7 @@
 - Replaced the in-app Twitch browser action in native-first mode with the documented Twitch iOS app deep link and an external HTTPS browser fallback; hid playback controls when no playable media source is available.
 
 
+- Extracted legacy Twitch Embed WebView construction and weak JavaScript message forwarding into dedicated components; the message bridge now has an explicit attach/detach lifecycle.
 ## [0.2.1] - 2026-12-18
 
 ### Added
