@@ -699,6 +699,26 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             if (self.playerReady) {
                 self.statusLabel.text = self.isPlaying ? @"Трансляция воспроизводится." : @"Плеер Twitch готов. Нажми Play для запуска эфира.";
             }
+        } else if ([event isEqualToString:@"WRAPPER_VERSION"]) {
+            NSString *version = [payload[@"wrapperVersion"] isKindOfClass:[NSString class]] ? payload[@"wrapperVersion"] : [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : @"unknown";
+            self.statusLabel.accessibilityValue = [NSString stringWithFormat:@"TWIN wrapper %@", version];
+        } else if ([event isEqualToString:@"PLAYER_UNSUPPORTED"]) {
+            NSString *detail = [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : @"Неизвестные возможности WebKit";
+            TWINRecordPlayerError(@"TWIN-P011", detail);
+            self.playerReady = NO;
+            [self.loadingIndicator stopAnimating];
+            self.statusLabel.text = @"Этот WebKit не поддерживает необходимые возможности Twitch Embed. Открой трансляцию в Twitch или Safari.";
+            self.statusLabel.accessibilityLabel = detail;
+            [self setRetryButtonHidden:NO];
+        } else if ([event isEqualToString:@"JS_ERROR"]) {
+            NSString *detail = [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : @"JavaScript error";
+            TWINRecordPlayerError(@"TWIN-P010", detail);
+            self.statusLabel.text = [NSString stringWithFormat:@"Ошибка JavaScript плеера: %@", detail];
+        } else if ([event isEqualToString:@"PLAYER_READY_NO_PLAYING"]) {
+            [self.loadingIndicator stopAnimating];
+            self.statusLabel.text = @"Плеер загрузился, но видео не запустилось. Нажми Play внутри Twitch или открой трансляцию в Twitch.";
+            TWINRecordPlayerError(@"TWIN-P012", @"Embed sent READY but did not report PLAYING after the initial wait.");
+            [self setRetryButtonHidden:NO];
         } else if ([event isEqualToString:@"READY"]) {
             self.playerReady = YES;
             self.fallbackMode = NO;
@@ -711,7 +731,10 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             [self.playButton setTitle:(self.isPlaying ? @"■" : @"▶") forState:UIControlStateNormal];
             self.playButton.accessibilityLabel = self.isPlaying ? @"Остановить трансляцию" : @"Воспроизвести";
             self.playButton.enabled = YES;
-        } else if ([event isEqualToString:@"PLAY"] || [event isEqualToString:@"PLAYING"]) {
+        } else if ([event isEqualToString:@"PLAY"]) {
+            [self invalidatePendingPlaybackCommand];
+            self.statusLabel.text = @"Twitch принял команду Play. Ожидаем подтверждение PLAYING…";
+        } else if ([event isEqualToString:@"PLAYING"]) {
             [self invalidatePendingPlaybackCommand];
             self.isPlaying = YES;
             self.playButton.enabled = YES;
@@ -755,7 +778,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             [self.loadingIndicator startAnimating];
             self.statusLabel.text = @"Не удалось загрузить API Twitch. Открываем резервный плеер…";
             [self setRetryButtonHidden:YES];
-        } else if ([event isEqualToString:@"PLAYER_FALLBACK_READY"]) {
+        } else if ([event isEqualToString:@"PLAYER_FALLBACK_DOCUMENT_LOADED"]) {
             [self invalidatePendingPlaybackCommand];
             self.playerReady = NO;
             self.fallbackMode = YES;
@@ -764,7 +787,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             [self.loadingIndicator stopAnimating];
             [self setRetryButtonHidden:NO];
             [self.retryButton setTitle:@"Повторить подключение" forState:UIControlStateNormal];
-            self.statusLabel.text = @"Iframe Twitch ответил на загрузку, но запуск видео не подтверждён. Нажми Play внутри самого видео. В резервном режиме кнопки TWIN Play/Stop и качество недоступны; «Повторить подключение» заново загрузит плеер.";
+            self.statusLabel.text = @"Документ Twitch iframe загружен, воспроизведение не подтверждено. Нажми Play внутри видео. Если эфир не начнётся, открой его в Twitch или Safari.";
         } else if ([event isEqualToString:@"PLAYER_FALLBACK_TIMEOUT"] || [event isEqualToString:@"PLAYER_FALLBACK_ERROR"]) {
             [self invalidatePendingPlaybackCommand];
             NSString *detail = [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : @"резервный видеоплеер недоступен";
