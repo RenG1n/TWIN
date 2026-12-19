@@ -1359,6 +1359,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         return;
     }
     self.playbackSource = source;
+    self.channelName = source.title;
     self.channelLogin = source.channelLogin ?: @"";
     self.videoID = source.videoID;
     NSString *login = self.channelLogin;
