@@ -54,31 +54,31 @@ jobs:
           expected = {
               "CFBundleIdentifier": "com.rengin.twin",
               "CFBundleShortVersionString": "0.2.1",
-              "CFBundleVersion": "7",
+              "CFBundleVersion": "8",
           }
           for key, value in expected.items():
               actual = info.get(key)
               if actual != value:
                   raise SystemExit(f"FAIL: {key}: expected {value!r}, got {actual!r}")
-          print("PASS: verified TWIN 0.2.1 (build 7) IPA.")
+          print("PASS: verified TWIN 0.2.1 (build 8) IPA.")
           PY
 
-      - name: Publish TWIN v0.2.1 Beta 6
+      - name: Publish TWIN v0.2.1 Beta 7
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: v0.2.1-beta6
+          RELEASE_TAG: v0.2.1-beta7
           TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           NOTES="TWIN v0.2.1 Beta 6 (version 0.2.1, build 7) for iPhone 6 / iOS 12.5.8.
 
-          Updates the player UI with a single centered Play/Stop button and a fullscreen control over the lower-right corner of the video. When the Twitch Embed SDK is available, TWIN's Play and Stop controls call the official player API. If the SDK cannot load and TWIN falls back to the cross-origin Twitch iframe, TWIN exposes the iframe's own playback controls instead of showing a non-functional custom Play button. The fullscreen view requests landscape orientation; on iOS 12 the user may need to enable rotation lock-off and turn the device physically.
+          Adds an explicit fallback button that opens the official Twitch channel or VOD page in SFSafariViewController when embedded playback fails. The in-app player, Twitch API, subscriptions, and optional chat remain available. This is a browser-based official Twitch playback fallback, not a native AVPlayer replacement. The centered Play/Stop and fullscreen controls remain for the official embed SDK path.
 
           Includes Twitch player startup diagnostics, local error history, and staged account, stream, hosted player endpoint, and read-only chat checks. Playback still needs confirmation on a physical iPhone 6 running iOS 12.5.8. The IPA is unsigned; installation on a non-jailbroken iPhone requires valid Apple signing and provisioning."
 
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             TAG_SHA="$(git rev-list -n 1 "$RELEASE_TAG")"
             if [ "$TAG_SHA" != "$TARGET_SHA" ]; then
-              echo "The existing Beta 6 release is pinned to $TAG_SHA; this build is $TARGET_SHA. Preserving the verified Beta 6 IPA."
+              echo "The existing Beta 7 release is pinned to $TAG_SHA; this build is $TARGET_SHA. Preserving the verified Beta 7 IPA."
               exit 0
             fi
             gh release upload "$RELEASE_TAG" "$TWIN_IPA_PATH" --clobber
