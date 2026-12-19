@@ -797,8 +797,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 - (void)refreshPlaybackState {
     if (self.usesNativeHLS) {
         if (!self.nativeEngine || !self.isViewLoaded || !self.view.window) return;
-        self.isPlaying = (self.nativeEngine.state == TWINEngineStatePlaying ||
-                          self.nativeEngine.state == TWINEngineStateBuffering);
+        self.isPlaying = self.nativeEngine.playbackRequested;
         [self updateNativeTimelineControlsForState:self.nativeEngine.state];
         return;
     }
@@ -1296,7 +1295,8 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     dispatch_async(dispatch_get_main_queue(), ^{
         self.playerReady = (state != TWINEngineStateIdle && state != TWINEngineStatePreparing &&
                             state != TWINEngineStateFailed);
-        self.isPlaying = (state == TWINEngineStatePlaying || state == TWINEngineStateBuffering);
+        // Playback intent is authoritative; AVPlayer state notifications may be queued.
+        self.isPlaying = engine.playbackRequested;
         [self updateNativeTimelineControlsForState:state];
         if (state == TWINEngineStatePreparing || state == TWINEngineStateBuffering) {
             [self.loadingIndicator startAnimating];
