@@ -135,7 +135,7 @@ function createHarness() {
   FakePlayer.PLAYBACK_BLOCKED = "PLAYBACK_BLOCKED";
   FakePlayer.SEEK = "SEEK";
 
-  const Twitch = { Player: FakePlayer };
+  let Twitch = null;
   const window = {
     innerWidth: 375,
     innerHeight: 260,
@@ -143,7 +143,7 @@ function createHarness() {
       search: "?channel=test_channel&generation=17",
       hostname: "reng1n.github.io"
     },
-    Twitch,
+    Twitch: null,
     addEventListener() {},
     webkit: {
       messageHandlers: {
@@ -160,7 +160,8 @@ function createHarness() {
     MutationObserver: FakeMutationObserver,
     setTimeout: setTimer,
     clearTimeout: clearTimer,
-    console
+    console,
+    Twitch: null
   };
   vm.runInNewContext(source, context, { filename: "player/index.html:inline-script" });
 
@@ -173,6 +174,9 @@ function createHarness() {
     get player() { return playerInstance || window.twinPlayer; },
     loadSDK() {
       assert.equal(scriptNodes.length, 1, "initial SDK script should be appended");
+      Twitch = { Player: FakePlayer };
+      window.Twitch = Twitch;
+      context.Twitch = Twitch;
       scriptNodes[0].onload();
       playerInstance = window.twinPlayer;
       assert.ok(playerInstance, "SDK load should create the Twitch player");
