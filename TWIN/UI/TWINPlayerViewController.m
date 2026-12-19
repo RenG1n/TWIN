@@ -636,6 +636,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     [super viewWillDisappear:animated];
     [self.playbackTimer invalidate];
     self.playbackTimer = nil;
+    self.isSeeking = NO;
 
     // A WebKit command callback may be discarded while another screen is
     // presented. Release the control lock now; the next appearance polls state.
@@ -1323,6 +1324,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     [self setRetryButtonHidden:YES];
     [self.retryButton setTitle:@"Повторить загрузку" forState:UIControlStateNormal];
     self.playerReady = NO;
+    self.isSeeking = NO;
     self.fallbackMode = NO;
     self.playbackCommandInProgress = NO;
     self.isPlaying = NO;
@@ -1577,6 +1579,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.activeNavigation = nil;
     self.playerLoadGeneration++;
     self.playerReady = NO;
+    self.isSeeking = NO;
     TWINRecordPlayerError(@"TWIN-P003", error.localizedDescription ?: @"Не удалось загрузить страницу плеера.");
     [self.loadingIndicator stopAnimating];
     self.statusLabel.text = [NSString stringWithFormat:@"Не удалось загрузить видеоплеер Twitch: %@.", error.localizedDescription ?: @"ошибка сети"];
@@ -1588,6 +1591,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.activeNavigation = nil;
     self.playerLoadGeneration++;
     self.playerReady = NO;
+    self.isSeeking = NO;
     TWINRecordPlayerError(@"TWIN-P004", error.localizedDescription ?: @"Ошибка навигации плеера.");
     [self.loadingIndicator stopAnimating];
     self.statusLabel.text = [NSString stringWithFormat:@"Ошибка воспроизведения Twitch: %@", error.localizedDescription ?: @"ошибка"];
@@ -1603,6 +1607,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.playButton.enabled = YES;
     self.playerReady = NO;
     self.isPlaying = NO;
+    self.isSeeking = NO;
     TWINRecordPlayerError(@"TWIN-P005", @"WebKit завершил процесс содержимого плеера. Возможна нехватка памяти.");
     [self.loadingIndicator stopAnimating];
     self.statusLabel.text = @"Twitch перезапустил веб-плеер из-за нехватки памяти. Попробуй загрузить страницу ещё раз.";
