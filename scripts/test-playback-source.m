@@ -82,10 +82,22 @@ int main(void) {
                    @"Twitch CDN source is rejected before AVPlayer", &failures);
 
         error = nil;
+        TWINPlaybackSource *twitchRoot = [TWINPlaybackSource authorizedHLSWithURL:
+            [NSURL URLWithString:@"https://twitch.tv/live/index.m3u8"] title:nil error:&error];
+        TWINAssert(twitchRoot == nil && error.code == TWINPlaybackSourceErrorTwitchMediaNotAllowed,
+                   @"the Twitch root domain is rejected", &failures);
+
+        error = nil;
         TWINPlaybackSource *twitchSubdomain = [TWINPlaybackSource authorizedHLSWithURL:
             [NSURL URLWithString:@"https://video.twitch.tv/test.m3u8"] title:nil error:&error];
         TWINAssert(twitchSubdomain == nil && error.code == TWINPlaybackSourceErrorTwitchMediaNotAllowed,
                    @"Twitch subdomains are rejected by a domain-boundary check", &failures);
+
+        error = nil;
+        TWINPlaybackSource *twitchCDNRoot = [TWINPlaybackSource authorizedHLSWithURL:
+            [NSURL URLWithString:@"https://edge.twitchcdn.net/video/index.m3u8"] title:nil error:&error];
+        TWINAssert(twitchCDNRoot == nil && error.code == TWINPlaybackSourceErrorTwitchMediaNotAllowed,
+                   @"Twitch CDN subdomains are rejected", &failures);
 
         error = nil;
         TWINPlaybackSource *lookalike = [TWINPlaybackSource authorizedHLSWithURL:
@@ -97,7 +109,7 @@ int main(void) {
             NSLog(@"TWINPlaybackSource: %lu test(s) failed.", (unsigned long)failures);
             return 1;
         }
-        NSLog(@"TWINPlaybackSource: all 10 behavioral checks passed.");
+        NSLog(@"TWINPlaybackSource: all 14 behavioral checks passed.");
         return 0;
     }
 }
