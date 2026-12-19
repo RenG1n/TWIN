@@ -13,6 +13,8 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 #import "TWINTheme.h"
 #import "TWINRootTabBarController.h"
 #import "TWINChatViewController.h"
+#import "../Services/TWINEngine.h"
+#import "TWINEngineVideoView.h"
 #import "../Services/TWINTwitchAPIClient.h"
 #import <WebKit/WebKit.h>
 #import <SafariServices/SafariServices.h>
@@ -27,8 +29,13 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 @end
 
-@interface TWINPlayerViewController () <WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler>
+@interface TWINPlayerViewController () <WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, TWINEngineDelegate>
 @property (nonatomic, strong) WKWebView *webView;
+@property (nonatomic, strong) UIView *playbackView;
+@property (nonatomic, strong) TWINEngine *nativeEngine;
+@property (nonatomic, strong) TWINEngineVideoView *nativeVideoView;
+@property (nonatomic, copy) NSURL *authorizedHLSURL;
+@property (nonatomic, assign) BOOL usesNativeHLS;
 @property (nonatomic, strong) WKNavigation *activeNavigation;
 @property (nonatomic, assign) BOOL allowingInitialHTMLNavigation;
 @property (nonatomic, assign) NSUInteger vodRequestGeneration;
@@ -92,6 +99,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
 
+    if (self.usesNativeHLS) return;
     CGSize viewportSize = self.fullscreenSurface ? self.fullscreenSurface.bounds.size : self.view.bounds.size;
     BOOL belowTwitchMinimum = (viewportSize.width < 400.0 || viewportSize.height < 300.0);
     if (belowTwitchMinimum == self.playerViewportBelowTwitchMinimum) return;
@@ -111,7 +119,13 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.view.backgroundColor = TWINColorBackground();
     BOOL restoringExistingWebView = (self.webView != nil);
     [self buildPlayerInterface];
-    if (!restoringExistingWebView) {
+    if (self.usesNativeHLS) {
+        self.chatButton.hidden = YES;
+        self.vodButton.hidden = YES;
+        self.safariButton.hidden = YES;
+        self.miniPlayerButton.hidden = YES;
+        [self loadAuthorizedHLSStream];
+    } else if (!restoringExistingWebView) {
         [self loadChannelWhenAvailable];
     }
 }
@@ -138,36 +152,42 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.videoSurface.layer.cornerRadius = 12.0;
     self.videoSurface.layer.masksToBounds = YES;
 
-    WKWebViewConfiguration *configuration = [[WKWebViewConfiguration alloc] init];
-    WKUserContentController *userContentController = [[WKUserContentController alloc] init];
-    configuration.userContentController = userContentController;
-    // Inline playback is required for TWIN's own rectangular controls.
-    // The app presents its own immersive fullscreen layout on the fullscreen action.
-    configuration.allowsInlineMediaPlayback = YES;
-    configuration.allowsAirPlayForMediaPlayback = YES;
-    configuration.allowsPictureInPictureMediaPlayback = YES;
-    // The Twitch Embed API is controlled from TWIN's native Play button. Allow the JS play() call,
-    // while the embed itself keeps autoplay disabled until the user taps Play.
-    configuration.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
-
-    if (!self.webView) {
-        self.webView = [[WKWebView alloc] initWithFrame:CGRectZero configuration:configuration];
+    if (self.usesNativeHLS) {
+        self.nativeEngine = [[TWINEngine alloc] init];
+        self.nativeEngine.delegate = self;
+        self.nativeVideoView = [[TWINEngineVideoView alloc] initWithFrame:CGRectZero];
+        self.nativeVideoView.translatesAutoresizingMaskIntoConstraints = NO;
+        self.nativeVideoView.backgroundColor = [UIColor blackColor];
+        self.playbackView = self.nativeVideoView;
+        [self.videoSurface addSubview:self.playbackView];
+    } else {
+        WKWebViewConfiguration *configuration = [[WKWebViewConfiguration alloc] init];
+        WKUserContentController *userContentController = [[WKUserContentController alloc] init];
+        configuration.userContentController = userContentController;
+        configuration.allowsInlineMediaPlayback = YES;
+        configuration.allowsAirPlayForMediaPlayback = YES;
+        configuration.allowsPictureInPictureMediaPlayback = YES;
+        configuration.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
+        if (!self.webView) {
+            self.webView = [[WKWebView alloc] initWithFrame:CGRectZero configuration:configuration];
+        }
+        self.playbackView = self.webView;
+        [self installPlayerScriptBridge];
+        self.webView.translatesAutoresizingMaskIntoConstraints = NO;
+        self.webView.scrollView.scrollEnabled = NO;
+        self.webView.scrollView.showsHorizontalScrollIndicator = NO;
+        self.webView.scrollView.showsVerticalScrollIndicator = NO;
+        self.webView.scrollView.bounces = NO;
+        self.webView.allowsBackForwardNavigationGestures = NO;
+        self.webView.userInteractionEnabled = YES;
+        self.webView.navigationDelegate = self;
+        self.webView.UIDelegate = self;
+        self.webView.opaque = NO;
+        self.webView.backgroundColor = [UIColor blackColor];
+        self.webView.scrollView.backgroundColor = [UIColor blackColor];
+        self.webView.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+        [self.videoSurface addSubview:self.playbackView];
     }
-    [self installPlayerScriptBridge];
-    self.webView.translatesAutoresizingMaskIntoConstraints = NO;
-    self.webView.scrollView.scrollEnabled = NO;
-    self.webView.scrollView.showsHorizontalScrollIndicator = NO;
-    self.webView.scrollView.showsVerticalScrollIndicator = NO;
-    self.webView.scrollView.bounces = NO;
-    self.webView.allowsBackForwardNavigationGestures = NO;
-    self.webView.userInteractionEnabled = YES;
-    self.webView.navigationDelegate = self;
-    self.webView.UIDelegate = self;
-    self.webView.opaque = NO;
-    self.webView.backgroundColor = [UIColor blackColor];
-    self.webView.scrollView.backgroundColor = [UIColor blackColor];
-    self.webView.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
-    [self.videoSurface addSubview:self.webView];
 
     self.controlPanel = [[UIView alloc] initWithFrame:CGRectZero];
     self.controlPanel.translatesAutoresizingMaskIntoConstraints = NO;
@@ -352,15 +372,15 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     NSLayoutConstraint *videoWidthConstraint = [self.videoSurface.widthAnchor constraintEqualToAnchor:self.view.widthAnchor constant:-20.0];
     videoWidthConstraint.priority = UILayoutPriorityRequired;
     videoWidthConstraint.active = YES;
-    NSLayoutConstraint *videoAspectConstraint = [self.videoSurface.heightAnchor constraintEqualToAnchor:self.videoSurface.widthAnchor multiplier:(3.0 / 4.0)];
+    NSLayoutConstraint *videoAspectConstraint = [self.videoSurface.heightAnchor constraintEqualToAnchor:self.videoSurface.widthAnchor multiplier:(self.usesNativeHLS ? (9.0 / 16.0) : (3.0 / 4.0))];
     videoAspectConstraint.priority = UILayoutPriorityDefaultHigh;
     videoAspectConstraint.active = YES;
 
     self.webViewConstraints = @[
-        [self.webView.topAnchor constraintEqualToAnchor:self.videoSurface.topAnchor],
-        [self.webView.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
-        [self.webView.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor],
-        [self.webView.bottomAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor]
+        [self.playbackView.topAnchor constraintEqualToAnchor:self.videoSurface.topAnchor],
+        [self.playbackView.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
+        [self.playbackView.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor],
+        [self.playbackView.bottomAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor]
     ];
     self.controlPanelConstraints = @[
         [self.controlPanel.topAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor constant:8.0],
@@ -406,7 +426,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         self.fullscreen = YES;
         [NSLayoutConstraint deactivateConstraints:self.webViewConstraints];
         [NSLayoutConstraint deactivateConstraints:self.controlPanelConstraints];
-        [self.webView removeFromSuperview];
+        [self.playbackView removeFromSuperview];
         [self.controlPanel removeFromSuperview];
         [self.playButton removeFromSuperview];
         [NSLayoutConstraint deactivateConstraints:self.playButtonConstraints];
@@ -417,40 +437,40 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         self.fullscreenSurface.translatesAutoresizingMaskIntoConstraints = NO;
         self.fullscreenSurface.backgroundColor = [UIColor blackColor];
         [self.view addSubview:self.fullscreenSurface];
-        [self.fullscreenSurface addSubview:self.webView];
+        [self.fullscreenSurface addSubview:self.playbackView];
         [self.fullscreenSurface addSubview:self.controlPanel];
         [self.fullscreenSurface addSubview:self.playButton];
         [self.fullscreenSurface addSubview:self.fullscreenButton];
 
         CGSize fullscreenPlayerSize = [self fullscreenPlayerSizeForContainerSize:self.view.bounds.size];
-        self.fullscreenWebViewWidthConstraint = [self.webView.widthAnchor constraintEqualToConstant:fullscreenPlayerSize.width];
-        self.fullscreenWebViewHeightConstraint = [self.webView.heightAnchor constraintEqualToConstant:fullscreenPlayerSize.height];
+        self.fullscreenWebViewWidthConstraint = [self.playbackView.widthAnchor constraintEqualToConstant:fullscreenPlayerSize.width];
+        self.fullscreenWebViewHeightConstraint = [self.playbackView.heightAnchor constraintEqualToConstant:fullscreenPlayerSize.height];
         self.fullscreenConstraints = @[
             [self.fullscreenSurface.topAnchor constraintEqualToAnchor:self.view.topAnchor],
             [self.fullscreenSurface.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
             [self.fullscreenSurface.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
             [self.fullscreenSurface.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
-            [self.webView.centerXAnchor constraintEqualToAnchor:self.fullscreenSurface.centerXAnchor],
-            [self.webView.centerYAnchor constraintEqualToAnchor:self.fullscreenSurface.centerYAnchor constant:-29.0],
+            [self.playbackView.centerXAnchor constraintEqualToAnchor:self.fullscreenSurface.centerXAnchor],
+            [self.playbackView.centerYAnchor constraintEqualToAnchor:self.fullscreenSurface.centerYAnchor constant:-29.0],
             self.fullscreenWebViewWidthConstraint,
             self.fullscreenWebViewHeightConstraint
         ];
         self.fullscreenControlConstraints = @[
-            [self.controlPanel.topAnchor constraintEqualToAnchor:self.webView.bottomAnchor constant:0.0],
+            [self.controlPanel.topAnchor constraintEqualToAnchor:self.playbackView.bottomAnchor constant:0.0],
             [self.controlPanel.leadingAnchor constraintEqualToAnchor:self.fullscreenSurface.leadingAnchor constant:8.0],
             [self.controlPanel.trailingAnchor constraintEqualToAnchor:self.fullscreenSurface.trailingAnchor constant:-8.0],
             [self.controlPanel.heightAnchor constraintEqualToConstant:58.0],
             [self.controlPanel.bottomAnchor constraintEqualToAnchor:self.fullscreenSurface.bottomAnchor]
         ];
         self.fullscreenPlayButtonConstraints = @[
-            [self.playButton.centerXAnchor constraintEqualToAnchor:self.webView.centerXAnchor],
-            [self.playButton.centerYAnchor constraintEqualToAnchor:self.webView.centerYAnchor],
+            [self.playButton.centerXAnchor constraintEqualToAnchor:self.playbackView.centerXAnchor],
+            [self.playButton.centerYAnchor constraintEqualToAnchor:self.playbackView.centerYAnchor],
             [self.playButton.widthAnchor constraintEqualToConstant:64.0],
             [self.playButton.heightAnchor constraintEqualToConstant:64.0]
         ];
         self.fullscreenButtonFullscreenConstraints = @[
-            [self.fullscreenButton.trailingAnchor constraintEqualToAnchor:self.webView.trailingAnchor constant:-8.0],
-            [self.fullscreenButton.bottomAnchor constraintEqualToAnchor:self.webView.bottomAnchor constant:-8.0],
+            [self.fullscreenButton.trailingAnchor constraintEqualToAnchor:self.playbackView.trailingAnchor constant:-8.0],
+            [self.fullscreenButton.bottomAnchor constraintEqualToAnchor:self.playbackView.bottomAnchor constant:-8.0],
             [self.fullscreenButton.widthAnchor constraintEqualToConstant:40.0],
             [self.fullscreenButton.heightAnchor constraintEqualToConstant:40.0]
         ];
@@ -478,7 +498,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         [self.fullscreenSurface removeFromSuperview];
         self.fullscreenSurface = nil;
 
-        [self.videoSurface addSubview:self.webView];
+        [self.videoSurface addSubview:self.playbackView];
         [self.videoSurface addSubview:self.playButton];
         [self.videoSurface addSubview:self.fullscreenButton];
         [self.view addSubview:self.controlPanel];
@@ -510,6 +530,12 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (CGSize)fullscreenPlayerSizeForContainerSize:(CGSize)containerSize {
+    if (self.usesNativeHLS) {
+        CGFloat availableWidth = MAX(1.0, containerSize.width - 16.0);
+        CGFloat availableHeight = MAX(1.0, containerSize.height - 58.0);
+        CGFloat width = MIN(availableWidth, availableHeight * (16.0 / 9.0));
+        return CGSizeMake(width, width * (9.0 / 16.0));
+    }
     CGFloat availableWidth = MAX(400.0, containerSize.width - 16.0);
     CGFloat availableHeight = MAX(300.0, containerSize.height - 58.0);
     CGFloat widthLimitedByHeight = availableHeight * (16.0 / 9.0);
@@ -687,6 +713,25 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (void)refreshPlaybackState {
+    if (self.usesNativeHLS) {
+        if (!self.nativeEngine || !self.isViewLoaded || !self.view.window) return;
+        self.isPlaying = (self.nativeEngine.state == TWINEngineStatePlaying ||
+                          self.nativeEngine.state == TWINEngineStateBuffering);
+        self.isVOD = !self.nativeEngine.isLive;
+        self.playbackDuration = self.nativeEngine.duration;
+        self.timelineSlider.hidden = self.nativeEngine.isLive;
+        self.timelineSlider.enabled = !self.nativeEngine.isLive && self.nativeEngine.duration > 0.0;
+        if (!self.isSeeking) {
+            self.timeLabel.text = self.nativeEngine.isLive ? @"LIVE" :
+                [NSString stringWithFormat:@"%@ / %@", [self formattedTime:self.nativeEngine.currentTime],
+                 [self formattedTime:self.nativeEngine.duration]];
+            if (!self.nativeEngine.isLive && self.nativeEngine.duration > 0.0) {
+                self.timelineSlider.maximumValue = MAX(1.0, self.nativeEngine.duration);
+                self.timelineSlider.value = MIN(self.nativeEngine.duration, MAX(0.0, self.nativeEngine.currentTime));
+            }
+        }
+        return;
+    }
     if (!self.webView || !self.isViewLoaded || !self.view.window) return;
     NSUInteger stateGeneration = self.playerLoadGeneration;
     __weak WKWebView *weakWebView = self.webView;
@@ -743,6 +788,16 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (void)togglePlayback {
+    if (self.usesNativeHLS) {
+        if (!self.nativeEngine || self.playbackCommandInProgress) return;
+        if (self.nativeEngine.state == TWINEngineStatePlaying ||
+            self.nativeEngine.state == TWINEngineStateBuffering) {
+            [self stopPlayback];
+        } else {
+            [self.nativeEngine play];
+        }
+        return;
+    }
     if (!self.webView || self.playbackCommandInProgress) return;
 
     if (self.fallbackMode) {
@@ -784,6 +839,18 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (void)stopPlayback {
+    if (self.usesNativeHLS) {
+        if (!self.nativeEngine || self.playbackCommandInProgress) return;
+        [self.nativeEngine pause];
+        if (!self.nativeEngine.isLive) {
+            __weak typeof(self) weakSelf = self;
+            [self.nativeEngine seekToTime:0 completion:^(BOOL finished) {
+                __strong typeof(weakSelf) strongSelf = weakSelf;
+                if (strongSelf && finished) [strongSelf refreshPlaybackState];
+            }];
+        }
+        return;
+    }
     if (!self.webView || self.playbackCommandInProgress) return;
 
     if (self.fallbackMode) {
@@ -834,6 +901,22 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (void)timelineTouchEnded:(UISlider *)slider {
+    if (self.usesNativeHLS) {
+        if (!self.nativeEngine || !self.isVOD || self.playbackDuration <= 0.0) {
+            self.isSeeking = NO;
+            return;
+        }
+        NSTimeInterval target = MIN(self.playbackDuration, MAX(0.0, slider.value));
+        __weak typeof(self) weakSelf = self;
+        [self.nativeEngine seekToTime:target completion:^(BOOL finished) {
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf) return;
+            strongSelf.isSeeking = NO;
+            if (!finished) strongSelf.statusLabel.text = @"Источник не поддержал эту позицию.";
+            [strongSelf refreshPlaybackState];
+        }];
+        return;
+    }
     if (!self.isVOD || self.playbackDuration <= 0.0 || !self.playerReady || !self.webView) {
         self.isSeeking = NO;
         return;
@@ -866,6 +949,39 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (void)showQualitySettings {
+    if (self.usesNativeHLS) {
+        if (!self.nativeEngine) return;
+        UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Качество HLS"
+            message:@"Верхний предел битрейта. Разрешение зависит от вариантов, которые предоставляет источник."
+            preferredStyle:UIAlertControllerStyleActionSheet];
+        NSArray<NSDictionary *> *options = @[
+            @{@"title": @"Авто", @"rate": @0},
+            @{@"title": @"Эконом · 350 Кбит/с", @"rate": @350000},
+            @{@"title": @"Стандарт · 800 Кбит/с", @"rate": @800000},
+            @{@"title": @"Высокое · 1,5 Мбит/с", @"rate": @1500000},
+            @{@"title": @"Максимум · 3 Мбит/с", @"rate": @3000000}
+        ];
+        for (NSDictionary *option in options) {
+            [sheet addAction:[UIAlertAction actionWithTitle:option[@"title"] style:UIAlertActionStyleDefault
+                handler:^(__unused UIAlertAction *action) {
+                    NSError *error = nil;
+                    float rate = [option[@"rate"] floatValue];
+                    if (![self.nativeEngine setPreferredPeakBitRate:rate error:&error]) {
+                        self.statusLabel.text = error.localizedDescription ?: @"Не удалось изменить ограничение качества.";
+                    } else {
+                        self.statusLabel.text = rate == 0.0f ? @"Качество: авто." :
+                            [NSString stringWithFormat:@"Предел качества: %@.", option[@"title"]];
+                    }
+                }]];
+        }
+        [sheet addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
+        if (sheet.popoverPresentationController) {
+            sheet.popoverPresentationController.sourceView = self.settingsButton;
+            sheet.popoverPresentationController.sourceRect = self.settingsButton.bounds;
+        }
+        [self presentViewController:sheet animated:YES completion:nil];
+        return;
+    }
     NSArray<NSString *> *qualities = self.availableQualities;
     if (qualities.count == 0) {
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Качество пока недоступно" message:@"Подожди, пока Twitch загрузит варианты качества, затем открой настройки ещё раз." preferredStyle:UIAlertControllerStyleAlert];
@@ -926,7 +1042,112 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     });
 }
 
+- (BOOL)configureForAuthorizedHLSURL:(NSURL *)URL title:(NSString *)title error:(NSError **)error {
+    NSString *scheme = URL.scheme.lowercaseString;
+    BOOL valid = URL != nil && [scheme isEqualToString:@"https"] &&
+        URL.host.length > 0 && URL.user.length == 0 && URL.password.length == 0;
+    if (!valid) {
+        if (error) *error = [NSError errorWithDomain:@"com.rengin.twin.player" code:1
+            userInfo:@{NSLocalizedDescriptionKey: @"Для общего нативного плеера нужен разрешённый HTTPS HLS-источник."}];
+        return NO;
+    }
+    if (self.isViewLoaded) {
+        if (error) *error = [NSError errorWithDomain:@"com.rengin.twin.player" code:2
+            userInfo:@{NSLocalizedDescriptionKey: @"Источник нужно назначить до открытия экрана плеера."}];
+        return NO;
+    }
+    self.usesNativeHLS = YES;
+    self.authorizedHLSURL = [URL copy];
+    self.channelName = title.length > 0 ? [title copy] : @"Видео";
+    self.channelLogin = @"";
+    self.videoID = nil;
+    return YES;
+}
+
+- (void)loadAuthorizedHLSStream {
+    if (!self.usesNativeHLS || !self.authorizedHLSURL || !self.nativeEngine) return;
+    NSError *error = nil;
+    self.statusLabel.text = @"Подготавливаем разрешённый HLS-поток…";
+    [self.loadingIndicator startAnimating];
+    self.playButton.hidden = YES;
+    if (![self.nativeEngine loadHLSURL:self.authorizedHLSURL error:&error]) {
+        self.statusLabel.text = error.localizedDescription ?: @"Не удалось загрузить HLS-источник.";
+        TWINRecordPlayerError(@"TWIN-E001", self.statusLabel.text);
+        [self.loadingIndicator stopAnimating];
+        self.retryButton.hidden = NO;
+        return;
+    }
+    self.nativeVideoView.player = self.nativeEngine.player;
+    self.settingsButton.accessibilityLabel = @"Ограничение качества HLS";
+    self.chatButton.hidden = YES;
+    self.vodButton.hidden = YES;
+    self.safariButton.hidden = YES;
+    self.miniPlayerButton.hidden = YES;
+    self.timelineSlider.hidden = self.nativeEngine.isLive;
+    self.timelineSlider.enabled = !self.nativeEngine.isLive && self.nativeEngine.duration > 0.0;
+    self.timeLabel.text = self.nativeEngine.isLive ? @"LIVE" : @"0:00 / --:--";
+}
+
+- (void)twinEngine:(TWINEngine *)engine didChangeState:(TWINEngineState)state {
+    if (!self.usesNativeHLS || engine != self.nativeEngine) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        self.playerReady = (state != TWINEngineStateIdle && state != TWINEngineStatePreparing &&
+                            state != TWINEngineStateFailed);
+        self.isPlaying = (state == TWINEngineStatePlaying || state == TWINEngineStateBuffering);
+        self.isVOD = !engine.isLive;
+        self.playbackDuration = engine.duration;
+        self.timelineSlider.hidden = engine.isLive;
+        self.timelineSlider.enabled = !engine.isLive && engine.duration > 0.0;
+        if (!self.isSeeking) {
+            self.timeLabel.text = engine.isLive ? @"LIVE" :
+                [NSString stringWithFormat:@"%@ / %@", [self formattedTime:engine.currentTime],
+                 [self formattedTime:engine.duration]];
+            if (!engine.isLive && engine.duration > 0.0) {
+                self.timelineSlider.maximumValue = MAX(1.0, engine.duration);
+                self.timelineSlider.value = MIN(engine.duration, MAX(0.0, engine.currentTime));
+            }
+        }
+        if (state == TWINEngineStatePreparing || state == TWINEngineStateBuffering) {
+            [self.loadingIndicator startAnimating];
+        } else {
+            [self.loadingIndicator stopAnimating];
+        }
+        switch (state) {
+            case TWINEngineStateIdle: self.statusLabel.text = @"Остановлено."; break;
+            case TWINEngineStatePreparing: self.statusLabel.text = @"Подготавливаем HLS-поток…"; break;
+            case TWINEngineStateReady: self.statusLabel.text = engine.isLive ? @"Прямой эфир готов. Нажми Play." : @"Видео готово. Нажми Play."; break;
+            case TWINEngineStateBuffering: self.statusLabel.text = @"Буферизация HLS…"; break;
+            case TWINEngineStatePlaying: self.statusLabel.text = @"Воспроизведение."; break;
+            case TWINEngineStatePaused: self.statusLabel.text = @"Пауза."; break;
+            case TWINEngineStateEnded: self.statusLabel.text = @"Видео завершено."; break;
+            case TWINEngineStateFailed: self.statusLabel.text = @"Ошибка воспроизведения HLS. Нажми «Повторить подключение»."; break;
+        }
+        self.retryButton.hidden = (state != TWINEngineStateFailed);
+        self.playButton.hidden = (state == TWINEngineStateFailed || state == TWINEngineStateIdle || state == TWINEngineStatePreparing);
+        [self.playButton setTitle:(self.isPlaying ? @"■" : @"▶") forState:UIControlStateNormal];
+        self.playButton.accessibilityLabel = self.isPlaying ? @"Остановить" : @"Воспроизвести";
+        self.playButton.enabled = state != TWINEngineStatePreparing && state != TWINEngineStateFailed;
+    });
+}
+
+- (void)twinEngine:(TWINEngine *)engine didFailWithError:(NSError *)error {
+    if (!self.usesNativeHLS || engine != self.nativeEngine) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        self.statusLabel.text = error.localizedDescription ?: @"Ошибка воспроизведения HLS.";
+        BOOL timeout = [error.domain isEqualToString:@"com.rengin.twin.engine"] && error.code == 7;
+        TWINRecordPlayerError(timeout ? @"TWIN-E004" : @"TWIN-E002", self.statusLabel.text);
+        [self.loadingIndicator stopAnimating];
+        self.retryButton.hidden = NO;
+        self.playButton.hidden = YES;
+        self.playerReady = NO;
+    });
+}
+
 - (void)loadChannelWhenAvailable {
+    if (self.usesNativeHLS) {
+        [self loadAuthorizedHLSStream];
+        return;
+    }
     NSString *login = [self.channelLogin stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"];
     if (login.length == 0 && self.videoID.length == 0) {
@@ -1003,6 +1224,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (void)openOfficialTwitchInSafari {
+    if (self.usesNativeHLS) return;
     NSString *login = [self.channelLogin stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     NSURLComponents *components = [[NSURLComponents alloc] init];
     components.scheme = @"https";
@@ -1036,7 +1258,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (void)openChannelVideos {
-    if (![self isActivePlayerScreen]) return;
+    if (self.usesNativeHLS || ![self isActivePlayerScreen]) return;
     if (self.channelLogin.length == 0) {
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Записи недоступны" message:@"Для этого экрана не определён логин Twitch-канала." preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
@@ -1114,6 +1336,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (void)openChat {
+    if (self.usesNativeHLS) return;
     BOOL enabled = [[NSUserDefaults standardUserDefaults] boolForKey:@"TWINChatEnabled"];
     if (!enabled) {
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Чат выключен"
@@ -1133,6 +1356,17 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (void)retryLoading {
+    if (self.usesNativeHLS) {
+        NSError *error = nil;
+        if (![self.nativeEngine retryCurrentStream:&error]) {
+            self.statusLabel.text = error.localizedDescription ?: @"Не удалось повторить подключение HLS.";
+            return;
+        }
+        self.nativeVideoView.player = self.nativeEngine.player;
+        self.retryButton.hidden = YES;
+        [self.loadingIndicator startAnimating];
+        return;
+    }
     if (!self.webView || (self.channelLogin.length == 0 && self.videoID.length == 0)) return;
     self.playerReady = NO;
     self.playbackCommandInProgress = NO;
@@ -1256,7 +1490,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (void)minimizePlayer {
-    if (!self.webView || self.isMovingFromParentViewController) return;
+    if (self.usesNativeHLS || !self.webView || self.isMovingFromParentViewController) return;
     if (self.isFullscreen) {
         [self toggleFullscreen];
     }
@@ -1307,10 +1541,18 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         [self.controlPanel removeFromSuperview];
         [self.fullscreenSurface removeFromSuperview];
         self.webView = nil;
+        if (self.usesNativeHLS) {
+            self.nativeEngine.delegate = nil;
+            [self.nativeEngine stop];
+            self.nativeVideoView.player = nil;
+        }
+        [self.playbackView removeFromSuperview];
     }
 }
 
 - (void)dealloc {
+    self.nativeEngine.delegate = nil;
+    [self.nativeEngine stop];
     [self.playbackTimer invalidate];
     self.playbackTimer = nil;
     [self removePlayerScriptBridge];

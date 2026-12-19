@@ -2,6 +2,7 @@
 #import "TWINEngineVideoView.h"
 #import "../Services/TWINEngine.h"
 #import "TWINTheme.h"
+#import "TWINPlayerViewController.h"
 
 static NSString * const TWINEngineErrorHistoryKey = @"TWINErrorHistory";
 
@@ -110,6 +111,7 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
 @property (nonatomic, strong) UIButton *qualityButton;
 @property (nonatomic, strong) UIButton *loadButton;
 @property (nonatomic, strong) UIButton *retryButton;
+@property (nonatomic, strong) UIButton *openUnifiedPlayerButton;
 @property (nonatomic, strong) NSTimer *progressTimer;
 @property (nonatomic, assign) BOOL isSeeking;
 @end
@@ -202,6 +204,8 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
     self.loadButton = [self buttonWithTitle:@"Загрузить поток" primary:YES action:@selector(loadStream)];
     self.retryButton = [self buttonWithTitle:@"Повторить подключение" primary:NO action:@selector(retryStream)];
     self.retryButton.hidden = YES;
+    self.openUnifiedPlayerButton = [self buttonWithTitle:@"Открыть в общем плеере TWIN" primary:NO action:@selector(openInUnifiedPlayer)];
+    self.openUnifiedPlayerButton.hidden = YES;
     self.playPauseButton = [self buttonWithTitle:@"Play" primary:NO action:@selector(togglePlayback)];
     self.stopButton = [self buttonWithTitle:@"Stop" primary:NO action:@selector(stopPlayback)];
     self.fullscreenButton = [self buttonWithTitle:@"Экран" primary:NO action:@selector(openFullscreen)];
@@ -252,6 +256,7 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
     [stack addArrangedSubview:self.URLField];
     [stack addArrangedSubview:self.loadButton];
     [stack addArrangedSubview:self.retryButton];
+    [stack addArrangedSubview:self.openUnifiedPlayerButton];
     [stack addArrangedSubview:self.videoView];
     [stack addArrangedSubview:self.statusLabel];
     [stack addArrangedSubview:transport];
@@ -326,8 +331,23 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
     }
 
     self.videoView.player = self.engine.player;
+    self.openUnifiedPlayerButton.hidden = NO;
     self.statusLabel.text = @"Подготавливаем HLS-поток…";
     [self updateControlsForState:self.engine.state];
+}
+
+- (void)openInUnifiedPlayer {
+    NSString *value = [self.URLField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    NSURL *URL = [NSURL URLWithString:value];
+    NSError *error = nil;
+    TWINPlayerViewController *player = [[TWINPlayerViewController alloc] init];
+    if (![player configureForAuthorizedHLSURL:URL title:@"Разрешённый HLS" error:&error]) {
+        self.statusLabel.text = error.localizedDescription ?: @"Не удалось подготовить общий плеер.";
+        return;
+    }
+    [self.engine stop];
+    self.videoView.player = nil;
+    [self.navigationController pushViewController:player animated:YES];
 }
 
 - (void)retryStream {
