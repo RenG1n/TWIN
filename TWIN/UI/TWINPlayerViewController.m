@@ -591,6 +591,27 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
             self.playButton.accessibilityLabel = @"Воспроизвести";
             self.statusLabel.text = @"Twitch заблокировал программный запуск. Попробуй нажать Play в самом плеере Twitch.";
+        } else if ([event isEqualToString:@"PLAYER_FALLBACK_LOADING"]) {
+            self.playerReady = NO;
+            [self.loadingIndicator startAnimating];
+            self.statusLabel.text = @"Не удалось загрузить API Twitch. Открываем резервный плеер…";
+            self.retryButton.hidden = YES;
+        } else if ([event isEqualToString:@"PLAYER_FALLBACK_READY"]) {
+            self.playerReady = NO;
+            self.isPlaying = NO;
+            [self.loadingIndicator stopAnimating];
+            self.retryButton.hidden = YES;
+            self.playButton.enabled = NO;
+            self.stopButton.enabled = NO;
+            self.settingsButton.enabled = NO;
+            self.timelineSlider.enabled = NO;
+            self.statusLabel.text = @"Резервный плеер Twitch загружен. Нажми Play внутри видео. Настройки качества и перемотка TWIN недоступны в этом режиме.";
+        } else if ([event isEqualToString:@"PLAYER_FALLBACK_TIMEOUT"] || [event isEqualToString:@"PLAYER_FALLBACK_ERROR"]) {
+            NSString *detail = [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : @"резервный видеоплеер недоступен";
+            TWINRecordPlayerError(@"TWIN-P007", detail);
+            [self.loadingIndicator stopAnimating];
+            self.statusLabel.text = [NSString stringWithFormat:@"Резервный плеер Twitch: %@", detail];
+            self.retryButton.hidden = NO;
         } else if ([event isEqualToString:@"PAGE_ERROR"] || [event isEqualToString:@"PLAYER_ERROR"]) {
             NSString *detail = [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : @"неизвестная ошибка";
             TWINRecordPlayerError([event isEqualToString:@"PAGE_ERROR"] ? @"TWIN-P001" : @"TWIN-P002", detail);
