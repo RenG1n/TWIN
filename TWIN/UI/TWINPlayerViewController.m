@@ -508,7 +508,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         [NSLayoutConstraint activateConstraints:self.fullscreenButtonConstraints];
         self.view.backgroundColor = TWINColorBackground();
         self.statusLabel.hidden = NO;
-        self.miniPlayerButton.hidden = self.usesNativeHLS;
+        self.miniPlayerButton.hidden = NO;
         self.chatButton.hidden = self.usesNativeHLS;
         self.vodButton.hidden = self.usesNativeHLS;
         self.safariButton.hidden = self.usesNativeHLS;
