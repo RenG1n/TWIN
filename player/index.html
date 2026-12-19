@@ -47,6 +47,9 @@
         box.style.transform='translate(-50%,-50%) scale('+scale+')';
         notify((window.innerWidth<400||window.innerHeight<300)?'LAYOUT_SMALL':'LAYOUT_OK');
       }
+      // One listener covers both the SDK and direct-iframe paths. The SDK timeout
+      // can switch paths at runtime, so registering inside each path duplicates it.
+      window.addEventListener('resize',fitPlayer);
       function createPlayer(){
         try{
           if(!window.Twitch||!window.Twitch.Player){
@@ -77,7 +80,6 @@
             });
           });
           fitPlayer();
-          window.addEventListener('resize',fitPlayer);
           window.twinReadyTimer=setTimeout(function(){
             if(!window.twinPlayerReady&&!fallbackStarted){
               var frame=document.querySelector('#twin-player iframe');
@@ -135,7 +137,6 @@
         root.innerHTML='';
         root.appendChild(frame);
         fitPlayer();
-        window.addEventListener('resize',fitPlayer);
       }
       function failScriptLoad(reason){
         if(finished)return;
