@@ -1,14 +1,14 @@
 # TWIN
 
 ## Current build
-- Latest published release: **TWIN v0.2.1 Beta 6** — version **0.2.1**, build **7**; tag `v0.2.1-beta6`.
+- Latest published release: **TWIN v0.2.1 Beta 9** — version **0.2.1**, build **10**; tag `v0.2.1-beta9`.
 - TWIN's centered Play/Stop and quality controls are available when the official Twitch Embed SDK reports READY. If the SDK cannot load, the app uses Twitch's direct iframe fallback, hides native controls that cannot control that cross-origin iframe, and shows a retry action. The iframe's onload event confirms only that its document loaded; it does not confirm video playback.
 - Verified app metadata: bundle ID `com.rengin.twin`, iPhone-only, ARM64, minimum iOS **12.0**.
-- Beta 6 IPA: **1,151,882 bytes**; SHA-256 `b49159ffecf70513041652bb5d464a1df0468620718a617acbdfca07b9e4b095`.
-- iOS build **#483** and GitHub Release publication run **#107** both succeeded; the published IPA was verified as version 0.2.1, build 7.
+- Beta 9 IPA: **1,201,741 bytes**. The package is unsigned; install it only through a compatible signing or jailbreak-based workflow.
+- iOS build **#686** and GitHub Release publication run **#246** both succeeded; the release workflow verified the IPA from the successful main-branch build.
 - Beta 5 remains available as an archived, unchanged release.
 - The package is unsigned. Twitch video playback, chat and fullscreen still require hands-on verification on an iPhone 6 running iOS 12.5.8.
-- Native-first player refactor is under review in [PR #23](https://github.com/RenG1n/TWIN/pull/23): the main player screen no longer creates a WKWebView by default. The former official Twitch Embed is available only through the opt-in switch in Special Accessibility. This refactor does **not** make Twitch video play in AVPlayer; the public Helix API does not expose a supported direct media URL.
+- The native-first player refactor is merged in [PR #23](https://github.com/RenG1n/TWIN/pull/23). Twitch Embed remains available only through the opt-in switch in Accessibility settings; the default Twitch screen does not create a WKWebView. [PR #24](https://github.com/RenG1n/TWIN/pull/24) improves the compact iPhone 6 status layout, and [PR #25](https://github.com/RenG1n/TWIN/pull/25) removes the unused control strip. This does **not** make Twitch video play in AVPlayer: the public Helix API does not expose a supported direct media URL.
 - The beta build includes QR-based Twitch Device Code login and the official Twitch embedded video player. The Home feed supports live preview thumbnails, viewer counts, channel avatars and local favorites. The custom player includes play/pause, stop, a VOD-only seek timeline, Twitch-provided quality selection, a TWIN immersive layout and a mini-player. The Twitch iframe is explicitly granted fullscreen permission (including the legacy WebKit attribute) so its own fullscreen control can request iOS WebKit’s native media presentation where supported. VoiceOver labels cover the player, chat, mini-player and tab controls; the VOD timeline exposes the current position and duration, while live playback announces that seeking is unavailable. Non-interactive embedded mini-player controls are hidden from VoiceOver to avoid dead-end elements. Chat connection attempts now have a 20-second timeout, so a stalled Twitch handshake does not leave the chat in a permanent connecting state; stale timeout callbacks cannot close a newer or already joined session. Helix API requests now use a dedicated ephemeral session with a 20-second inactivity timeout, a 45-second total resource limit, no persistent URL cache and at most four concurrent connections per host. IRC chat setup now fails closed if either TLS stream refuses the peer-name and certificate-chain validation settings; the connection is closed before Twitch credentials are sent. OAuth authorization-code exchange, user lookup, token validation/refresh and QR device-code polling use a separate ephemeral session with the same bounded timeouts, disabled URL caching/cookies and at most two concurrent connections per host. Actual playback, fullscreen and chat still require validation on an iPhone 6 running iOS 12.5.8. OAuth validation rejects non-object JSON before field access and stores only validated string scopes. Authorization-code login, QR Device Code Flow and token refresh share a guarded Keychain token-pair writer that restores the prior pair or clears inconsistent entries if a write fails. QR and PKCE login attempts share a generation guard: a new attempt cancels the previous session, stale authorization/poll/profile responses cannot update the active account, and sign-out invalidates pending login callbacks.
 
 
@@ -18,8 +18,8 @@ Native Twitch companion client prototype for **iPhone 6 / iOS 12.5.8**.
 ## Project links
 
 - [GitHub repository](https://github.com/RenG1n/TWIN)
-- [TWIN v0.2.1 Beta 6 — latest published IPA](https://github.com/RenG1n/TWIN/releases/tag/v0.2.1-beta6) — build #483 from commit `e84774adda6cb366fda45505b000bc71b0208945`.
-- [TWIN v0.2.1 Beta 5 — archived published IPA](https://github.com/RenG1n/TWIN/releases/tag/v0.2.1-beta5) — retained unchanged.
+- [TWIN v0.2.1 Beta 9 — latest published IPA](https://github.com/RenG1n/TWIN/releases/tag/v0.2.1-beta9) — build 10 from the successful main-branch build #686.
+- [TWIN v0.2.1 Beta 6 — archived published IPA](https://github.com/RenG1n/TWIN/releases/tag/v0.2.1-beta6) — retained unchanged.
 - [TWIN v0.2.1 Beta 2 — archived release](https://github.com/RenG1n/TWIN/releases/tag/v0.2.1-beta2).
 - [Verified iOS build #463](https://github.com/RenG1n/TWIN/actions/runs/50463114769) — successful source validation, Xcode Release build, alternate-icon verification, unsigned IPA packaging and artifact upload.
 - [GitHub Release publication run #87](https://github.com/RenG1n/TWIN/actions/runs/50463235198) — verified and published the exact IPA from build #463.
