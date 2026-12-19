@@ -848,7 +848,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         NSDictionary *state = (NSDictionary *)result;
         self.playerReady = YES;
         [self setRetryButtonHidden:YES];
-        self.isPlaying = ![state[@"paused"] boolValue];
+        self.isPlaying = self.isPlaying && ![state[@"paused"] boolValue]; // PLAYING bridge event is the only source that can confirm startup.
         self.isVOD = ![state[@"live"] boolValue];
         self.playbackDuration = [state[@"duration"] doubleValue];
         NSArray *qualities = [state[@"qualities"] isKindOfClass:[NSArray class]] ? state[@"qualities"] : @[];
