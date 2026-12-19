@@ -635,6 +635,14 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     [super viewWillDisappear:animated];
     [self.playbackTimer invalidate];
     self.playbackTimer = nil;
+
+    // A WebKit command callback may be discarded while another screen is
+    // presented. Release the control lock now; the next appearance polls state.
+    if (self.playbackCommandInProgress) {
+        self.playbackCommandGeneration += 1;
+        self.playbackCommandInProgress = NO;
+        self.playButton.enabled = YES;
+    }
 }
 
 - (void)installPlayerScriptBridge {
@@ -1479,8 +1487,10 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         return;
     }
     if (!self.webView || (self.channelLogin.length == 0 && self.videoID.length == 0)) return;
+    self.playbackCommandGeneration += 1;
     self.playerReady = NO;
     self.playbackCommandInProgress = NO;
+    self.playButton.enabled = YES;
     self.isPlaying = NO;
     [self setRetryButtonHidden:YES];
     [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
@@ -1581,6 +1591,9 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     if (webView != self.webView) return;
     self.activeNavigation = nil;
     self.playerLoadGeneration++;
+    self.playbackCommandGeneration += 1;
+    self.playbackCommandInProgress = NO;
+    self.playButton.enabled = YES;
     self.playerReady = NO;
     self.isPlaying = NO;
     TWINRecordPlayerError(@"TWIN-P005", @"WebKit завершил процесс содержимого плеера. Возможна нехватка памяти.");
