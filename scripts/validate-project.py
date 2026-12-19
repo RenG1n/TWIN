@@ -415,6 +415,13 @@ require("TWINEngineVideoView" in player and "self.playbackView = self.nativeVide
 require("self.playbackView.topAnchor" in player and "[self.fullscreenSurface addSubview:self.playbackView]" in player, "fullscreen layout must host Twitch WebKit or the native AVPlayer view")
 require("[self.nativeEngine seekToTime:target" in player and "[self.nativeEngine setPreferredPeakBitRate:" in player, "shared HLS player must route timeline and bitrate controls to the native engine")
 require("Открыть в общем плеере TWIN" in engine_demo and "configureForAuthorizedHLSURL:" in engine_demo, "HLS tester must open the common player shell")
+root_header = (APP / "UI" / "TWINRootTabBarController.h").read_text(encoding="utf-8")
+root = (APP / "UI" / "TWINRootTabBarController.m").read_text(encoding="utf-8")
+require("showMiniPlayerWithEngine:" in root_header and "showMiniPlayerWithEngine:" in root, "root tab controller must accept an AVPlayer-backed TWINEngine mini-player")
+require("adoptNativeEngine:" in player_header and "adoptNativeEngine:" in player, "shared player must restore an existing native engine without reloading its source")
+require("self.miniPlayerEngine = engine;" in root and "[self.miniPlayerEngine stop];" in root, "native mini-player must retain and dispose the same TWINEngine session")
+require("self.nativeEngine = nil;" in player and "[root showMiniPlayerWithEngine:self.nativeEngine" in player, "minimizing native HLS must transfer engine ownership before popping its controller")
+
 require("TWINEngineBufferingTimeout = 30.0" in engine_source and "scheduleBufferingTimeoutForItem:" in engine_source and "cancelBufferingTimeout" in engine_source, "native engine must time out a prolonged stall and cancel stale buffering timers after recovery")
 require("UIActivityIndicatorView" in engine_demo and "self.loadingIndicator startAnimating" in engine_demo and "self.loadingIndicator stopAnimating" in engine_demo, "engine test screen must show and stop its video loading indicator with engine state")
 require("TWIN-E004" in engine_demo and "error.code == 7" in engine_demo and "TWIN-E004" in readme, "30-second buffering timeout must have a distinct documented error code")

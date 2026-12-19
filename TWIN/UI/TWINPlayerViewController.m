@@ -153,7 +153,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.videoSurface.layer.masksToBounds = YES;
 
     if (self.usesNativeHLS) {
-        self.nativeEngine = [[TWINEngine alloc] init];
+        if (!self.nativeEngine) self.nativeEngine = [[TWINEngine alloc] init];
         self.nativeEngine.delegate = self;
         self.nativeVideoView = [[TWINEngineVideoView alloc] initWithFrame:CGRectZero];
         self.nativeVideoView.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1042,6 +1042,15 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     });
 }
 
+- (void)adoptNativeEngine:(TWINEngine *)engine title:(NSString *)title {
+    if (self.isViewLoaded || !engine) return;
+    self.usesNativeHLS = YES;
+    self.nativeEngine = engine;
+    self.channelName = title.length > 0 ? [title copy] : @"Видео";
+    self.channelLogin = @"";
+    self.videoID = nil;
+}
+
 - (BOOL)configureForAuthorizedHLSURL:(NSURL *)URL title:(NSString *)title error:(NSError **)error {
     NSString *scheme = URL.scheme.lowercaseString;
     BOOL valid = URL != nil && [scheme isEqualToString:@"https"] &&
@@ -1065,24 +1074,33 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (void)loadAuthorizedHLSStream {
-    if (!self.usesNativeHLS || !self.authorizedHLSURL || !self.nativeEngine) return;
-    NSError *error = nil;
-    self.statusLabel.text = @"Подготавливаем разрешённый HLS-поток…";
-    [self.loadingIndicator startAnimating];
-    self.playButton.hidden = YES;
-    if (![self.nativeEngine loadHLSURL:self.authorizedHLSURL error:&error]) {
-        self.statusLabel.text = error.localizedDescription ?: @"Не удалось загрузить HLS-источник.";
-        TWINRecordPlayerError(@"TWIN-E001", self.statusLabel.text);
-        [self.loadingIndicator stopAnimating];
-        self.retryButton.hidden = NO;
-        return;
+    if (!self.usesNativeHLS || !self.nativeEngine) return;
+    if (!self.nativeEngine.player) {
+        if (!self.authorizedHLSURL) {
+            self.statusLabel.text = @"Не указан разрешённый HLS-источник.";
+            self.retryButton.hidden = NO;
+            self.playButton.hidden = YES;
+            return;
+        }
+        NSError *error = nil;
+        self.statusLabel.text = @"Подготавливаем разрешённый HLS-поток…";
+        [self.loadingIndicator startAnimating];
+        self.playButton.hidden = YES;
+        if (![self.nativeEngine loadHLSURL:self.authorizedHLSURL error:&error]) {
+            self.statusLabel.text = error.localizedDescription ?: @"Не удалось загрузить HLS-источник.";
+            TWINRecordPlayerError(@"TWIN-E001", self.statusLabel.text);
+            [self.loadingIndicator stopAnimating];
+            self.retryButton.hidden = NO;
+            return;
+        }
     }
+    self.nativeEngine.delegate = self;
     self.nativeVideoView.player = self.nativeEngine.player;
     self.settingsButton.accessibilityLabel = @"Ограничение качества HLS";
     self.chatButton.hidden = YES;
     self.vodButton.hidden = YES;
     self.safariButton.hidden = YES;
-    self.miniPlayerButton.hidden = YES;
+    self.miniPlayerButton.hidden = NO;
     self.timelineSlider.hidden = self.nativeEngine.isLive;
     self.timelineSlider.enabled = !self.nativeEngine.isLive && self.nativeEngine.duration > 0.0;
     self.timeLabel.text = self.nativeEngine.isLive ? @"LIVE" : @"0:00 / --:--";
@@ -1490,10 +1508,28 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (void)minimizePlayer {
-    if (self.usesNativeHLS || !self.webView || self.isMovingFromParentViewController) return;
-    if (self.isFullscreen) {
-        [self toggleFullscreen];
+    if (self.usesNativeHLS) {
+        if (!self.nativeEngine || !self.nativeEngine.player || self.isMovingFromParentViewController) return;
+        if (self.isFullscreen) [self toggleFullscreen];
+        TWINRootTabBarController *root = (TWINRootTabBarController *)self.tabBarController;
+        if (![root isKindOfClass:[TWINRootTabBarController class]]) return;
+
+        [NSLayoutConstraint deactivateConstraints:self.webViewConstraints];
+        [root showMiniPlayerWithEngine:self.nativeEngine title:self.channelName ?: @"Видео"];
+
+        // Transfer ownership: the root mini-player now retains this running session.
+        self.nativeEngine.delegate = nil;
+        self.nativeEngine = nil;
+        self.nativeVideoView.player = nil;
+        [self.nativeVideoView removeFromSuperview];
+        self.nativeVideoView = nil;
+        self.playbackView = nil;
+        [self.navigationController popViewControllerAnimated:YES];
+        return;
     }
+
+    if (!self.webView || self.isMovingFromParentViewController) return;
+    if (self.isFullscreen) [self toggleFullscreen];
     TWINRootTabBarController *root = (TWINRootTabBarController *)self.tabBarController;
     if (![root isKindOfClass:[TWINRootTabBarController class]]) return;
     [NSLayoutConstraint deactivateConstraints:self.webViewConstraints];
@@ -1502,11 +1538,6 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.webView.navigationDelegate = nil;
     self.webView.UIDelegate = nil;
     self.webView = nil;
-    [self.navigationController popViewControllerAnimated:YES];
-}
-
-- (void)goBack {
-    [self.webView stopLoading];
     [self.navigationController popViewControllerAnimated:YES];
 }
 

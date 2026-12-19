@@ -3,10 +3,15 @@
 #import "TWINTheme.h"
 #import "TWINPlayerViewController.h"
 #import <WebKit/WebKit.h>
+#import "../Services/TWINEngine.h"
+#import "TWINEngineVideoView.h"
 
 @interface TWINRootTabBarController ()
 @property (nonatomic, strong) UIView *miniPlayerContainer;
 @property (nonatomic, strong) WKWebView *miniPlayerWebView;
+@property (nonatomic, strong) UIView *miniPlayerMediaView;
+@property (nonatomic, strong) TWINEngineVideoView *miniPlayerNativeVideoView;
+@property (nonatomic, strong) TWINEngine *miniPlayerEngine;
 @property (nonatomic, strong) WKNavigation *miniPlayerNavigation;
 @property (nonatomic, assign) NSUInteger miniPlayerGeneration;
 @property (nonatomic, copy) NSString *miniPlayerVideoID;
@@ -134,19 +139,64 @@ static UIImage *TWINCreateTabIcon(NSInteger index) {
 
 - (void)showMiniPlayerWithWebView:(WKWebView *)webView navigation:(WKNavigation *)navigation generation:(NSUInteger)generation videoID:(NSString *)videoID channelName:(NSString *)channelName channelLogin:(NSString *)channelLogin {
     if (!webView) return;
+    [self showMiniPlayerWithMediaView:webView webView:webView engine:nil navigation:navigation generation:generation
+                              videoID:videoID channelName:channelName channelLogin:channelLogin];
+}
+
+- (void)showMiniPlayerWithEngine:(TWINEngine *)engine title:(NSString *)title {
+    if (!engine.player) return;
+    TWINEngineVideoView *preview = [[TWINEngineVideoView alloc] initWithFrame:CGRectZero];
+    preview.player = engine.player;
+    preview.backgroundColor = [UIColor blackColor];
+    engine.delegate = nil;
+    self.miniPlayerNativeVideoView = preview;
+    [self showMiniPlayerWithMediaView:preview webView:nil engine:engine navigation:nil generation:0
+                              videoID:nil channelName:title channelLogin:@""];
+}
+
+- (void)showMiniPlayerWithMediaView:(UIView *)mediaView
+                            webView:(WKWebView *)webView
+                             engine:(TWINEngine *)engine
+                         navigation:(WKNavigation *)navigation
+                         generation:(NSUInteger)generation
+                            videoID:(NSString *)videoID
+                         channelName:(NSString *)channelName
+                        channelLogin:(NSString *)channelLogin {
+    if (!mediaView) return;
     [NSLayoutConstraint deactivateConstraints:self.miniPlayerConstraints];
     self.miniPlayerConstraints = nil;
+
     if (self.miniPlayerWebView && self.miniPlayerWebView != webView) {
         [self.miniPlayerWebView stopLoading];
         [self.miniPlayerWebView removeFromSuperview];
         self.miniPlayerNavigation = nil;
     }
+    if (self.miniPlayerEngine && self.miniPlayerEngine != engine) {
+        self.miniPlayerEngine.delegate = nil;
+        [self.miniPlayerEngine stop];
+    }
+    if (self.miniPlayerNativeVideoView && self.miniPlayerNativeVideoView != mediaView) {
+        self.miniPlayerNativeVideoView.player = nil;
+        [self.miniPlayerNativeVideoView removeFromSuperview];
+        self.miniPlayerNativeVideoView = nil;
+    }
+
     self.miniPlayerWebView = webView;
+    self.miniPlayerMediaView = mediaView;
+    self.miniPlayerEngine = engine;
     self.miniPlayerNavigation = navigation;
     self.miniPlayerGeneration = generation;
     self.miniPlayerVideoID = [videoID copy];
-    self.miniPlayerChannelName = [channelName copy] ?: @"Twitch";
+    self.miniPlayerChannelName = [channelName copy] ?: (engine ? @"Видео" : @"Twitch");
     self.miniPlayerChannelLogin = [channelLogin copy] ?: @"";
+
+    if (webView) {
+        webView.translatesAutoresizingMaskIntoConstraints = NO;
+        webView.scrollView.scrollEnabled = NO;
+        webView.userInteractionEnabled = NO;
+        webView.accessibilityElementsHidden = YES;
+    }
+    mediaView.translatesAutoresizingMaskIntoConstraints = NO;
 
     [self.miniPlayerContainer removeFromSuperview];
     self.miniPlayerContainer = [[UIView alloc] initWithFrame:CGRectZero];
@@ -159,11 +209,7 @@ static UIImage *TWINCreateTabIcon(NSInteger index) {
     preview.translatesAutoresizingMaskIntoConstraints = NO;
     preview.backgroundColor = [UIColor blackColor];
     [self.miniPlayerContainer addSubview:preview];
-    webView.translatesAutoresizingMaskIntoConstraints = NO;
-    webView.scrollView.scrollEnabled = NO;
-    webView.userInteractionEnabled = NO;
-    webView.accessibilityElementsHidden = YES;
-    [preview addSubview:webView];
+    [preview addSubview:mediaView];
 
     UILabel *name = [[UILabel alloc] initWithFrame:CGRectZero];
     name.translatesAutoresizingMaskIntoConstraints = NO;
@@ -174,7 +220,7 @@ static UIImage *TWINCreateTabIcon(NSInteger index) {
 
     UILabel *subtitle = [[UILabel alloc] initWithFrame:CGRectZero];
     subtitle.translatesAutoresizingMaskIntoConstraints = NO;
-    subtitle.text = @"Продолжить просмотр";
+    subtitle.text = engine ? @"Продолжить HLS-видео" : @"Продолжить просмотр";
     subtitle.textColor = TWINColorTextSecondary();
     subtitle.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightRegular];
 
@@ -182,7 +228,7 @@ static UIImage *TWINCreateTabIcon(NSInteger index) {
     expand.translatesAutoresizingMaskIntoConstraints = NO;
     [expand setTitle:@"Развернуть" forState:UIControlStateNormal];
     expand.accessibilityLabel = @"Развернуть мини-плеер";
-    expand.accessibilityHint = @"Возвращает просмотр к полному плееру Twitch";
+    expand.accessibilityHint = engine ? @"Возвращает нативное HLS-видео в общий плеер TWIN" : @"Возвращает просмотр к полному плееру Twitch";
     [expand setTitleColor:TWINColorPurple() forState:UIControlStateNormal];
     expand.titleLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightSemibold];
     [expand addTarget:self action:@selector(openMiniPlayer) forControlEvents:UIControlEventTouchUpInside];
@@ -191,7 +237,7 @@ static UIImage *TWINCreateTabIcon(NSInteger index) {
     close.translatesAutoresizingMaskIntoConstraints = NO;
     [close setTitle:@"×" forState:UIControlStateNormal];
     close.accessibilityLabel = @"Закрыть мини-плеер";
-    close.accessibilityHint = @"Останавливает мини-плеер и закрывает трансляцию";
+    close.accessibilityHint = @"Останавливает видео и закрывает мини-плеер";
     [close setTitleColor:TWINColorTextSecondary() forState:UIControlStateNormal];
     close.titleLabel.font = [UIFont systemFontOfSize:23.0 weight:UIFontWeightRegular];
     [close addTarget:self action:@selector(closeMiniPlayer) forControlEvents:UIControlEventTouchUpInside];
@@ -211,10 +257,10 @@ static UIImage *TWINCreateTabIcon(NSInteger index) {
         [preview.centerYAnchor constraintEqualToAnchor:self.miniPlayerContainer.centerYAnchor],
         [preview.widthAnchor constraintEqualToConstant:110.0],
         [preview.heightAnchor constraintEqualToConstant:62.0],
-        [webView.topAnchor constraintEqualToAnchor:preview.topAnchor],
-        [webView.leadingAnchor constraintEqualToAnchor:preview.leadingAnchor],
-        [webView.trailingAnchor constraintEqualToAnchor:preview.trailingAnchor],
-        [webView.bottomAnchor constraintEqualToAnchor:preview.bottomAnchor],
+        [mediaView.topAnchor constraintEqualToAnchor:preview.topAnchor],
+        [mediaView.leadingAnchor constraintEqualToAnchor:preview.leadingAnchor],
+        [mediaView.trailingAnchor constraintEqualToAnchor:preview.trailingAnchor],
+        [mediaView.bottomAnchor constraintEqualToAnchor:preview.bottomAnchor],
         [name.leadingAnchor constraintEqualToAnchor:preview.trailingAnchor constant:10.0],
         [name.trailingAnchor constraintLessThanOrEqualToAnchor:close.leadingAnchor constant:-6.0],
         [name.topAnchor constraintEqualToAnchor:preview.topAnchor constant:2.0],
@@ -231,20 +277,32 @@ static UIImage *TWINCreateTabIcon(NSInteger index) {
 }
 
 - (void)openMiniPlayer {
-    if (!self.miniPlayerWebView) return;
-    UINavigationController *navigation = [self.selectedViewController isKindOfClass:[UINavigationController class]] ? (UINavigationController *)self.selectedViewController : nil;
+    if (!self.miniPlayerWebView && !self.miniPlayerEngine) return;
+    UINavigationController *navigation = [self.selectedViewController isKindOfClass:[UINavigationController class]]
+        ? (UINavigationController *)self.selectedViewController : nil;
     if (!navigation) return;
 
     TWINPlayerViewController *player = [[TWINPlayerViewController alloc] init];
-    player.channelName = self.miniPlayerChannelName;
-    player.channelLogin = self.miniPlayerChannelLogin;
+    if (self.miniPlayerEngine) {
+        [player adoptNativeEngine:self.miniPlayerEngine title:self.miniPlayerChannelName];
+    } else {
+        player.channelName = self.miniPlayerChannelName;
+        player.channelLogin = self.miniPlayerChannelLogin;
+        [player adoptWebView:self.miniPlayerWebView navigation:self.miniPlayerNavigation
+                  generation:self.miniPlayerGeneration videoID:self.miniPlayerVideoID];
+    }
+
     [NSLayoutConstraint deactivateConstraints:self.miniPlayerConstraints];
     self.miniPlayerConstraints = nil;
-    [player adoptWebView:self.miniPlayerWebView navigation:self.miniPlayerNavigation generation:self.miniPlayerGeneration videoID:self.miniPlayerVideoID];
+    [self.miniPlayerMediaView removeFromSuperview];
+    self.miniPlayerNativeVideoView.player = nil;
 
     [self.miniPlayerContainer removeFromSuperview];
     self.miniPlayerContainer = nil;
     self.miniPlayerWebView = nil;
+    self.miniPlayerMediaView = nil;
+    self.miniPlayerNativeVideoView = nil;
+    self.miniPlayerEngine = nil;
     self.miniPlayerNavigation = nil;
     self.miniPlayerGeneration = 0;
     self.miniPlayerVideoID = nil;
@@ -260,7 +318,14 @@ static UIImage *TWINCreateTabIcon(NSInteger index) {
     self.miniPlayerWebView.navigationDelegate = nil;
     self.miniPlayerWebView.UIDelegate = nil;
     [self.miniPlayerWebView removeFromSuperview];
+    self.miniPlayerEngine.delegate = nil;
+    [self.miniPlayerEngine stop];
+    self.miniPlayerNativeVideoView.player = nil;
+    [self.miniPlayerMediaView removeFromSuperview];
     self.miniPlayerWebView = nil;
+    self.miniPlayerMediaView = nil;
+    self.miniPlayerNativeVideoView = nil;
+    self.miniPlayerEngine = nil;
     self.miniPlayerNavigation = nil;
     self.miniPlayerGeneration = 0;
     self.miniPlayerVideoID = nil;
