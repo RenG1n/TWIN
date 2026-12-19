@@ -37,6 +37,7 @@ require(bool(objc_files), "no Objective-C implementation files found")
 sources = {path: path.read_text(encoding="utf-8") for path in objc_files}
 playback_source = sources.get(APP / "Services" / "TWINPlaybackSource.m", "")
 bridge = sources.get(APP / "UI" / "TWINLegacyTwitchEmbedBridge.m", "")
+legacy_embed_factory = sources.get(APP / "UI" / "TWINLegacyTwitchEmbedFactory.m", "")
 player_header = (APP / "UI" / "TWINPlayerViewController.h").read_text(encoding="utf-8")
 
 # Confirm every Objective-C implementation is part of the actual Xcode compile phase.
@@ -273,7 +274,7 @@ require("var scale=Math.min(1,width/400,height/300);" in player_page and "width:
 require("LAYOUT_SMALL" in player_page and "LAYOUT_OK" in player_page and "Открой полноэкранный режим, чтобы увеличить видео Twitch." in player, "narrow iPhone viewports must clearly recommend landscape orientation for the Twitch embed minimum")
 require("viewDidLayoutSubviews" in player and "self.view.bounds.size" in player and "viewportSize.width < 400.0" in player, "UIKit must detect the physical narrow viewport even when WKWebView reports a wider CSS viewport")
 
-require("configuration.allowsInlineMediaPlayback = YES" in player, "TWIN custom player must support inline rectangular playback")
+require("configuration.allowsInlineMediaPlayback = YES" in legacy_embed_factory, "legacy Twitch Embed must support inline rectangular playback when explicitly enabled")
 require("new Twitch.Player" in player_page and "Twitch.Player[name]" in player_page and "['READY','PLAY','PLAYING','PAUSE','ENDED','OFFLINE','ONLINE','PLAYBACK_BLOCKED','SEEK']" in player_page, "official Twitch Embed JavaScript API and playback events must initialize in hosted page")
 require("allowfullscreen:true" in player_page and "frame.setAttribute('allowfullscreen','')" in player_page, "Twitch Embed must explicitly enable fullscreen and preserve the iframe permission")
 require("function ensureNativeFullscreenPermission()" in player_page and "frame.setAttribute('allowfullscreen','')" in player_page and "frame.setAttribute('webkitallowfullscreen','')" in player_page, "hosted Twitch iframe must explicitly permit fullscreen presentation on iOS WebKit")
@@ -324,7 +325,7 @@ require('queryItemWithName:@"generation"' in player and "eventGeneration.unsigne
 require("eventGeneration.unsignedIntegerValue != self.playerLoadGeneration" in player, "stale Twitch player events must not mutate the active player UI");
 require("removePlayerScriptBridge" in player and "viewDidDisappear" in player, "player event handlers must be removed during teardown")
 
-require("mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone" in player and "autoplay:false" in player_page, "TWIN Play control must be able to start media without automatic playback")
+require("mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone" in legacy_embed_factory and "autoplay:false" in player_page, "legacy Embed must preserve its explicit Play control without automatic playback")
 require("#twin-player iframe{position:absolute;top:0;left:0;right:0;bottom:0" in player_page, "hosted Twitch embed wrapper must use iOS 12-compatible full-surface iframe positioning")
 require("https://reng1n.github.io/TWIN/" in player, "native player must use the HTTPS-hosted embed document")
 require("controls:false" not in player, "do not pass undocumented Twitch embed options")
