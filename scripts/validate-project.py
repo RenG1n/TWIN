@@ -468,7 +468,6 @@ require("self.retryButtonWasHidden = self.retryButton.hidden;" in player and "se
 require("self.loadingIndicator.hidden = !self.loadingIndicator.isAnimating;" in player and "loadingIndicatorWasHidden" not in player, "the loading indicator must restore its current animation state after fullscreen instead of a stale entry snapshot")
 require("self.nativeEngine = nil;" in player and "[root showMiniPlayerWithEngine:self.nativeEngine" in player, "minimizing native HLS must transfer engine ownership before popping its controller")
 require("self.nativeEngine.delegate = nil;" in player and "self.nativeEngine = nil;" in player and "[self.navigationController popViewControllerAnimated:YES];" in player, "native mini-player handoff must detach the old controller before its pop cleanup runs")
-require("if (self.usesNativeHLS)" in player_pop_cleanup and "[self.nativeEngine stop];" in player_pop_cleanup, "normal native player dismissal must stop its owned engine, while a transferred nil engine remains untouched")
 require("- (void)goBack" in player and "[self.navigationController popViewControllerAnimated:YES];" in player, "shared player must retain its navigation back action after HLS mini-player integration")
 require("[self twinEngine:self.nativeEngine didChangeState:self.nativeEngine.state]" in player, "restoring an HLS mini-player must refresh controls from the existing engine state")
 require("[NSLayoutConstraint activateConstraints:self.playButtonConstraints];" in player, "leaving fullscreen must restore the shared Play button constraints")
@@ -599,6 +598,7 @@ require(command_events.count("[self invalidatePendingPlaybackCommand];") == 8, "
 require("self.playbackCommandGeneration += 1;" in player_lifecycle and "self.playbackCommandInProgress = NO;" in player_lifecycle and "self.playButton.enabled = YES;" in player_lifecycle, "leaving the player must unlock controls and invalidate any pending JavaScript command callback")
 player_pop_cleanup = player.split("- (void)viewDidDisappear:", 1)[1].split("- (void)dealloc", 1)[0]
 require("self.vodRequestGeneration += 1;" in player_pop_cleanup and "[self.webView stopLoading];" in player_pop_cleanup and "[self removePlayerScriptBridge];" in player_pop_cleanup, "popping the player must invalidate pending VOD requests and release WebKit loading and message-bridge resources")
+require("if (self.usesNativeHLS)" in player_pop_cleanup and "[self.nativeEngine stop];" in player_pop_cleanup, "normal native player dismissal must stop its owned engine, while a transferred nil engine remains untouched")
 webkit_termination = player.split("- (void)webViewWebContentProcessDidTerminate:", 1)[1].split("- (void)adoptWebView:", 1)[0]
 require("self.playerLoadGeneration++;" in webkit_termination and "self.playbackCommandGeneration += 1;" in webkit_termination and "self.playbackCommandInProgress = NO;" in webkit_termination, "WebKit process termination must invalidate both player loads and pending playback commands before retry")
 
