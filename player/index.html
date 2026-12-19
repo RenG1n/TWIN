@@ -77,18 +77,6 @@
           },30000);
         }catch(error){notify('PLAYER_ERROR',error&&error.message?error.message:error);}
       }
-      function twinFallbackSetPlayback(playing){
-        var frame=document.querySelector('#twin-player iframe');
-        if(!frame){notify('PLAYER_FALLBACK_ERROR','Резервный iframe ещё не создан.');return false;}
-        var url=new URL(frame.src);
-        url.searchParams.set('autoplay',playing?'true':'false');
-        url.searchParams.set('muted','false');
-        frame.src=url.toString();
-        notify(playing?'PLAYER_FALLBACK_PLAY_REQUESTED':'PLAYER_FALLBACK_STOP_REQUESTED',
-          playing?'Отправлен запрос запуска резервного Twitch-плеера.':'Резервный Twitch-плеер перезагружается в остановленном состоянии.');
-        return true;
-      }
-      window.twinFallbackSetPlayback=twinFallbackSetPlayback;
       function loadDirectIframeFallback(reason){
         if(!channel&&!video){
           finished=true;
