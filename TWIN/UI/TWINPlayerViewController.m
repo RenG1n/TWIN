@@ -633,7 +633,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             self.timelineSlider.enabled = NO;
             [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
             self.playButton.accessibilityLabel = @"Запустить трансляцию";
-            self.statusLabel.text = @"Резервный плеер загружен. Кнопка Play отправит запрос запуска Twitch; если автозапуск заблокирован, нажми Play внутри видео.";
+            self.statusLabel.text = @"Резервный плеер Twitch загружен. Кнопка Play отправит запрос запуска; если автозапуск заблокирован, нажми Play внутри видео.";
         } else if ([event isEqualToString:@"PLAYER_FALLBACK_TIMEOUT"] || [event isEqualToString:@"PLAYER_FALLBACK_ERROR"]) {
             NSString *detail = [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : @"резервный видеоплеер недоступен";
             TWINRecordPlayerError(@"TWIN-P007", detail);
