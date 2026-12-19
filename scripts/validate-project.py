@@ -409,6 +409,8 @@ require("AVPlayerItemPlaybackStalledNotification" in engine_source and "TWINEngi
 require("- (BOOL)isLive" in engine_source and "CMTIME_IS_INDEFINITE" in engine_source, "native engine must identify live HLS streams with no finite duration")
 require("preferredPeakBitRate" in engine_header and "setPreferredPeakBitRate:" in engine_header and "preferredPeakBitRate = bitRate" in engine_source, "native engine must support a real AVPlayerItem peak-bitrate cap")
 require("- (BOOL)retryCurrentStream:" in engine_header and "return [self loadHLSURL:URL error:error];" in engine_source, "native engine must support a user-triggered retry using the last accepted HLS source")
+require("TWINEngineBufferingTimeout = 30.0" in engine_source and "scheduleBufferingTimeoutForItem:" in engine_source and "cancelBufferingTimeout" in engine_source, "native engine must time out a prolonged stall and cancel stale buffering timers after recovery")
+require("Поток не восстановился после 30 секунд буферизации" in engine_source and "TWINEngineErrorDomain code:7" in engine_source, "a prolonged network stall must become a concrete retryable playback error")
 require("requestedPeakBitRate" in engine_source and "newItem.preferredPeakBitRate = requestedPeakBitRate;" in engine_source, "reloading an HLS source must preserve the user's selected bitrate cap")
 require("Повторить подключение" in engine_demo and "retryCurrentStream:" in engine_demo and "TWINEngineStateFailed" in engine_demo, "engine test UI must expose a retry action after a playback failure")
 require("Ограничение битрейта" in engine_demo and "setPreferredPeakBitRate:" in engine_demo, "native engine test screen must expose bitrate limits")

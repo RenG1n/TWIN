@@ -5,6 +5,7 @@
 static NSString * const TWINEngineErrorDomain = @"com.rengin.twin.engine";
 static void *TWINItemStatusContext = &TWINItemStatusContext;
 static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
+static const NSTimeInterval TWINEngineBufferingTimeout = 30.0;
 
 @interface TWINEngine ()
 @property (nonatomic, strong, readwrite) AVPlayer *player;
@@ -16,6 +17,8 @@ static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
 @property (nonatomic, strong) NSMutableArray *notificationObservers;
 @property (nonatomic, assign) BOOL audioSessionActivated;
 @property (nonatomic, assign) BOOL resumeAfterInterruption;
+@property (nonatomic, assign) NSUInteger bufferingGeneration;
+@property (nonatomic, assign) BOOL bufferingTimeoutScheduled;
 @end
 
 @implementation TWINEngine
@@ -69,6 +72,7 @@ static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
         usingBlock:^(__unused NSNotification *note) {
             __strong typeof(weakSelf) strongSelf = weakSelf;
             if (strongSelf && strongSelf.item == newItem) {
+                [strongSelf cancelBufferingTimeout];
                 [strongSelf setStateAndNotify:TWINEngineStateEnded];
             }
         }];
@@ -82,6 +86,7 @@ static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
             NSError *failure = note.userInfo[AVPlayerItemFailedToPlayToEndTimeErrorKey];
             if (!failure) failure = newItem.error ?: [NSError errorWithDomain:TWINEngineErrorDomain
                 code:3 userInfo:@{NSLocalizedDescriptionKey: @"Поток оборвался во время воспроизведения."}];
+            [strongSelf cancelBufferingTimeout];
             [strongSelf failWithError:failure];
         }];
     [self.notificationObservers addObject:failed];
@@ -92,8 +97,12 @@ static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
             __strong typeof(weakSelf) strongSelf = weakSelf;
             if (!strongSelf || strongSelf.item != newItem ||
                 strongSelf.state == TWINEngineStateFailed ||
-                strongSelf.state == TWINEngineStateEnded) return;
+                strongSelf.state == TWINEngineStateEnded ||
+                strongSelf.state == TWINEngineStatePaused ||
+                (strongSelf.state != TWINEngineStatePlaying &&
+                 strongSelf.state != TWINEngineStateBuffering)) return;
             [strongSelf setStateAndNotify:TWINEngineStateBuffering];
+            [strongSelf scheduleBufferingTimeoutForItem:newItem];
         }];
     [self.notificationObservers addObject:stalled];
 
@@ -164,12 +173,15 @@ static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
                 self.state == TWINEngineStateEnded) return;
             switch (observedPlayer.timeControlStatus) {
                 case AVPlayerTimeControlStatusPlaying:
+                    [self cancelBufferingTimeout];
                     [self setStateAndNotify:TWINEngineStatePlaying];
                     break;
                 case AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate:
                     [self setStateAndNotify:TWINEngineStateBuffering];
+                    [self scheduleBufferingTimeoutForItem:self.item];
                     break;
                 case AVPlayerTimeControlStatusPaused:
+                    [self cancelBufferingTimeout];
                     if (self.state != TWINEngineStatePreparing &&
                         self.state != TWINEngineStateReady) {
                         [self setStateAndNotify:TWINEngineStatePaused];
@@ -181,6 +193,30 @@ static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
     }
 
     [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
+}
+
+- (void)cancelBufferingTimeout {
+    self.bufferingGeneration += 1;
+    self.bufferingTimeoutScheduled = NO;
+}
+
+- (void)scheduleBufferingTimeoutForItem:(AVPlayerItem *)item {
+    if (!item || self.bufferingTimeoutScheduled) return;
+    self.bufferingTimeoutScheduled = YES;
+    NSUInteger generation = ++self.bufferingGeneration;
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(TWINEngineBufferingTimeout * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || strongSelf.item != item ||
+            strongSelf.bufferingGeneration != generation ||
+            strongSelf.state != TWINEngineStateBuffering) return;
+        strongSelf.bufferingTimeoutScheduled = NO;
+        NSError *timeoutError = [NSError errorWithDomain:TWINEngineErrorDomain code:7
+            userInfo:@{NSLocalizedDescriptionKey:
+                @"Поток не восстановился после 30 секунд буферизации. Проверь сеть и повтори подключение."}];
+        [strongSelf failWithError:timeoutError];
+    });
 }
 
 - (BOOL)retryCurrentStream:(NSError **)error {
@@ -233,6 +269,7 @@ static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
 }
 
 - (void)stop {
+    [self cancelBufferingTimeout];
     AVPlayer *oldPlayer = self.player;
     AVPlayerItem *oldItem = self.item;
     if (oldPlayer) [oldPlayer pause];
@@ -311,7 +348,7 @@ static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
 }
 
 - (BOOL)isLive {
-    if (!self.item) return NO;
+    if (!self.item || self.item.status != AVPlayerItemStatusReadyToPlay) return NO;
     CMTime time = self.item.duration;
     return !CMTIME_IS_NUMERIC(time) || CMTIME_IS_INDEFINITE(time);
 }
@@ -339,6 +376,7 @@ static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
 }
 
 - (void)failWithError:(NSError *)error {
+    [self cancelBufferingTimeout];
     [self setStateAndNotify:TWINEngineStateFailed];
     dispatch_async(dispatch_get_main_queue(), ^{
         [self.delegate twinEngine:self didFailWithError:error];
