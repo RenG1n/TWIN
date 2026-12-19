@@ -279,7 +279,7 @@ require('self.fullscreenButton.accessibilityLabel = @"Развернуть ин�
 require("getQualities()" in player and "setQuality(" in player, "custom player must expose Twitch-provided quality options")
 require("getCurrentTime()" in player and "getDuration()" in player and "seek(" in player, "VOD playback must expose time, duration and seeking")
 require("normalizedVideoID" in player and 'queryItemWithName:@"video" value:normalizedVideoID' in player, "Twitch VOD hosted player URL must receive the validated Helix numeric video ID")
-require('@"Некорректный ID записи Twitch."' in player and "[digits invertedSet]" in player, "VOD embed must reject malformed video IDs before interpolating them into the player configuration")
+require("TWINPlaybackSourceNormalizeVideoID" in playback_source and "TWINPlaybackSourceErrorInvalidVideoID" in playback_source and "twitchVideoWithID:self.videoID" in player, "VOD embed must validate and normalize numeric video IDs through the typed source factory before constructing the player URL")
 require("if (!self.isVOD || self.playbackDuration <= 0.0) return;" in player, "live streams must not expose unsupported VOD seeking")
 require("togglePlayback" in player and "stopPlayback" in player and "showQualitySettings" in player, "custom player controls are incomplete")
 require("WKScriptMessageHandler" in player and "addScriptMessageHandler:handler name:@\"twinPlayer\"" in player, "Twitch player events must be bridged to UIKit")
