@@ -112,8 +112,10 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         CGFloat videoTop = MAX(0.0, CGRectGetMinY(self.videoSurface.frame));
         CGFloat statusHeight = 18.0;
         if (self.statusLabel) {
-            CGSize statusSize = [self.statusLabel sizeThatFits:CGSizeMake(availableWidth, CGFLOAT_MAX)];
-            statusHeight = MIN(42.0, MAX(18.0, statusSize.height));
+            CGFloat statusTextWidth = CGRectGetWidth(self.statusLabel.bounds);
+            if (statusTextWidth <= 0.0) statusTextWidth = availableWidth;
+            CGSize statusSize = [self.statusLabel sizeThatFits:CGSizeMake(statusTextWidth, CGFLOAT_MAX)];
+            statusHeight = MIN(48.0, MAX(18.0, statusSize.height));
         }
         CGFloat reservedBottomHeight = 8.0 + 58.0 + 10.0 + statusHeight + 8.0 + 36.0 + 8.0 +
             self.view.safeAreaInsets.bottom;
@@ -326,7 +328,10 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 
     self.statusLabel = [[UILabel alloc] initWithFrame:CGRectZero];
     self.statusLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    self.statusLabel.numberOfLines = 0;
+    // Keep long network/player errors from pushing the action row off-screen.
+    // VoiceOver can still read the complete label text when the visual text is truncated.
+    self.statusLabel.numberOfLines = 3;
+    self.statusLabel.lineBreakMode = NSLineBreakByTruncatingTail;
     self.statusLabel.text = @"Открой эфир и нажми Play. Качество настраивается через ⚙.";
     self.statusLabel.textColor = TWINColorTextSecondary();
     self.statusLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightRegular];
