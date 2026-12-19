@@ -848,7 +848,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     }
     self.playerLoadGeneration += 1;
     NSUInteger loadGeneration = self.playerLoadGeneration;
-    NSURLComponents *playerComponents = [NSURLComponents componentsWithString:@"https://rengin.github.io/TWIN/"];
+    NSURLComponents *playerComponents = [NSURLComponents componentsWithString:@"https://reng1n.github.io/TWIN/"];
     NSMutableArray<NSURLQueryItem *> *queryItems = [NSMutableArray array];
     if (self.videoID.length > 0) {
         NSString *normalizedVideoID = [self.videoID hasPrefix:@"v"] ? [self.videoID substringFromIndex:1] : self.videoID;
@@ -1041,7 +1041,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         // HTTPS ancestor origin in WKWebView. Keep top-level navigation pinned
         // to that host; Twitch's own player remains a permitted HTTPS subframe.
         BOOL isLocalWrapper = [scheme isEqualToString:@"https"] &&
-            [destinationURL.host.lowercaseString isEqualToString:@"rengin.github.io"];
+            [destinationURL.host.lowercaseString isEqualToString:@"reng1n.github.io"];
         BOOL isSyntheticInitialLoad = isInitialHTMLNavigation &&
             (scheme.length == 0 || [scheme isEqualToString:@"about"]);
         allowed = isLocalWrapper || isSyntheticInitialLoad;
