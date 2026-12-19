@@ -630,6 +630,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             self.statusLabel.text = @"Twitch заблокировал программный запуск. Попробуй нажать Play в самом плеере Twitch.";
         } else if ([event isEqualToString:@"PLAYER_FALLBACK_LOADING"]) {
             self.playerReady = NO;
+            self.playButton.hidden = YES;
             [self.loadingIndicator startAnimating];
             self.statusLabel.text = @"Не удалось загрузить API Twitch. Открываем резервный плеер…";
             self.retryButton.hidden = YES;
