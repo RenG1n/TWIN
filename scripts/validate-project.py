@@ -643,6 +643,10 @@ require('TWINLegacyTwitchEmbedFactory' in project and 'TWINLegacyTwitchEmbedFact
 require('TWINLegacyTwitchEmbedBridge' in project and 'TWINLegacyTwitchEmbedBridge.m' in project, "isolated legacy Embed bridge must be registered in the Xcode project")
 require('TWINLegacyTwitchEmbedNavigationPolicy' in project and 'TWINLegacyTwitchEmbedNavigationPolicy.m' in project, "isolated Embed navigation policy must be registered in the Xcode project")
 require("TWINLegacyTwitchEmbedNavigationPolicy policyForNavigationAction:" in player and "allowingInitialHTMLLoad:self.allowingInitialHTMLNavigation" in player, "player controller must delegate Embed navigation decisions to the isolated policy")
+require('BOOL isLocalWrapper = [scheme isEqualToString:@"https"]' in legacy_embed_navigation and 'destinationURL.host.lowercaseString isEqualToString:@"reng1n.github.io"' in legacy_embed_navigation, "legacy Embed navigation must keep top-level documents on the exact HTTPS hosted wrapper")
+require('if (!targetFrame || isMainFrame)' in legacy_embed_navigation and 'return allowed ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel;' in legacy_embed_navigation, "legacy Embed navigation must distinguish main-frame and subframe destinations and deny disallowed navigation")
+require('return nil;' in player[player.index('- (WKWebView *)webView:'):player.index('- (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:')], "legacy Embed must reject target=_blank popup creation")
+require('if (consumedInitialHTMLLoad) self.allowingInitialHTMLNavigation = NO;' in player, "the one-time synthetic initial navigation allowance must be consumed immediately")
 
 legacy_bridge_header = (APP / "UI" / "TWINLegacyTwitchEmbedBridge.h").read_text(encoding="utf-8")
 require("+ (BOOL)readEventFromScriptMessage:" in legacy_bridge_header and "currentGeneration:(NSUInteger)currentGeneration" in legacy_bridge_header, "legacy Embed bridge must expose a typed event-validation boundary")
