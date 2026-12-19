@@ -31,7 +31,7 @@ jobs:
           from pathlib import Path
           import re
           html = Path("player/index.html").read_text(encoding="utf-8")
-          scripts = re.findall(r"<script\\b[^>]*>([\\s\\S]*?)</script\\s*>", html, re.IGNORECASE)
+          scripts = re.findall(r"<script\b[^>]*>([\s\S]*?)</script\s*>", html, re.IGNORECASE)
           assert scripts, "No inline JavaScript found in player/index.html"
           Path("/tmp/twin-player-inline.js").write_text(scripts[-1], encoding="utf-8")
           PY
