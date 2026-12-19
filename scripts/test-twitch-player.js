@@ -218,7 +218,7 @@ function eventNames(harness) {
   const harness = createHarness();
   harness.loadSDK();
   assert.ok(eventNames(harness).includes("WRAPPER_VERSION"), "wrapper version must be the first bridge event");
-  assert.match(harness.messages[0].message, /^2026\\.12\\.19\\.1/);
+  assert.ok(harness.messages[0].message.indexOf("2026.12.19.1") === 0, "wrapper version must be sent first");
   assert.ok(eventNames(harness).includes("SCRIPT_LOADED"));
   assert.ok(eventNames(harness).includes("LAYOUT_SMALL"));
   assert.equal(harness.player.options.channel, "test_channel");
