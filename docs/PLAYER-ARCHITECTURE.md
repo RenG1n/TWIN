@@ -23,13 +23,14 @@ These endpoints are not documented as providing a supported direct HLS playback 
 
 ## Approved playback path for Twitch content
 
-1. Keep the official Twitch player as the only renderer for Twitch video.
-2. Prefer the official JavaScript Embed API when it works.
-3. Keep the official direct iframe embed as a fallback if the JavaScript SDK cannot load.
-4. Respect Twitch's `parent` parameter, SSL, minimum embed dimensions, ads and other embed requirements.
-5. Report clearly when the device's legacy WKWebView cannot run the current Twitch embed. Do not claim that a successful page/iframe load proves that video playback works.
+When enabled by the user, the legacy compatibility mode uses:
+1. Twitch's official JavaScript Embed API.
+2. Twitch's official direct iframe embed as a fallback if the SDK cannot load.
+3. The required `parent` parameter, HTTPS, minimum embed dimensions, ads and other embed requirements.
 
-The current TWIN implementation follows this approach: hosted wrapper, SDK retries, direct iframe fallback, and native UIKit controls outside the Twitch embed. Twitch documents a minimum embedded player size of 400×300 pixels. On narrow iPhone 6 layouts, TWIN should guide the user to landscape rather than shrink the embed below that minimum.
+The legacy Embed mode is now opt-in and disabled by default. The native-first player shell does not load Twitch Embed or create a WKWebView. It currently shows a clear unavailable-source message for Twitch video because the public Helix API does not provide a supported direct HLS URL for AVPlayer. The setting is exposed in «Специальные возможности» as «Устаревший Twitch Embed» so the previous path can be re-enabled for diagnosis without rebuilding the app.
+
+Twitch documents a minimum embedded player size of 400×300 pixels. When the legacy Embed is enabled, TWIN should guide the user to landscape rather than shrink the embed below that minimum.
 
 ## Legacy iOS compatibility boundary
 
@@ -56,7 +57,7 @@ It must not be used to replace Twitch's official player for Twitch content witho
 
 `TWINEngine` is the AVFoundation backend. Its typed `loadSource:` entry point accepts only the authorized-HLS source kind; `loadHLSURL:` remains a lower-level compatibility entry point with its own HTTPS, credential and Twitch-host checks. Both checks are intentional defense in depth. Playback intent is tracked separately from AVPlayer's asynchronous time-control state so a late Playing/Waiting callback cannot undo a user pause or start a stall-recovery timer without an active play request.
 
-`TWINPlayerViewController` currently owns the player screen, UIKit controls, orientation, lifecycle and the hosted Twitch Embed bridge. It uses typed Twitch channel/VOD sources for Embed and typed authorized-HLS sources for AVPlayer. The HLS test screen and shared native player both route through the same source model.
+`TWINPlayerViewController` owns the native UIKit player shell and lifecycle. Twitch channel/VOD sources default to the native shell and do not instantiate or load WKWebView. The old hosted Embed bridge is activated only when `TWINLegacyTwitchEmbedEnabled` is explicitly enabled. Authorized HLS sources continue through the AVFoundation engine. The native Twitch video source remains an unresolved integration requirement; this change does not claim that Twitch playback works without its official Embed.
 
 ## Remaining separation work
 
