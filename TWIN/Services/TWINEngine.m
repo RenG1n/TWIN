@@ -10,14 +10,14 @@ static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
 @property (nonatomic, assign, readwrite) TWINEngineState state;
 @property (nonatomic, assign) BOOL observingItemStatus;
 @property (nonatomic, assign) BOOL observingTimeControl;
-@property (nonatomic, strong, nullable) id endObserver;
+@property (nonatomic, strong) NSMutableArray *notificationObservers;
 @end
 
 @implementation TWINEngine
 
 - (instancetype)init {
     self = [super init];
-    if (self) _state = TWINEngineStateIdle;
+    if (self) { _state = TWINEngineStateIdle; _notificationObservers = [NSMutableArray array]; }
     return self;
 }
 
@@ -54,15 +54,40 @@ static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
     self.observingTimeControl = YES;
 
     __weak typeof(self) weakSelf = self;
-    self.endObserver = [[NSNotificationCenter defaultCenter]
-        addObserverForName:AVPlayerItemDidPlayToEndTimeNotification
+    NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
+
+    id ended = [center addObserverForName:AVPlayerItemDidPlayToEndTimeNotification
         object:newItem queue:[NSOperationQueue mainQueue]
         usingBlock:^(__unused NSNotification *note) {
-            __strong typeof(weakSelf) self = weakSelf;
-            if (self && self.item == newItem) {
-                [self setStateAndNotify:TWINEngineStateEnded];
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (strongSelf && strongSelf.item == newItem) {
+                [strongSelf setStateAndNotify:TWINEngineStateEnded];
             }
         }];
+    [self.notificationObservers addObject:ended];
+
+    id failed = [center addObserverForName:AVPlayerItemFailedToPlayToEndTimeNotification
+        object:newItem queue:[NSOperationQueue mainQueue]
+        usingBlock:^(NSNotification *note) {
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf || strongSelf.item != newItem) return;
+            NSError *failure = note.userInfo[AVPlayerItemFailedToPlayToEndTimeErrorKey];
+            if (!failure) failure = newItem.error ?: [NSError errorWithDomain:TWINEngineErrorDomain
+                code:3 userInfo:@{NSLocalizedDescriptionKey: @"Поток оборвался во время воспроизведения."}];
+            [strongSelf failWithError:failure];
+        }];
+    [self.notificationObservers addObject:failed];
+
+    id stalled = [center addObserverForName:AVPlayerItemPlaybackStalledNotification
+        object:newItem queue:[NSOperationQueue mainQueue]
+        usingBlock:^(__unused NSNotification *note) {
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf || strongSelf.item != newItem ||
+                strongSelf.state == TWINEngineStateFailed ||
+                strongSelf.state == TWINEngineStateEnded) return;
+            [strongSelf setStateAndNotify:TWINEngineStateBuffering];
+        }];
+    [self.notificationObservers addObject:stalled];
     return YES;
 }
 
@@ -132,10 +157,11 @@ static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
     AVPlayerItem *oldItem = self.item;
     if (oldPlayer) [oldPlayer pause];
 
-    if (self.endObserver) {
-        [[NSNotificationCenter defaultCenter] removeObserver:self.endObserver];
-        self.endObserver = nil;
+    NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
+    for (id observer in self.notificationObservers) {
+        [center removeObserver:observer];
     }
+    [self.notificationObservers removeAllObjects];
     if (self.observingTimeControl && oldPlayer) {
         @try { [oldPlayer removeObserver:self forKeyPath:@"timeControlStatus" context:TWINPlayerTimeControlContext]; }
         @catch (__unused NSException *exception) {}
