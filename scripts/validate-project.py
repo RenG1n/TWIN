@@ -643,3 +643,8 @@ require('TWINLegacyTwitchEmbedFactory' in project and 'TWINLegacyTwitchEmbedFact
 require('TWINLegacyTwitchEmbedBridge' in project and 'TWINLegacyTwitchEmbedBridge.m' in project, "isolated legacy Embed bridge must be registered in the Xcode project")
 require('TWINLegacyTwitchEmbedNavigationPolicy' in project and 'TWINLegacyTwitchEmbedNavigationPolicy.m' in project, "isolated Embed navigation policy must be registered in the Xcode project")
 require("TWINLegacyTwitchEmbedNavigationPolicy policyForNavigationAction:" in player and "allowingInitialHTMLLoad:self.allowingInitialHTMLNavigation" in player, "player controller must delegate Embed navigation decisions to the isolated policy")
+
+legacy_bridge_header = (APP / "UI" / "TWINLegacyTwitchEmbedBridge.h").read_text(encoding="utf-8")
+require("+ (BOOL)readEventFromScriptMessage:" in legacy_bridge_header and "currentGeneration:(NSUInteger)currentGeneration" in legacy_bridge_header, "legacy Embed bridge must expose a typed event-validation boundary")
+require("rawGeneration" in bridge and "unsignedIntegerValue] != currentGeneration" in bridge and "rawEvent" in bridge and "isKindOfClass:[NSDictionary class]" in bridge, "legacy Embed bridge must reject malformed, empty and stale-generation script events before forwarding")
+require("[TWINLegacyTwitchEmbedBridge readEventFromScriptMessage:message" in player and "currentGeneration:self.playerLoadGeneration" in player, "player UI must receive only bridge-validated events for its current load generation")
