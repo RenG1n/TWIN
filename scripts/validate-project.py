@@ -36,6 +36,7 @@ objc_files = sorted(APP.rglob("*.m"))
 require(bool(objc_files), "no Objective-C implementation files found")
 sources = {path: path.read_text(encoding="utf-8") for path in objc_files}
 playback_source = sources.get(APP / "Services" / "TWINPlaybackSource.m", "")
+player_header = (APP / "UI" / "TWINPlayerViewController.h").read_text(encoding="utf-8")
 
 # Confirm every Objective-C implementation is part of the actual Xcode compile phase.
 build_file_refs = dict(re.findall(
@@ -441,7 +442,7 @@ require("TWINEngine *seekEngine = self.nativeEngine;" in player and "[seekEngine
 native_timeline_helper = player.split("- (void)updateNativeTimelineControlsForState:", 1)[1].split("- (void)twinEngine:", 1)[0]
 require("state != TWINEngineStatePreparing" in native_timeline_helper and "state != TWINEngineStateIdle" in native_timeline_helper and "state != TWINEngineStateFailed" in native_timeline_helper and "!engine.isLive" in native_timeline_helper and "isfinite(duration)" in native_timeline_helper and "duration > 0.0" in native_timeline_helper and "self.timelineSlider.hidden = !hasSeekableTimeline;" in native_timeline_helper, "native HLS seek controls must stay hidden until a finite VOD duration is known")
 require(player.count("[self updateNativeTimelineControlsForState:") == 3 and 'self.timeLabel.text = @"LIVE";' in native_timeline_helper and 'self.timeLabel.text = @"--:-- / --:--";' in native_timeline_helper, "native timeline UI must share consistent LIVE, preparing and VOD states across load, delegate and refresh paths")
-require("Открыть в общем плеере TWIN" in engine_demo and "configureForAuthorizedHLSURL:" in engine_demo, "HLS tester must open the common player shell")
+require("Открыть в общем плеере TWIN" in engine_demo and "authorizedHLSWithURL:" in engine_demo and "configureForPlaybackSource:" in engine_demo, "HLS tester must open the common player shell through the typed source model")
 root_header = (APP / "UI" / "TWINRootTabBarController.h").read_text(encoding="utf-8")
 root = (APP / "UI" / "TWINRootTabBarController.m").read_text(encoding="utf-8")
 require("showMiniPlayerWithEngine:" in root_header and "showMiniPlayerWithEngine:" in root, "root tab controller must accept an AVPlayer-backed TWINEngine mini-player")
