@@ -1363,6 +1363,9 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         self.playButton.hidden = YES;
         self.fullscreenButton.hidden = YES;
         self.miniPlayerButton.hidden = YES;
+        self.settingsButton.hidden = YES;
+        self.timelineSlider.hidden = YES;
+        self.timeLabel.hidden = YES;
         [self setRetryButtonHidden:YES];
         [self.loadingIndicator stopAnimating];
         self.statusLabel.text = @"Нативный режим TWIN включён. Для Twitch пока нет доступного публичного прямого источника видео; включи «Устаревший Twitch Embed» в специальных возможностях, если хочешь проверить прежний плеер.";
