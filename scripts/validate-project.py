@@ -413,7 +413,7 @@ require("runs-on: ubuntu-latest" in release_workflow, "release publication shoul
 require("verify-ipa.py" in release_workflow and "CFBundleShortVersionString" in release_workflow and "CFBundleVersion" in release_workflow, "release must verify IPA structure and exact app version")
 require('"0.2.1"' in release_workflow and '"7"' in release_workflow, "release must pin expected app version 0.2.1 build 7")
 require("gh run download" in release_workflow and "TWIN_IPA_PATH" in release_workflow, "release must download and verify the macOS IPA artifact")
-require("v0.2.1-beta5" not in release_workflow and "gh release upload" not in release_workflow and "--clobber" not in release_workflow, "Beta 6 workflow must never overwrite the archived Beta 5 release asset")
+require("v0.2.1-beta5" not in release_workflow and 'gh release view "$RELEASE_TAG"' in release_workflow and 'TAG_SHA="$(git rev-list -n 1 "$RELEASE_TAG")"' in release_workflow and 'if [ "$TAG_SHA" != "$TARGET_SHA" ]; then' in release_workflow and "Preserving the verified Beta 6 IPA." in release_workflow, "Beta 6 workflow must preserve its verified asset when a different commit triggers a later build")
 require("TWIN v0.2.1 Beta 6" in release_workflow and "TWIN v0.2.1 Beta 5" not in release_workflow, "release workflow must publish the next beta without reusing the old title")
 
 
