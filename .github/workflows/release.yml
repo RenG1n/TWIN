@@ -69,7 +69,7 @@ jobs:
           RELEASE_TAG: v0.2.1-beta7
           TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          NOTES="TWIN v0.2.1 Beta 6 (version 0.2.1, build 7) for iPhone 6 / iOS 12.5.8.
+          NOTES="TWIN v0.2.1 Beta 7 (version 0.2.1, build 8) for iPhone 6 / iOS 12.5.8.
 
           Adds an explicit fallback button that opens the official Twitch channel or VOD page in SFSafariViewController when embedded playback fails. The in-app player, Twitch API, subscriptions, and optional chat remain available. This is a browser-based official Twitch playback fallback, not a native AVPlayer replacement. The centered Play/Stop and fullscreen controls remain for the official embed SDK path.
 
@@ -82,7 +82,7 @@ jobs:
               exit 0
             fi
             gh release upload "$RELEASE_TAG" "$TWIN_IPA_PATH" --clobber
-            gh release edit "$RELEASE_TAG" --title "TWIN v0.2.1 Beta 6" --notes "$NOTES" --prerelease
+            gh release edit "$RELEASE_TAG" --title "TWIN v0.2.1 Beta 7" --notes "$NOTES" --prerelease
           else
             gh release create "$RELEASE_TAG" "$TWIN_IPA_PATH" --target "$TARGET_SHA" --title "TWIN v0.2.1 Beta 6" --prerelease --notes "$NOTES"
           fi
