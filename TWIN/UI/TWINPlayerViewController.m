@@ -15,6 +15,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 #import "TWINRootTabBarController.h"
 #import "TWINChatViewController.h"
 #import "../Services/TWINEngine.h"
+#import "../Services/TWINPlaybackSource.h"
 #import "TWINEngineVideoView.h"
 #import "../Services/TWINTwitchAPIClient.h"
 #import <WebKit/WebKit.h>
@@ -34,6 +35,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 @property (nonatomic, strong) WKWebView *webView;
 @property (nonatomic, strong) UIView *playbackView;
 @property (nonatomic, strong) TWINEngine *nativeEngine;
+@property (nonatomic, strong) TWINPlaybackSource *playbackSource;
 @property (nonatomic, strong) TWINEngineVideoView *nativeVideoView;
 @property (nonatomic, copy) NSURL *authorizedHLSURL;
 @property (nonatomic, assign) BOOL usesNativeHLS;
@@ -1159,15 +1161,17 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.channelName = title.length > 0 ? [title copy] : @"Видео";
     self.channelLogin = @"";
     self.videoID = nil;
+    if (engine.sourceURL) {
+        self.playbackSource = [TWINPlaybackSource authorizedHLSWithURL:engine.sourceURL
+            title:self.channelName error:nil];
+        self.authorizedHLSURL = self.playbackSource.URL;
+    }
 }
 
-- (BOOL)configureForAuthorizedHLSURL:(NSURL *)URL title:(NSString *)title error:(NSError **)error {
-    NSString *scheme = URL.scheme.lowercaseString;
-    BOOL valid = URL != nil && [scheme isEqualToString:@"https"] &&
-        URL.host.length > 0 && URL.user.length == 0 && URL.password.length == 0;
-    if (!valid) {
+- (BOOL)configureForPlaybackSource:(TWINPlaybackSource *)source error:(NSError **)error {
+    if (!source) {
         if (error) *error = [NSError errorWithDomain:@"com.rengin.twin.player" code:1
-            userInfo:@{NSLocalizedDescriptionKey: @"Для общего нативного плеера нужен разрешённый HTTPS HLS-источник."}];
+            userInfo:@{NSLocalizedDescriptionKey: @"Не указан источник воспроизведения."}];
         return NO;
     }
     if (self.isViewLoaded) {
@@ -1175,30 +1179,64 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             userInfo:@{NSLocalizedDescriptionKey: @"Источник нужно назначить до открытия экрана плеера."}];
         return NO;
     }
-    self.usesNativeHLS = YES;
-    self.authorizedHLSURL = [URL copy];
-    self.channelName = title.length > 0 ? [title copy] : @"Видео";
-    self.channelLogin = @"";
-    self.videoID = nil;
-    return YES;
+
+    self.playbackSource = source;
+    self.channelName = source.title;
+    switch (source.type) {
+        case TWINPlaybackSourceTypeTwitchChannel:
+            self.usesNativeHLS = NO;
+            self.channelLogin = source.channelLogin ?: @"";
+            self.videoID = nil;
+            self.authorizedHLSURL = nil;
+            return YES;
+        case TWINPlaybackSourceTypeTwitchVOD:
+            self.usesNativeHLS = NO;
+            self.channelLogin = source.channelLogin ?: @"";
+            self.videoID = source.videoID;
+            self.authorizedHLSURL = nil;
+            return YES;
+        case TWINPlaybackSourceTypeAuthorizedHLS:
+            self.usesNativeHLS = YES;
+            self.authorizedHLSURL = source.URL;
+            self.channelLogin = @"";
+            self.videoID = nil;
+            return YES;
+    }
+
+    if (error) *error = [NSError errorWithDomain:@"com.rengin.twin.player" code:3
+        userInfo:@{NSLocalizedDescriptionKey: @"Неизвестный тип источника воспроизведения."}];
+    return NO;
+}
+
+- (BOOL)configureForAuthorizedHLSURL:(NSURL *)URL title:(NSString *)title error:(NSError **)error {
+    TWINPlaybackSource *source = [TWINPlaybackSource authorizedHLSWithURL:URL title:title error:error];
+    return source ? [self configureForPlaybackSource:source error:error] : NO;
 }
 
 - (void)loadAuthorizedHLSStream {
     if (!self.usesNativeHLS || !self.nativeEngine) return;
     if (!self.nativeEngine.player) {
-        if (!self.authorizedHLSURL) {
-            self.statusLabel.text = @"Не указан разрешённый HLS-источник.";
-            [self setRetryButtonHidden:NO];
-            self.playButton.hidden = YES;
-            return;
-        }
         NSError *error = nil;
         self.statusLabel.text = @"Подготавливаем разрешённый HLS-поток…";
         [self.loadingIndicator startAnimating];
         self.playButton.hidden = YES;
-        if (![self.nativeEngine loadHLSURL:self.authorizedHLSURL error:&error]) {
+
+        BOOL loaded = NO;
+        if (self.playbackSource.nativeMediaSource) {
+            loaded = [self.nativeEngine loadSource:self.playbackSource error:&error];
+        } else if (self.authorizedHLSURL) {
+            loaded = [self.nativeEngine loadHLSURL:self.authorizedHLSURL error:&error];
+        } else if (self.nativeEngine.sourceURL) {
+            loaded = [self.nativeEngine retryCurrentStream:&error];
+        } else {
+            error = [NSError errorWithDomain:@"com.rengin.twin.player" code:4
+                userInfo:@{NSLocalizedDescriptionKey: @"Не указан разрешённый HLS-источник."}];
+        }
+
+        if (!loaded) {
             self.statusLabel.text = error.localizedDescription ?: @"Не удалось загрузить HLS-источник.";
-            BOOL blockedTwitchSource = [error.domain isEqualToString:@"com.rengin.twin.engine"] && error.code == 8;
+            BOOL blockedTwitchSource = [error.domain isEqualToString:@"com.rengin.twin.engine"] &&
+                (error.code == 8 || error.code == 9);
             TWINRecordPlayerError(blockedTwitchSource ? @"TWIN-E005" : @"TWIN-E001", self.statusLabel.text);
             [self.loadingIndicator stopAnimating];
             [self setRetryButtonHidden:NO];
@@ -1302,33 +1340,28 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         [self loadAuthorizedHLSStream];
         return;
     }
-    NSString *login = [self.channelLogin stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"];
-    if (login.length == 0 && self.videoID.length == 0) {
-        self.statusLabel.text = @"Не удалось определить канал или запись Twitch.";
-        return;
-    }
-    if (login.length > 0 && [login rangeOfCharacterFromSet:[allowed invertedSet]].location != NSNotFound) {
-        self.statusLabel.text = @"Некорректное имя Twitch-канала.";
-        return;
-    }
-
-    NSString *contentValue = login;
-    NSString *contentKey = @"channel";
+    NSError *sourceError = nil;
+    TWINPlaybackSource *source = nil;
     if (self.videoID.length > 0) {
-        NSString *normalizedVideoID = [self.videoID hasPrefix:@"v"]
-            ? [self.videoID substringFromIndex:1] : self.videoID;
-        NSCharacterSet *digits = [NSCharacterSet characterSetWithCharactersInString:@"0123456789"];
-        if (normalizedVideoID.length == 0 ||
-            [normalizedVideoID rangeOfCharacterFromSet:[digits invertedSet]].location != NSNotFound) {
-            self.statusLabel.text = @"Некорректный ID записи Twitch.";
-            return;
-        }
-        // Helix returns a numeric video ID; Twitch's embed player expects the
-        // same ID with a leading "v" when it is supplied as the video option.
-        contentValue = [@"v" stringByAppendingString:normalizedVideoID];
-        contentKey = @"video";
+        source = [TWINPlaybackSource twitchVideoWithID:self.videoID
+                                          channelLogin:self.channelLogin
+                                                 title:self.channelName
+                                                 error:&sourceError];
+    } else {
+        source = [TWINPlaybackSource twitchChannelWithLogin:self.channelLogin
+                                                       title:self.channelName
+                                                       error:&sourceError];
     }
+    if (!source) {
+        self.statusLabel.text = sourceError.localizedDescription ?: @"Не удалось определить источник Twitch.";
+        [self.loadingIndicator stopAnimating];
+        [self setRetryButtonHidden:NO];
+        return;
+    }
+    self.playbackSource = source;
+    self.channelLogin = source.channelLogin ?: @"";
+    self.videoID = source.videoID;
+    NSString *login = self.channelLogin;
     self.playerLoadGeneration += 1;
     NSUInteger loadGeneration = self.playerLoadGeneration;
     NSURLComponents *playerComponents = [NSURLComponents componentsWithString:@"https://reng1n.github.io/TWIN/"];
@@ -1658,6 +1691,16 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.activeNavigation = navigation;
     self.playerLoadGeneration = generation;
     self.videoID = [videoID copy];
+    NSError *sourceError = nil;
+    if (self.videoID.length > 0) {
+        self.playbackSource = [TWINPlaybackSource twitchVideoWithID:self.videoID
+            channelLogin:self.channelLogin title:self.channelName error:&sourceError];
+        if (self.playbackSource) self.videoID = self.playbackSource.videoID;
+    } else if (self.channelLogin.length > 0) {
+        self.playbackSource = [TWINPlaybackSource twitchChannelWithLogin:self.channelLogin
+            title:self.channelName error:&sourceError];
+        if (self.playbackSource) self.channelLogin = self.playbackSource.channelLogin;
+    }
     // The mini-player disables interaction; restore the full player state on expand.
     self.webView.userInteractionEnabled = YES;
     self.webView.accessibilityElementsHidden = NO;
