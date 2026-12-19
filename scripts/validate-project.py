@@ -35,6 +35,7 @@ require("PRODUCT_BUNDLE_IDENTIFIER = com.rengin.twin" in project, "bundle identi
 objc_files = sorted(APP.rglob("*.m"))
 require(bool(objc_files), "no Objective-C implementation files found")
 sources = {path: path.read_text(encoding="utf-8") for path in objc_files}
+playback_source = sources.get(APP / "Services" / "TWINPlaybackSource.m", "")
 
 # Confirm every Objective-C implementation is part of the actual Xcode compile phase.
 build_file_refs = dict(re.findall(
