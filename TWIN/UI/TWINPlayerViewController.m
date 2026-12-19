@@ -56,6 +56,8 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *webViewConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *controlPanelConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *controlPanelInternalConstraints;
+@property (nonatomic, copy) NSArray<NSLayoutConstraint *> *playButtonConstraints;
+@property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenPlayButtonConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenControlConstraints;
 @property (nonatomic, strong) NSLayoutConstraint *fullscreenWebViewWidthConstraint;
@@ -178,8 +180,11 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.playButton.backgroundColor = UIColor.clearColor;
     self.playButton.contentEdgeInsets = UIEdgeInsetsMake(5.0, 9.0, 5.0, 9.0);
     self.playButton.accessibilityLabel = @"Воспроизвести";
+    self.playButton.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.48];
+    self.playButton.layer.cornerRadius = 32.0;
+    self.playButton.layer.masksToBounds = YES;
     [self.playButton addTarget:self action:@selector(togglePlayback) forControlEvents:UIControlEventTouchUpInside];
-    [self.controlPanel addSubview:self.playButton];
+    [self.videoSurface addSubview:self.playButton];
 
     self.settingsButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.settingsButton.translatesAutoresizingMaskIntoConstraints = NO;
@@ -199,6 +204,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.stopButton.titleLabel.font = [UIFont systemFontOfSize:18.0 weight:UIFontWeightBold];
     self.stopButton.accessibilityLabel = @"Остановить";
     [self.stopButton addTarget:self action:@selector(stopPlayback) forControlEvents:UIControlEventTouchUpInside];
+    self.stopButton.hidden = YES;
 
     self.timeLabel = [[UILabel alloc] initWithFrame:CGRectZero];
     self.timeLabel.translatesAutoresizingMaskIntoConstraints = NO;
@@ -353,18 +359,10 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         [self.controlPanel.heightAnchor constraintEqualToConstant:58.0]
     ];
     self.controlPanelInternalConstraints = @[
-        [self.stopButton.leadingAnchor constraintEqualToAnchor:self.controlPanel.leadingAnchor constant:4.0],
-        [self.stopButton.centerYAnchor constraintEqualToAnchor:self.controlPanel.centerYAnchor],
-        [self.stopButton.widthAnchor constraintEqualToConstant:26.0],
-        [self.stopButton.heightAnchor constraintEqualToConstant:32.0],
-        [self.timeLabel.leadingAnchor constraintEqualToAnchor:self.stopButton.trailingAnchor constant:2.0],
+        [self.timeLabel.leadingAnchor constraintEqualToAnchor:self.controlPanel.leadingAnchor constant:4.0],
         [self.timeLabel.centerYAnchor constraintEqualToAnchor:self.controlPanel.centerYAnchor],
         [self.timeLabel.widthAnchor constraintEqualToConstant:54.0],
-        [self.playButton.leadingAnchor constraintEqualToAnchor:self.timeLabel.trailingAnchor constant:3.0],
-        [self.playButton.centerYAnchor constraintEqualToAnchor:self.controlPanel.centerYAnchor],
-        [self.playButton.widthAnchor constraintEqualToConstant:38.0],
-        [self.playButton.heightAnchor constraintEqualToConstant:36.0],
-        [self.timelineSlider.leadingAnchor constraintEqualToAnchor:self.playButton.trailingAnchor constant:5.0],
+        [self.timelineSlider.leadingAnchor constraintEqualToAnchor:self.timeLabel.trailingAnchor constant:5.0],
         [self.timelineSlider.trailingAnchor constraintEqualToAnchor:self.settingsButton.leadingAnchor constant:-5.0],
         [self.timelineSlider.centerYAnchor constraintEqualToAnchor:self.controlPanel.centerYAnchor],
         [self.settingsButton.trailingAnchor constraintEqualToAnchor:self.fullscreenButton.leadingAnchor constant:-3.0],
@@ -376,9 +374,16 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         [self.fullscreenButton.widthAnchor constraintEqualToConstant:30.0],
         [self.fullscreenButton.heightAnchor constraintEqualToConstant:34.0]
     ];
+    self.playButtonConstraints = @[
+        [self.playButton.centerXAnchor constraintEqualToAnchor:self.videoSurface.centerXAnchor],
+        [self.playButton.centerYAnchor constraintEqualToAnchor:self.videoSurface.centerYAnchor],
+        [self.playButton.widthAnchor constraintEqualToConstant:64.0],
+        [self.playButton.heightAnchor constraintEqualToConstant:64.0]
+    ];
     [NSLayoutConstraint activateConstraints:self.webViewConstraints];
     [NSLayoutConstraint activateConstraints:self.controlPanelConstraints];
     [NSLayoutConstraint activateConstraints:self.controlPanelInternalConstraints];
+    [NSLayoutConstraint activateConstraints:self.playButtonConstraints];
 }
 
 - (void)toggleFullscreen {
@@ -390,6 +395,8 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         [NSLayoutConstraint deactivateConstraints:self.controlPanelConstraints];
         [self.webView removeFromSuperview];
         [self.controlPanel removeFromSuperview];
+        [self.playButton removeFromSuperview];
+        [NSLayoutConstraint deactivateConstraints:self.playButtonConstraints];
 
         self.fullscreenSurface = [[UIView alloc] initWithFrame:CGRectZero];
         self.fullscreenSurface.translatesAutoresizingMaskIntoConstraints = NO;
@@ -397,6 +404,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         [self.view addSubview:self.fullscreenSurface];
         [self.fullscreenSurface addSubview:self.webView];
         [self.fullscreenSurface addSubview:self.controlPanel];
+        [self.fullscreenSurface addSubview:self.playButton];
 
         CGSize fullscreenPlayerSize = [self fullscreenPlayerSizeForContainerSize:self.view.bounds.size];
         self.fullscreenWebViewWidthConstraint = [self.webView.widthAnchor constraintEqualToConstant:fullscreenPlayerSize.width];
@@ -418,8 +426,15 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             [self.controlPanel.heightAnchor constraintEqualToConstant:58.0],
             [self.controlPanel.bottomAnchor constraintEqualToAnchor:self.fullscreenSurface.bottomAnchor]
         ];
+        self.fullscreenPlayButtonConstraints = @[
+            [self.playButton.centerXAnchor constraintEqualToAnchor:self.webView.centerXAnchor],
+            [self.playButton.centerYAnchor constraintEqualToAnchor:self.webView.centerYAnchor],
+            [self.playButton.widthAnchor constraintEqualToConstant:64.0],
+            [self.playButton.heightAnchor constraintEqualToConstant:64.0]
+        ];
         [NSLayoutConstraint activateConstraints:self.fullscreenConstraints];
         [NSLayoutConstraint activateConstraints:self.fullscreenControlConstraints];
+        [NSLayoutConstraint activateConstraints:self.fullscreenPlayButtonConstraints];
         self.fullscreenSurface.layer.zPosition = 1000.0;
         self.view.backgroundColor = [UIColor blackColor];
         self.statusLabel.hidden = YES;
@@ -432,12 +447,14 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         self.fullscreen = NO;
         [NSLayoutConstraint deactivateConstraints:self.fullscreenConstraints];
         [NSLayoutConstraint deactivateConstraints:self.fullscreenControlConstraints];
+        [NSLayoutConstraint deactivateConstraints:self.fullscreenPlayButtonConstraints];
         [self.webView removeFromSuperview];
         [self.controlPanel removeFromSuperview];
         [self.fullscreenSurface removeFromSuperview];
         self.fullscreenSurface = nil;
 
         [self.videoSurface addSubview:self.webView];
+        [self.videoSurface addSubview:self.playButton];
         [self.view addSubview:self.controlPanel];
         [NSLayoutConstraint activateConstraints:self.webViewConstraints];
         [NSLayoutConstraint activateConstraints:self.controlPanelConstraints];
