@@ -85,7 +85,7 @@ jobs:
               exit 0
             fi
             gh release upload "$RELEASE_TAG" "$TWIN_IPA_PATH" --clobber
-            gh release edit "$RELEASE_TAG" --title "TWIN v0.2.1 Beta 9" --notes "$NOTES" --prerelease
+            gh release edit "$RELEASE_TAG" --title "TWIN v0.2.1 Beta 10" --notes "$NOTES" --prerelease
           else
-            gh release create "$RELEASE_TAG" "$TWIN_IPA_PATH" --target "$TARGET_SHA" --title "TWIN v0.2.1 Beta 9" --prerelease --notes "$NOTES"
+            gh release create "$RELEASE_TAG" "$TWIN_IPA_PATH" --target "$TARGET_SHA" --title "TWIN v0.2.1 Beta 10" --prerelease --notes "$NOTES"
           fi
