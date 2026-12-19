@@ -1,96 +1,166 @@
 #import "TWINEngine.h"
 
 static NSString * const TWINEngineErrorDomain = @"com.rengin.twin.engine";
+static void *TWINItemStatusContext = &TWINItemStatusContext;
+static void *TWINPlayerTimeControlContext = &TWINPlayerTimeControlContext;
 
 @interface TWINEngine ()
 @property (nonatomic, strong, readwrite) AVPlayer *player;
 @property (nonatomic, strong) AVPlayerItem *item;
 @property (nonatomic, assign, readwrite) TWINEngineState state;
-@property (nonatomic, assign) BOOL observingStatus;
+@property (nonatomic, assign) BOOL observingItemStatus;
+@property (nonatomic, assign) BOOL observingTimeControl;
+@property (nonatomic, strong, nullable) id endObserver;
 @end
 
 @implementation TWINEngine
 
 - (instancetype)init {
     self = [super init];
-    if (self) {
-        _state = TWINEngineStateIdle;
-    }
+    if (self) _state = TWINEngineStateIdle;
     return self;
 }
 
-- (BOOL)loadAuthorizedHLSURL:(NSURL *)URL error:(NSError **)error {
-    if (![URL isKindOfClass:[NSURL class]] ||
-        !([URL.scheme.lowercaseString isEqualToString:@"https"] || [URL.scheme.lowercaseString isEqualToString:@"http"]) ||
-        URL.host.length == 0) {
-        if (error) *error = [NSError errorWithDomain:TWINEngineErrorDomain code:1 userInfo:@{NSLocalizedDescriptionKey: @"Источник должен быть корректным HTTP(S) URL."}];
+- (BOOL)loadHLSURL:(NSURL *)URL error:(NSError **)error {
+    NSString *scheme = URL.scheme.lowercaseString;
+    BOOL validURL = [URL isKindOfClass:[NSURL class]] &&
+        ([scheme isEqualToString:@"https"] || [scheme isEqualToString:@"http"]) &&
+        URL.host.length > 0;
+    if (!validURL) {
+        if (error) *error = [NSError errorWithDomain:TWINEngineErrorDomain code:1
+            userInfo:@{NSLocalizedDescriptionKey: @"Источник должен быть корректным HTTP(S) URL."}];
         return NO;
     }
 
     [self stop];
-    self.state = TWINEngineStatePreparing;
-    [self notifyState];
+    [self setStateAndNotify:TWINEngineStatePreparing];
 
-    AVURLAsset *asset = [AVURLAsset URLAssetWithURL:URL options:@{AVURLAssetPreferPreciseDurationAndTimingKey: @NO}];
-    self.item = [AVPlayerItem playerItemWithAsset:asset];
-    self.player = [AVPlayer playerWithPlayerItem:self.item];
+    AVURLAsset *asset = [AVURLAsset URLAssetWithURL:URL
+        options:@{AVURLAssetPreferPreciseDurationAndTimingKey: @NO}];
+    AVPlayerItem *newItem = [AVPlayerItem playerItemWithAsset:asset];
+    self.item = newItem;
+    self.player = [AVPlayer playerWithPlayerItem:newItem];
     self.player.actionAtItemEnd = AVPlayerActionAtItemEndPause;
-    [self.item addObserver:self forKeyPath:@"status" options:NSKeyValueObservingOptionInitial | NSKeyValueObservingOptionNew context:nil];
-    self.observingStatus = YES;
+    self.player.automaticallyWaitsToMinimizeStalling = YES;
+
+    [newItem addObserver:self forKeyPath:@"status"
+        options:NSKeyValueObservingOptionInitial | NSKeyValueObservingOptionNew
+        context:TWINItemStatusContext];
+    self.observingItemStatus = YES;
+
+    [self.player addObserver:self forKeyPath:@"timeControlStatus"
+        options:NSKeyValueObservingOptionInitial | NSKeyValueObservingOptionNew
+        context:TWINPlayerTimeControlContext];
+    self.observingTimeControl = YES;
+
+    __weak typeof(self) weakSelf = self;
+    self.endObserver = [[NSNotificationCenter defaultCenter]
+        addObserverForName:AVPlayerItemDidPlayToEndTimeNotification
+        object:newItem queue:[NSOperationQueue mainQueue]
+        usingBlock:^(__unused NSNotification *note) {
+            __strong typeof(weakSelf) self = weakSelf;
+            if (self && self.item == newItem) {
+                [self setStateAndNotify:TWINEngineStateEnded];
+            }
+        }];
     return YES;
 }
 
-- (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary<NSKeyValueChangeKey,id> *)change context:(void *)context {
-    if (object != self.item || ![keyPath isEqualToString:@"status"]) {
-        [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
+- (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object
+                        change:(NSDictionary<NSKeyValueChangeKey,id> *)change
+                       context:(void *)context {
+    if (context == TWINItemStatusContext) {
+        AVPlayerItem *observedItem = (AVPlayerItem *)object;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (self.item != observedItem) return;
+            if (observedItem.status == AVPlayerItemStatusReadyToPlay) {
+                if (self.state == TWINEngineStatePreparing) {
+                    [self setStateAndNotify:TWINEngineStateReady];
+                }
+            } else if (observedItem.status == AVPlayerItemStatusFailed) {
+                NSError *failure = observedItem.error ?: [NSError errorWithDomain:TWINEngineErrorDomain
+                    code:2 userInfo:@{NSLocalizedDescriptionKey: @"Не удалось подготовить видеопоток."}];
+                [self failWithError:failure];
+            }
+        });
         return;
     }
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (self.item.status == AVPlayerItemStatusReadyToPlay) {
-            self.state = TWINEngineStateReady;
-            [self notifyState];
-        } else if (self.item.status == AVPlayerItemStatusFailed) {
-            NSError *failure = self.item.error ?: [NSError errorWithDomain:TWINEngineErrorDomain code:2 userInfo:@{NSLocalizedDescriptionKey: @"Не удалось подготовить видеопоток."}];
-            self.state = TWINEngineStateFailed;
-            [self notifyState];
-            [self.delegate twinEngine:self didFailWithError:failure];
-        }
-    });
+
+    if (context == TWINPlayerTimeControlContext) {
+        AVPlayer *observedPlayer = (AVPlayer *)object;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (self.player != observedPlayer || self.state == TWINEngineStateFailed ||
+                self.state == TWINEngineStateEnded) return;
+            switch (observedPlayer.timeControlStatus) {
+                case AVPlayerTimeControlStatusPlaying:
+                    [self setStateAndNotify:TWINEngineStatePlaying];
+                    break;
+                case AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate:
+                    [self setStateAndNotify:TWINEngineStateBuffering];
+                    break;
+                case AVPlayerTimeControlStatusPaused:
+                    if (self.state != TWINEngineStatePreparing &&
+                        self.state != TWINEngineStateReady) {
+                        [self setStateAndNotify:TWINEngineStatePaused];
+                    }
+                    break;
+            }
+        });
+        return;
+    }
+
+    [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
 }
 
 - (void)play {
     if (!self.player || self.state == TWINEngineStateFailed) return;
+    if (self.state == TWINEngineStateEnded) {
+        [self seekToTime:0 completion:^(BOOL finished) {
+            if (finished) [self.player play];
+        }];
+        return;
+    }
     [self.player play];
-    self.state = TWINEngineStatePlaying;
-    [self notifyState];
 }
 
 - (void)pause {
     [self.player pause];
-    if (self.player) {
-        self.state = TWINEngineStatePaused;
-        [self notifyState];
-    }
 }
 
 - (void)stop {
-    [self.player pause];
-    if (self.observingStatus && self.item) {
-        @try { [self.item removeObserver:self forKeyPath:@"status"]; } @catch (__unused NSException *exception) {}
+    AVPlayer *oldPlayer = self.player;
+    AVPlayerItem *oldItem = self.item;
+    if (oldPlayer) [oldPlayer pause];
+
+    if (self.endObserver) {
+        [[NSNotificationCenter defaultCenter] removeObserver:self.endObserver];
+        self.endObserver = nil;
     }
-    self.observingStatus = NO;
+    if (self.observingTimeControl && oldPlayer) {
+        @try { [oldPlayer removeObserver:self forKeyPath:@"timeControlStatus" context:TWINPlayerTimeControlContext]; }
+        @catch (__unused NSException *exception) {}
+    }
+    if (self.observingItemStatus && oldItem) {
+        @try { [oldItem removeObserver:self forKeyPath:@"status" context:TWINItemStatusContext]; }
+        @catch (__unused NSException *exception) {}
+    }
+    self.observingTimeControl = NO;
+    self.observingItemStatus = NO;
     self.player = nil;
     self.item = nil;
-    self.state = TWINEngineStateIdle;
+    [self setStateAndNotify:TWINEngineStateIdle];
 }
 
 - (void)seekToTime:(NSTimeInterval)seconds completion:(void (^)(BOOL))completion {
-    if (!self.player || seconds < 0) {
+    if (!self.player || !isfinite(seconds) || seconds < 0) {
         if (completion) completion(NO);
         return;
     }
-    CMTime target = CMTimeMakeWithSeconds(seconds, NSEC_PER_SEC);
-    [self.player seekToTime:target toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero completionHandler:completion];
+    NSTimeInterval safeSeconds = seconds;
+    if (self.duration > 0) safeSeconds = MIN(safeSeconds, self.duration);
+    CMTime target = CMTimeMakeWithSeconds(safeSeconds, NSEC_PER_SEC);
+    [self.player seekToTime:target toleranceBefore:kCMTimeZero
+        toleranceAfter:kCMTimeZero completionHandler:completion];
 }
 
 - (NSTimeInterval)duration {
@@ -103,13 +173,23 @@ static NSString * const TWINEngineErrorDomain = @"com.rengin.twin.engine";
     return CMTIME_IS_NUMERIC(time) ? CMTimeGetSeconds(time) : 0;
 }
 
-- (void)notifyState {
+- (void)setStateAndNotify:(TWINEngineState)newState {
+    if (_state == newState) return;
+    _state = newState;
     dispatch_async(dispatch_get_main_queue(), ^{
-        [self.delegate twinEngine:self didChangeState:self.state];
+        [self.delegate twinEngine:self didChangeState:newState];
+    });
+}
+
+- (void)failWithError:(NSError *)error {
+    [self setStateAndNotify:TWINEngineStateFailed];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self.delegate twinEngine:self didFailWithError:error];
     });
 }
 
 - (void)dealloc {
     [self stop];
 }
+
 @end
