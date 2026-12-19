@@ -43,7 +43,7 @@ jobs:
           from pathlib import Path
           import re
           html = Path("player/compat.html").read_text(encoding="utf-8")
-          scripts = re.findall(r"<script\\b[^>]*>([\\s\\S]*?)</script\\s*>", html, re.IGNORECASE)
+          scripts = re.findall(r"<script\b[^>]*>([\s\S]*?)</script\s*>", html, re.IGNORECASE)
           assert len(scripts) == 1, "Expected one inline diagnostic script"
           Path("/tmp/twin-embed-compat.js").write_text(scripts[0], encoding="utf-8")
           PY
