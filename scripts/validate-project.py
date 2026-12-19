@@ -285,7 +285,7 @@ require("normalizedVideoID" in player and 'queryItemWithName:@"video" value:norm
 require("TWINPlaybackSourceNormalizeVideoID" in playback_source and "TWINPlaybackSourceErrorInvalidVideoID" in playback_source and "twitchVideoWithID:self.videoID" in player, "VOD embed must validate and normalize numeric video IDs through the typed source factory before constructing the player URL")
 require("if (!self.isVOD || self.playbackDuration <= 0.0) return;" in player, "live streams must not expose unsupported VOD seeking")
 require("togglePlayback" in player and "stopPlayback" in player and "showQualitySettings" in player, "custom player controls are incomplete")
-require("WKScriptMessageHandler" in player and "addScriptMessageHandler:handler name:@\"twinPlayer\"" in player, "Twitch player events must be bridged to UIKit")
+require("WKScriptMessageHandler" in player and "addScriptMessageHandler:handler name:@\"twinPlayer\"" in bridge, "Twitch player events must be bridged through the isolated Embed component")
 require("TWINLegacyTwitchEmbedBridge" in player and "attachToWebView:self.webView delegate:self" in player and "detachFromWebView" in player, "optional Embed JavaScript bridge must be delegated to its isolated lifecycle manager")
 require("TWINLegacyWeakScriptMessageHandler" in bridge and "weak) id<WKScriptMessageHandler> delegate" in bridge and "removeScriptMessageHandlerForName:@\"twinPlayer\"" in bridge, "Embed script forwarding must use a weak delegate and remove its message handler on teardown")
 require("PLAYBACK_BLOCKED" in player and "OFFLINE" in player and "PLAYING" in player, "Twitch playback events must produce actionable UI states")
@@ -595,7 +595,7 @@ require("self.timelineSeekGeneration += 1;" in load_channel_lifecycle and "self.
 require(navigation_failures.count("self.timelineSeekGeneration += 1;") == 2, "both WebKit navigation failure paths must invalidate pending seeks")
 require(navigation_failures.count("self.playbackCommandGeneration += 1;") == 2 and navigation_failures.count("self.playbackCommandInProgress = NO;") == 2 and navigation_failures.count("self.playButton.enabled = YES;") == 2, "both WebKit navigation failure paths must release pending Play/Stop commands and unlock controls")
 command_events = player.split("- (void)userContentController:", 1)[1].split("- (BOOL)isCurrentPlayerGeneration:", 1)[0]
-weak_handler = player.split("@implementation TWINWeakScriptMessageHandler", 1)[1].split("@end", 1)[0]
+weak_handler = bridge.split("@implementation TWINLegacyWeakScriptMessageHandler", 1)[1].split("@end", 1)[0]
 player_implementation = player.split("@implementation TWINPlayerViewController", 1)[1]
 pending_command_helper = player_implementation.split("- (void)userContentController:", 1)[0]
 require("- (void)invalidatePendingPlaybackCommand" not in weak_handler and "- (void)invalidatePendingPlaybackCommand" in pending_command_helper and "self.playbackCommandGeneration += 1;" in pending_command_helper and "self.playbackCommandInProgress = NO;" in pending_command_helper and "self.playButton.enabled = YES;" in pending_command_helper, "pending playback command helper must be defined inside TWINPlayerViewController, not the weak WebKit bridge")
