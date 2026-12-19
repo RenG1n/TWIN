@@ -257,7 +257,7 @@ function eventNames(harness) {
   fallback.onload();
   assert.ok(eventNames(harness).includes("PLAYER_FALLBACK_DOCUMENT_LOADED"));
   const readyMessage = harness.messages.find(message => message.event === "PLAYER_FALLBACK_DOCUMENT_LOADED");
-  assert.match(readyMessage.message, /не подтверждает воспроизведение видео/i,
+  assert.match(readyMessage.message, /воспроизведение не подтверждено/i,
     "iframe document load must never be reported as confirmed video playback");
   assert.ok(!eventNames(harness).includes("PLAYING"));
 }
