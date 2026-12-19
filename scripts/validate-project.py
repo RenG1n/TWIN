@@ -534,6 +534,18 @@ require("self.isSeeking = NO;" in player_lifecycle, "leaving the player screen d
 require("self.isSeeking = NO;" in webkit_termination, "WebKit process termination must clear a pending seek before the player is retried")
 navigation_failures = player.split("- (void)webView:(WKWebView *)webView didFailProvisionalNavigation:", 1)[1].split("- (void)webViewWebContentProcessDidTerminate:", 1)[0]
 require(navigation_failures.count("self.isSeeking = NO;") == 2, "both provisional and committed navigation failures must clear stale seek state")
+
+timeline_begin = player.split("- (void)timelineTouchBegan:", 1)[1].split("- (void)timelineValueChanged:", 1)[0]
+timeline_seek = player.split("- (void)timelineTouchEnded:", 1)[1].split("- (void)timelineTouchCancelled:", 1)[0]
+timeline_cancel = player.split("- (void)timelineTouchCancelled:", 1)[1].split("- (void)showQualitySettings", 1)[0]
+retry_player = player.split("- (void)retryLoading", 1)[1].split("- (BOOL)isCurrentNavigation", 1)[0]
+require("@property (nonatomic, assign) NSUInteger timelineSeekGeneration;" in player and "self.timelineSeekGeneration += 1;" in timeline_begin, "each new timeline drag must invalidate callbacks from an earlier seek")
+require("strongSelf.timelineSeekGeneration != seekRequestGeneration" in timeline_seek and "strongSelf.nativeEngine != seekEngine" in timeline_seek, "native seek callbacks must be ignored after a newer seek or engine replacement")
+require("self.timelineSeekGeneration != seekRequestGeneration" in timeline_seek and "self.playerLoadGeneration != seekGeneration" in timeline_seek, "Twitch seek callbacks must be ignored after a newer seek or a channel/VOD reload")
+require("self.timelineSeekGeneration += 1;" in timeline_cancel and "self.isSeeking = NO;" in timeline_cancel, "cancelling a timeline drag must invalidate its pending seek callback and release the slider")
+require("self.timelineSeekGeneration += 1;" in retry_player and "self.isSeeking = NO;" in retry_player, "retrying playback must invalidate any outstanding seek completion")
+require("self.timelineSeekGeneration += 1;" in load_channel_lifecycle and "self.timelineSeekGeneration += 1;" in player_lifecycle and "self.timelineSeekGeneration += 1;" in webkit_termination, "player reload, disappearance and WebKit termination must invalidate pending seeks")
+require(navigation_failures.count("self.timelineSeekGeneration += 1;") == 2, "both WebKit navigation failure paths must invalidate pending seeks")
 require("self.playbackCommandGeneration += 1;" in player_lifecycle and "self.playbackCommandInProgress = NO;" in player_lifecycle and "self.playButton.enabled = YES;" in player_lifecycle, "leaving the player must unlock controls and invalidate any pending JavaScript command callback")
 player_pop_cleanup = player.split("- (void)viewDidDisappear:", 1)[1].split("- (void)dealloc", 1)[0]
 require("self.vodRequestGeneration += 1;" in player_pop_cleanup and "[self.webView stopLoading];" in player_pop_cleanup and "[self removePlayerScriptBridge];" in player_pop_cleanup, "popping the player must invalidate pending VOD requests and release WebKit loading and message-bridge resources")
