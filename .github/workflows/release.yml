@@ -54,13 +54,13 @@ jobs:
           expected = {
               "CFBundleIdentifier": "com.rengin.twin",
               "CFBundleShortVersionString": "0.2.1",
-              "CFBundleVersion": "5",
+              "CFBundleVersion": "6",
           }
           for key, value in expected.items():
               actual = info.get(key)
               if actual != value:
                   raise SystemExit(f"FAIL: {key}: expected {value!r}, got {actual!r}")
-          print("PASS: verified TWIN 0.2.1 (build 5) IPA.")
+          print("PASS: verified TWIN 0.2.1 (build 6) IPA.")
           PY
 
       - name: Publish or update TWIN v0.2.1 Beta 4
@@ -69,7 +69,7 @@ jobs:
           RELEASE_TAG: v0.2.1-beta4
           TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          NOTES="TWIN v0.2.1 Beta 4 (version 0.2.1, build 5) for iPhone 6 / iOS 12.5.8.
+          NOTES="TWIN v0.2.1 Beta 4 (version 0.2.1, build 6) for iPhone 6 / iOS 12.5.8.
 
           Includes Twitch player startup diagnostics, local error history, and staged account, stream, hosted player endpoint, and read-only chat checks.
 
