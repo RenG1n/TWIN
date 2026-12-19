@@ -446,6 +446,18 @@ root = (APP / "UI" / "TWINRootTabBarController.m").read_text(encoding="utf-8")
 require("showMiniPlayerWithEngine:" in root_header and "showMiniPlayerWithEngine:" in root, "root tab controller must accept an AVPlayer-backed TWINEngine mini-player")
 require("adoptNativeEngine:" in player_header and "adoptNativeEngine:" in player, "shared player must restore an existing native engine without reloading its source")
 require("self.miniPlayerEngine = engine;" in root and "[self.miniPlayerEngine stop];" in root, "native mini-player must retain and dispose the same TWINEngine session")
+
+mini_player_show = root.split("- (void)showMiniPlayerWithWebView:", 1)[1].split("- (void)showMiniPlayerWithEngine:", 1)[0]
+mini_player_root = root.split("- (void)showMiniPlayerWithMediaView:", 1)[1].split("- (void)openMiniPlayer", 1)[0]
+mini_player_restore = root.split("- (void)openMiniPlayer", 1)[1].split("- (void)closeMiniPlayer", 1)[0]
+mini_player_close = root.split("- (void)closeMiniPlayer", 1)[1]
+require("showMiniPlayerWithMediaView:webView:webView" in mini_player_show and "navigation:navigation" in mini_player_show and "generation:generation" in mini_player_show, "Twitch mini-player handoff must preserve the same WebView navigation and player generation")
+require("webView.userInteractionEnabled = NO;" in mini_player_root and "webView.accessibilityElementsHidden = YES;" in mini_player_root, "the background mini-player must disable WebView input and accessibility while it is collapsed")
+require("player.channelLogin = self.miniPlayerChannelLogin;" in mini_player_restore and "[player adoptWebView:self.miniPlayerWebView navigation:self.miniPlayerNavigation" in mini_player_restore and "generation:self.miniPlayerGeneration" in mini_player_restore and "videoID:self.miniPlayerVideoID" in mini_player_restore, "expanding a Twitch mini-player must restore its original channel, VOD, navigation and generation")
+require("[player adoptNativeEngine:self.miniPlayerEngine title:self.miniPlayerChannelName];" in mini_player_restore and "[navigation pushViewController:player animated:YES];" in mini_player_restore, "expanding a native mini-player must transfer the existing engine session into the full player")
+require("self.webView.userInteractionEnabled = YES;" in player and "self.webView.accessibilityElementsHidden = NO;" in player and "[self installPlayerScriptBridge];" in player, "restoring Twitch WebView must re-enable interaction, accessibility and the JavaScript bridge")
+require("[self.miniPlayerWebView stopLoading];" in mini_player_close and "[self.miniPlayerEngine stop];" in mini_player_close and "[self.miniPlayerContainer removeFromSuperview];" in mini_player_close, "closing the mini-player must stop media and remove its container")
+require("self.miniPlayerWebView = nil;" in mini_player_close and "self.miniPlayerEngine = nil;" in mini_player_close and "self.miniPlayerNavigation = nil;" in mini_player_close and "self.miniPlayerGeneration = 0;" in mini_player_close, "closing the mini-player must clear all retained playback ownership and navigation state")
 require("self.miniPlayerButton.hidden = NO;" in player and "self.chatButton.hidden = self.usesNativeHLS;" in player, "leaving fullscreen must restore the HLS mini-player button without restoring Twitch-only controls")
 require("- (void)setRetryButtonHidden:(BOOL)hidden" in player and "self.retryButtonWasHidden = hidden;" in player and "[self setRetryButtonHidden:NO];" in player, "retry-button visibility changes during fullscreen must be restored when returning to the normal player")
 retry_visibility_helper = player.split("- (void)setRetryButtonHidden:(BOOL)hidden", 1)[1].split("- (void)toggleFullscreen", 1)[0]
