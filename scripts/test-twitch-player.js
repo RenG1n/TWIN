@@ -164,6 +164,7 @@ function createHarness(search = "?channel=test_channel&generation=17", width = 3
   const context = {
     window,
     document,
+    navigator: { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 12_5_8 like Mac OS X)", platform: "iPhone" },
     Twitch,
     URLSearchParams,
     MutationObserver: FakeMutationObserver,
@@ -448,6 +449,7 @@ function eventNames(harness) {
   window.fetch = undefined;
   const context = {
     window,
+    navigator: { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 12_5_8 like Mac OS X)", platform: "iPhone" },
     document: {
       documentElement: { clientWidth: 400, clientHeight: 300 },
       getElementById() { return { style: {} }; }
