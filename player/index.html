@@ -16,10 +16,12 @@
   <script>
     (function(){
       'use strict';
-      var params=new URLSearchParams(window.location.search);
-      var channel=params.get('channel')||'';
-      var video=params.get('video')||'';
-      var generation=parseInt(params.get('generation')||'0',10);
+      var WRAPPER_VERSION='2026.12.19.1';
+      var params=null;
+      var channel='';
+      var video='';
+      var generationMatch=/(?:^|[?&])generation=([^&]*)/.exec(window.location.search||'');
+      var generation=generationMatch?parseInt(decodeURIComponent(generationMatch[1]),10)||0:0;
       var MAX_SCRIPT_ATTEMPTS=3;
       var SCRIPT_ATTEMPT_TIMEOUT=20000;
       var scriptAttempt=0;
@@ -27,15 +29,45 @@
       var scriptTimer=null;
       var finished=false;
       var fallbackStarted=false;
+      var jsErrorCount=0;
+      var playbackStarted=false;
+      var playRequested=false;
+      var readyPlaybackTimer=null;
       window.twinLoadGeneration=generation;
       window.twinPlayer=null;
       window.twinPlayerReady=false;
       function notify(event,message){
         try{
           if(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.twinPlayer){
-            window.webkit.messageHandlers.twinPlayer.postMessage({event:event,message:String(message||''),generation:generation});
+            window.webkit.messageHandlers.twinPlayer.postMessage({event:event,message:String(message||''),generation:generation,wrapperVersion:WRAPPER_VERSION});
           }
         }catch(e){}
+      }
+      function reportJSError(kind,error,filename,line){
+        if(jsErrorCount>=5)return;
+        jsErrorCount++;
+        var detail=kind+': '+String(error||'unknown error').slice(0,240);
+        if(filename)detail+=' | '+String(filename).slice(0,180);
+        if(line)detail+=':'+String(line);
+        notify('JS_ERROR',detail.slice(0,480));
+      }
+      window.addEventListener('error',function(event){
+        reportJSError('error',event&&event.message,event&&event.filename,event&&event.lineno);
+      });
+      window.addEventListener('unhandledrejection',function(event){
+        var reason=event&&event.reason;
+        reportJSError('unhandledrejection',reason&&reason.message?reason.message:reason,'',0);
+      });
+      function browserCapabilities(){
+        var missing=[];
+        if(typeof Promise==='undefined')missing.push('Promise');
+        if(typeof window.fetch!=='function')missing.push('fetch');
+        if(typeof MutationObserver==='undefined')missing.push('MutationObserver');
+        if(typeof URLSearchParams==='undefined')missing.push('URLSearchParams');
+        if(typeof IntersectionObserver==='undefined')missing.push('IntersectionObserver');
+        if(typeof Object.assign!=='function')missing.push('Object.assign');
+        if(!Array.prototype.includes)missing.push('Array.prototype.includes');
+        return missing;
       }
       function fitPlayer(){
         // Keep Twitch's embed box at its documented 400x300 CSS layout size.
@@ -75,7 +107,19 @@
           ['READY','PLAY','PLAYING','PAUSE','ENDED','OFFLINE','ONLINE','PLAYBACK_BLOCKED','SEEK'].forEach(function(name){
             var code=Twitch.Player[name];
             if(code)window.twinPlayer.addEventListener(code,function(){
-              if(name==='READY'){window.twinPlayerReady=true;clearTimeout(window.twinReadyTimer);}
+              if(name==='READY'){
+                window.twinPlayerReady=true;
+                clearTimeout(window.twinReadyTimer);
+                clearTimeout(readyPlaybackTimer);
+                readyPlaybackTimer=setTimeout(function(){
+                  if(!playbackStarted&&!playRequested)notify('PLAYER_READY_NO_PLAYING','Плеер готов, но PLAYING не получен после READY.');
+                },25000);
+              }
+              if(name==='PLAY')playRequested=true;
+              if(name==='PLAYING'){
+                playbackStarted=true;
+                clearTimeout(readyPlaybackTimer);
+              }
               notify(name);
             });
           });
@@ -127,7 +171,7 @@
         },30000);
         frame.onload=function(){
           clearTimeout(fallbackTimer);
-          notify('PLAYER_FALLBACK_READY','Резервный iframe Twitch загрузил документ. Это ещё не подтверждает воспроизведение видео.');
+          notify('PLAYER_FALLBACK_DOCUMENT_LOADED','Документ резервного iframe загружен. Воспроизведение не подтверждено.');
         };
         frame.onerror=function(){
           clearTimeout(fallbackTimer);
@@ -180,6 +224,20 @@
           failScriptLoad('тайм-аут '+SCRIPT_ATTEMPT_TIMEOUT+' мс');
         },SCRIPT_ATTEMPT_TIMEOUT);
       }
+      var wrapperIOSMatch=navigator.userAgent.match(/OS ([0-9_]+)/);
+      notify('WRAPPER_VERSION',WRAPPER_VERSION+' | iOS '+(wrapperIOSMatch?wrapperIOSMatch[1].replace(/_/g,'.'):'unknown')+' | '+navigator.userAgent.slice(0,180));
+      var missing=browserCapabilities();
+      if(missing.length){
+        var iosMatch=navigator.userAgent.match(/OS ([0-9_]+)/);
+        notify('PLAYER_UNSUPPORTED','Missing: '+missing.join(', ')+' | UA: '+navigator.userAgent.slice(0,180)+' | iOS: '+(iosMatch?iosMatch[1].replace(/_/g,'.'):'unknown'));
+        finished=true;
+        return;
+      }
+      params=new URLSearchParams(window.location.search);
+      channel=params.get('channel')||'';
+      video=params.get('video')||'';
+      generation=parseInt(params.get('generation')||'0',10);
+      window.twinLoadGeneration=generation;
       loadScript();
     })();
   </script>

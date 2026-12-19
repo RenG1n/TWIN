@@ -337,7 +337,13 @@ require("controls:false" not in player, "do not pass undocumented Twitch embed o
 require("new Twitch.Player" in player_page and "parent:[window.location.hostname]" in player_page and "window.webkit.messageHandlers.twinPlayer.postMessage" in player_page, "hosted Twitch player must use its real HTTPS hostname as parent and bridge events back to native TWIN")
 require("var width=Math.max(1,window.innerWidth||document.documentElement.clientWidth||400);" in player_page and "var height=Math.max(1,window.innerHeight||document.documentElement.clientHeight||300);" in player_page and "var scale=Math.min(1,width/400,height/300);" in player_page, "Twitch embed presentation must adapt to portrait and landscape WKWebView bounds without changing its intrinsic 400x300 CSS box")
 require("function loadDirectIframeFallback(reason)" in player_page and "'https://player.twitch.tv/?'+query.join('&')" in player_page, "Twitch player must provide the documented direct iframe fallback when the JavaScript SDK fails")
-require("PLAYER_FALLBACK_READY" in player and "PLAYER_FALLBACK_TIMEOUT" in player and "Iframe Twitch ответил на загрузку, но запуск видео не подтверждён" in player, "native UI must distinguish iframe document load from confirmed video playback")
+require("PLAYER_FALLBACK_DOCUMENT_LOADED" in player and "PLAYER_FALLBACK_TIMEOUT" in player and "Документ Twitch iframe загружен, воспроизведение не подтверждено" in player, "native UI must distinguish iframe document load from confirmed video playback")
+require("WRAPPER_VERSION" in player_page and "wrapperVersion:WRAPPER_VERSION" in player_page and 'queryItemWithName:@"v"' in player, "hosted wrapper must expose a version and native requests must include an app/build cache-busting parameter")
+require("PLAYER_UNSUPPORTED" in player_page and "browserCapabilities" in player_page and "window.addEventListener('error'" in player_page and "window.addEventListener('unhandledrejection'" in player_page, "legacy WebKit must report missing browser capabilities and bounded JavaScript errors before SDK startup")
+require("PLAYER_READY_NO_PLAYING" in player_page and "playbackStarted" in player_page and "PLAYING" in player_page and "self.isPlaying = YES;" in player, "Embed READY must not be treated as confirmed playback; only PLAYING can mark video active")
+require("TWIN-P010" in player and "TWIN-P011" in player and "TWIN-P012" in player, "new wrapper diagnostics must map JavaScript errors, unsupported capabilities and READY-without-PLAYING to player error codes")
+require("PLAYER_FALLBACK_DOCUMENT_LOADED" in player_page and "PLAYER_FALLBACK_READY" not in player_page, "iframe onload must be labelled as document load, not playback readiness")
+
 require("self.playButton.hidden = fallback;" in player and "self.settingsButton.hidden = fallback;" in player and "self.timelineSlider.hidden = fallback || !self.isVOD;" in player and "twinFallbackSetPlayback" not in player_page, "fallback mode must hide unsupported native controls and keep the Twitch iframe's own controls available")
 require("return self.isFullscreen ? UIInterfaceOrientationMaskLandscape" in player and "[UIViewController attemptRotationToDeviceOrientation]" in player and "UIInterfaceOrientationLandscapeLeft" in info.get("UISupportedInterfaceOrientations", []) and "UIInterfaceOrientationLandscapeRight" in info.get("UISupportedInterfaceOrientations", []), "fullscreen must request landscape while the app declares both landscape orientations")
 require('[livePill.topAnchor constraintEqualToAnchor:preview.topAnchor' in screen, "live badge must appear in the top-right overlay position")
@@ -605,13 +611,21 @@ weak_handler = bridge.split("@implementation TWINLegacyWeakScriptMessageHandler"
 player_implementation = player.split("@implementation TWINPlayerViewController", 1)[1]
 pending_command_helper = player_implementation.split("- (void)userContentController:", 1)[0]
 require("- (void)invalidatePendingPlaybackCommand" not in weak_handler and "- (void)invalidatePendingPlaybackCommand" in pending_command_helper and "self.playbackCommandGeneration += 1;" in pending_command_helper and "self.playbackCommandInProgress = NO;" in pending_command_helper and "self.playButton.enabled = YES;" in pending_command_helper, "pending playback command helper must be defined inside TWINPlayerViewController, not the weak WebKit bridge")
-require(command_events.count("[self invalidatePendingPlaybackCommand];") == 8, "acknowledged playback, offline, fallback and fatal error events must clear pending Play/Stop commands")
+require(command_events.count("[self invalidatePendingPlaybackCommand];") >= 8 and '[event isEqualToString:@"PLAYING"]' in command_events, "acknowledged playback, offline, fallback and fatal error events must clear pending Play/Stop commands")
 require("self.playbackCommandGeneration += 1;" in player_lifecycle and "self.playbackCommandInProgress = NO;" in player_lifecycle and "self.playButton.enabled = YES;" in player_lifecycle, "leaving the player must unlock controls and invalidate any pending JavaScript command callback")
 player_pop_cleanup = player.split("- (void)viewDidDisappear:", 1)[1].split("- (void)dealloc", 1)[0]
 require("self.vodRequestGeneration += 1;" in player_pop_cleanup and "[self.webView stopLoading];" in player_pop_cleanup and "[self removePlayerScriptBridge];" in player_pop_cleanup, "popping the player must invalidate pending VOD requests and release WebKit loading and message-bridge resources")
 require("if (self.usesNativeHLS)" in player_pop_cleanup and "[self.nativeEngine stop];" in player_pop_cleanup, "normal native player dismissal must stop its owned engine, while a transferred nil engine remains untouched")
 webkit_termination = player.split("- (void)twitchEmbedSessionWebContentProcessDidTerminate:", 1)[1].split("- (void)adoptWebView:", 1)[0]
 require("self.playerLoadGeneration++;" in webkit_termination and "self.playbackCommandGeneration += 1;" in webkit_termination and "self.playbackCommandInProgress = NO;" in webkit_termination, "WebKit process termination must invalidate both player loads and pending playback commands before retry")
+
+
+forbidden_twitch_hosts = ("gql" + "." + "twitch.tv", "usher" + "." + "ttvnw.net")
+for source_path in APP.rglob("*"):
+    if source_path.is_file() and source_path.suffix in {".m", ".h", ".mm", ".swift"}:
+        source_text = source_path.read_text(encoding="utf-8", errors="ignore")
+        for forbidden_host in forbidden_twitch_hosts:
+            require(forbidden_host not in source_text, f"private Twitch playback host must not appear in app source: {source_path.relative_to(ROOT)}")
 
 print(f"PASS: validated Info.plist, iOS 12 target, {len(objc_files)} Objective-C files, {len(selectors)} selector references, OAuth/chat invariants, and native fullscreen Twitch player configuration.")
 
@@ -637,7 +651,7 @@ require('NSArray<NSString *> *keys = @[@"TWINChatEnabled", @"TWINLegacyTwitchEmb
 require('if (self.usesNativeHLS || !self.usesLegacyTwitchEmbed) return;' in player, "native-first player layout must not apply WebKit Embed sizing rules when legacy mode is off")
 require('else if (self.usesLegacyTwitchEmbed)' in player and 'nativePlaceholder' in player, "the default Twitch player must use a native UIKit placeholder instead of instantiating WKWebView")
 require('self.usesLegacyTwitchEmbed = [[NSUserDefaults standardUserDefaults] boolForKey:@"TWINLegacyTwitchEmbedEnabled"];' in player, "player must read the persisted legacy Embed preference before building its UI")
-require('TWIN-P008' in player and 'Для Twitch пока нет доступного публичного прямого источника видео' in player and 'self.statusLabel.accessibilityLabel' in player, "native-first mode must explain the unavailable Twitch source accessibly without overflowing the compact iPhone status label")
+require('TWIN-P008' in player and 'Попробовать встроенный плеер Twitch' in player and 'enableLegacyTwitchEmbedForCurrentSession' in player and 'Открыть официальный Twitch' in player and 'self.statusLabel.accessibilityLabel' in player, "native-first mode must offer an explicit official Embed attempt and an external Twitch handoff")
 require('if (!self.usesNativeHLS && !self.usesLegacyTwitchEmbed) return;' in player, "native-first mode must not send playback commands to an absent WebKit player")
 require('self.settingsButton.hidden = YES;' in player and 'self.timelineSlider.hidden = YES;' in player and 'self.timeLabel.hidden = YES;' in player, "native-first Twitch placeholder must hide playback controls that have no underlying media source")
 require('self.controlPanel.hidden = YES;' in player and 'self.statusLabel.topAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor constant:12.0' in player, "native-first Twitch placeholder must collapse the unused playback-control strip and move its status directly below the video surface")

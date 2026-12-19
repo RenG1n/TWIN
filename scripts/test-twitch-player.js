@@ -107,6 +107,11 @@ function createHarness(search = "?channel=test_channel&generation=17", width = 3
     observe() {}
     disconnect() {}
   }
+  class FakeIntersectionObserver {
+    constructor(callback) { this.callback = callback; }
+    observe() {}
+    disconnect() {}
+  }
 
   function FakePlayer(elementID, options) {
     this.elementID = elementID;
@@ -148,6 +153,7 @@ function createHarness(search = "?channel=test_channel&generation=17", width = 3
     addEventListener(name, callback) {
       (windowListeners[name] ||= []).push(callback);
     },
+    fetch() { return Promise.resolve({ ok: true }); },
     webkit: {
       messageHandlers: {
         twinPlayer: { postMessage(payload) { messages.push(payload); } }
@@ -158,9 +164,11 @@ function createHarness(search = "?channel=test_channel&generation=17", width = 3
   const context = {
     window,
     document,
+    navigator: { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 12_5_8 like Mac OS X)", platform: "iPhone" },
     Twitch,
     URLSearchParams,
     MutationObserver: FakeMutationObserver,
+    IntersectionObserver: FakeIntersectionObserver,
     setTimeout: setTimer,
     clearTimeout: clearTimer,
     console,
@@ -173,6 +181,9 @@ function createHarness(search = "?channel=test_channel&generation=17", width = 3
     messages,
     scriptNodes,
     iframeNodes,
+    dispatch(name, event) {
+      (windowListeners[name] || []).forEach(callback => callback(event || {}));
+    },
     resize(nextWidth, nextHeight) {
       window.innerWidth = nextWidth;
       window.innerHeight = nextHeight;
@@ -206,6 +217,8 @@ function eventNames(harness) {
 {
   const harness = createHarness();
   harness.loadSDK();
+  assert.ok(eventNames(harness).includes("WRAPPER_VERSION"), "wrapper version must be the first bridge event");
+  assert.ok(harness.messages[0].message.indexOf("2026.12.19.1") === 0, "wrapper version must be sent first");
   assert.ok(eventNames(harness).includes("SCRIPT_LOADED"));
   assert.ok(eventNames(harness).includes("LAYOUT_SMALL"));
   assert.equal(harness.player.options.channel, "test_channel");
@@ -243,9 +256,9 @@ function eventNames(harness) {
   assert.equal(eventNames(harness).filter(name => name === "LAYOUT_OK").length, 1,
     "switching from SDK to iframe fallback must not register duplicate resize listeners");
   fallback.onload();
-  assert.ok(eventNames(harness).includes("PLAYER_FALLBACK_READY"));
-  const readyMessage = harness.messages.find(message => message.event === "PLAYER_FALLBACK_READY");
-  assert.match(readyMessage.message, /не подтверждает воспроизведение видео/i,
+  assert.ok(eventNames(harness).includes("PLAYER_FALLBACK_DOCUMENT_LOADED"));
+  const readyMessage = harness.messages.find(message => message.event === "PLAYER_FALLBACK_DOCUMENT_LOADED");
+  assert.match(readyMessage.message, /воспроизведение не подтверждено/i,
     "iframe document load must never be reported as confirmed video playback");
   assert.ok(!eventNames(harness).includes("PLAYING"));
 }
@@ -263,7 +276,7 @@ function eventNames(harness) {
     "third SDK failure should enter direct iframe fallback");
   assert.equal(harness.iframeNodes.length, 1, "fallback must create only one iframe");
   harness.iframeNodes[0].onload();
-  assert.equal(eventNames(harness).filter(name => name === "PLAYER_FALLBACK_READY").length, 1);
+  assert.equal(eventNames(harness).filter(name => name === "PLAYER_FALLBACK_DOCUMENT_LOADED").length, 1);
 }
 
 
@@ -371,7 +384,7 @@ function eventNames(harness) {
   harness.advance(60000);
   assert.ok(eventNames(harness).includes("PLAYER_FALLBACK_TIMEOUT"),
     "a fallback iframe that never loads must report its 30-second timeout");
-  assert.equal(eventNames(harness).filter(name => name === "PLAYER_FALLBACK_READY").length, 0,
+  assert.equal(eventNames(harness).filter(name => name === "PLAYER_FALLBACK_DOCUMENT_LOADED").length, 0,
     "a timed-out iframe must never be reported as loaded");
   assert.equal(harness.iframeNodes.length, 2,
     "the READY timeout must create only one fallback iframe");
@@ -394,4 +407,62 @@ function eventNames(harness) {
     "both initial and restored portrait layouts must report a small viewport");
 }
 
-console.log("PASS: channel/VOD startup, event bridge, parent/autoplay settings, portrait/landscape resize, invalid input, SDK retry/timeout/missing API, iframe fallback load/error/timeout, and generation tagging.");
+{
+  const harness = createHarness();
+  harness.loadSDK();
+  harness.dispatch("error", { message: "mock script failure", filename: "https://player.twitch.tv/js/embed/v1.js", lineno: 42 });
+  const errors = harness.messages.filter(message => message.event === "JS_ERROR");
+  assert.equal(errors.length, 1, "window error must be forwarded to the native bridge");
+  assert.match(errors[0].message, /mock script failure/);
+  assert.ok(errors[0].message.includes("embed/v1.js:42"));
+  for (let i = 0; i < 8; i++) harness.dispatch("error", { message: "repeated", filename: "test.js", lineno: i + 1 });
+  assert.equal(harness.messages.filter(message => message.event === "JS_ERROR").length, 5,
+    "no more than five JS errors may be forwarded per page load");
+}
+
+{
+  const harness = createHarness();
+  harness.loadSDK();
+  harness.player.emit("READY");
+  harness.advance(25000);
+  assert.ok(eventNames(harness).includes("PLAYER_READY_NO_PLAYING"),
+    "READY without PLAYING and without a Play action must be reported honestly");
+  harness.player.emit("PLAY");
+  harness.advance(25000);
+  assert.equal(eventNames(harness).filter(name => name === "PLAYER_READY_NO_PLAYING").length, 1,
+    "the no-PLAYING warning must not repeat after a user Play action");
+  assert.ok(!eventNames(harness).includes("PLAYER_FALLBACK_DOCUMENT_LOADED"),
+    "iframe document load is not playback success");
+}
+
+{
+  const harness = createHarness();
+  harness.window.fetch = undefined;
+  // A fresh VM is required so capability checks observe the missing fetch.
+  const sourceWithMissingFetch = source;
+  const messages = [];
+  const window = {
+    location: { search: "?channel=test_channel", hostname: "reng1n.github.io" },
+    addEventListener() {},
+    webkit: { messageHandlers: { twinPlayer: { postMessage(payload) { messages.push(payload); } } } }
+  };
+  window.fetch = undefined;
+  const context = {
+    window,
+    navigator: { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 12_5_8 like Mac OS X)", platform: "iPhone" },
+    document: {
+      documentElement: { clientWidth: 400, clientHeight: 300 },
+      getElementById() { return { style: {} }; }
+    },
+    URLSearchParams,
+    MutationObserver: function () {},
+    IntersectionObserver: function () {},
+    setTimeout,
+    clearTimeout
+  };
+  vm.runInNewContext(sourceWithMissingFetch, context, { filename: "player/index.html:missing-fetch" });
+  assert.ok(messages.some(message => message.event === "PLAYER_UNSUPPORTED" && /fetch/.test(message.message)),
+    "missing fetch must fail immediately with PLAYER_UNSUPPORTED");
+}
+
+console.log("PASS: channel/VOD startup, version and JS error bridge, capability checks, honest PLAYING status, parent/autoplay settings, resize, retries and fallback lifecycle.");

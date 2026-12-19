@@ -699,6 +699,26 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             if (self.playerReady) {
                 self.statusLabel.text = self.isPlaying ? @"Трансляция воспроизводится." : @"Плеер Twitch готов. Нажми Play для запуска эфира.";
             }
+        } else if ([event isEqualToString:@"WRAPPER_VERSION"]) {
+            NSString *version = [payload[@"wrapperVersion"] isKindOfClass:[NSString class]] ? payload[@"wrapperVersion"] : [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : @"unknown";
+            self.statusLabel.accessibilityValue = [NSString stringWithFormat:@"TWIN wrapper %@", version];
+        } else if ([event isEqualToString:@"PLAYER_UNSUPPORTED"]) {
+            NSString *detail = [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : @"Неизвестные возможности WebKit";
+            TWINRecordPlayerError(@"TWIN-P011", detail);
+            self.playerReady = NO;
+            [self.loadingIndicator stopAnimating];
+            self.statusLabel.text = @"Этот WebKit не поддерживает необходимые возможности Twitch Embed. Открой трансляцию в Twitch или Safari.";
+            self.statusLabel.accessibilityLabel = detail;
+            [self setRetryButtonHidden:NO];
+        } else if ([event isEqualToString:@"JS_ERROR"]) {
+            NSString *detail = [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : @"JavaScript error";
+            TWINRecordPlayerError(@"TWIN-P010", detail);
+            self.statusLabel.text = [NSString stringWithFormat:@"Ошибка JavaScript плеера: %@", detail];
+        } else if ([event isEqualToString:@"PLAYER_READY_NO_PLAYING"]) {
+            [self.loadingIndicator stopAnimating];
+            self.statusLabel.text = @"Плеер загрузился, но видео не запустилось. Нажми Play внутри Twitch или открой трансляцию в Twitch.";
+            TWINRecordPlayerError(@"TWIN-P012", @"Embed sent READY but did not report PLAYING after the initial wait.");
+            [self setRetryButtonHidden:NO];
         } else if ([event isEqualToString:@"READY"]) {
             self.playerReady = YES;
             self.fallbackMode = NO;
@@ -711,7 +731,10 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             [self.playButton setTitle:(self.isPlaying ? @"■" : @"▶") forState:UIControlStateNormal];
             self.playButton.accessibilityLabel = self.isPlaying ? @"Остановить трансляцию" : @"Воспроизвести";
             self.playButton.enabled = YES;
-        } else if ([event isEqualToString:@"PLAY"] || [event isEqualToString:@"PLAYING"]) {
+        } else if ([event isEqualToString:@"PLAY"]) {
+            [self invalidatePendingPlaybackCommand];
+            self.statusLabel.text = @"Twitch принял команду Play. Ожидаем подтверждение PLAYING…";
+        } else if ([event isEqualToString:@"PLAYING"]) {
             [self invalidatePendingPlaybackCommand];
             self.isPlaying = YES;
             self.playButton.enabled = YES;
@@ -755,7 +778,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             [self.loadingIndicator startAnimating];
             self.statusLabel.text = @"Не удалось загрузить API Twitch. Открываем резервный плеер…";
             [self setRetryButtonHidden:YES];
-        } else if ([event isEqualToString:@"PLAYER_FALLBACK_READY"]) {
+        } else if ([event isEqualToString:@"PLAYER_FALLBACK_DOCUMENT_LOADED"]) {
             [self invalidatePendingPlaybackCommand];
             self.playerReady = NO;
             self.fallbackMode = YES;
@@ -764,7 +787,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             [self.loadingIndicator stopAnimating];
             [self setRetryButtonHidden:NO];
             [self.retryButton setTitle:@"Повторить подключение" forState:UIControlStateNormal];
-            self.statusLabel.text = @"Iframe Twitch ответил на загрузку, но запуск видео не подтверждён. Нажми Play внутри самого видео. В резервном режиме кнопки TWIN Play/Stop и качество недоступны; «Повторить подключение» заново загрузит плеер.";
+            self.statusLabel.text = @"Документ Twitch iframe загружен, воспроизведение не подтверждено. Нажми Play внутри видео. Если эфир не начнётся, открой его в Twitch или Safari.";
         } else if ([event isEqualToString:@"PLAYER_FALLBACK_TIMEOUT"] || [event isEqualToString:@"PLAYER_FALLBACK_ERROR"]) {
             [self invalidatePendingPlaybackCommand];
             NSString *detail = [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : @"резервный видеоплеер недоступен";
@@ -825,7 +848,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         NSDictionary *state = (NSDictionary *)result;
         self.playerReady = YES;
         [self setRetryButtonHidden:YES];
-        self.isPlaying = ![state[@"paused"] boolValue];
+        self.isPlaying = self.isPlaying && ![state[@"paused"] boolValue]; // PLAYING bridge event is the only source that can confirm startup.
         self.isVOD = ![state[@"live"] boolValue];
         self.playbackDuration = [state[@"duration"] doubleValue];
         NSArray *qualities = [state[@"qualities"] isKindOfClass:[NSArray class]] ? state[@"qualities"] : @[];
@@ -1356,10 +1379,16 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         self.settingsButton.hidden = YES;
         self.timelineSlider.hidden = YES;
         self.timeLabel.hidden = YES;
-        [self setRetryButtonHidden:YES];
         [self.loadingIndicator stopAnimating];
-        self.statusLabel.text = @"Нативный режим включён. Для просмотра Twitch включи «Устаревший Twitch Embed» в специальных возможностях."; 
-        self.statusLabel.accessibilityLabel = @"Нативный режим TWIN включён. Для Twitch пока нет доступного публичного прямого источника видео. Устаревший Twitch Embed можно включить в специальных возможностях для проверки совместимости.";
+        self.statusLabel.text = @"Для Twitch пока нет совместимого прямого источника видео. Можно попробовать официальный встроенный плеер или открыть эфир отдельно.";
+        self.statusLabel.accessibilityLabel = @"TWIN использует официальный Twitch Embed. Попробуй встроенный плеер или открой трансляцию в Twitch или Safari.";
+        self.safariButton.hidden = NO;
+        [self.safariButton setTitle:@"↗ Twitch / Safari" forState:UIControlStateNormal];
+        [self.retryButton setTitle:@"Попробовать встроенный плеер Twitch" forState:UIControlStateNormal];
+        self.retryButton.accessibilityLabel = @"Попробовать официальный встроенный плеер Twitch";
+        [self.retryButton removeTarget:self action:@selector(retryLoading) forControlEvents:UIControlEventTouchUpInside];
+        [self.retryButton addTarget:self action:@selector(enableLegacyTwitchEmbedForCurrentSession) forControlEvents:UIControlEventTouchUpInside];
+        [self setRetryButtonHidden:NO];
         TWINRecordPlayerError(@"TWIN-P008", @"Native Twitch playback source is not available through the supported public API.");
         return;
     }
@@ -1397,6 +1426,9 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         [queryItems addObject:[NSURLQueryItem queryItemWithName:@"channel" value:login]];
     }
     [queryItems addObject:[NSURLQueryItem queryItemWithName:@"generation" value:[NSString stringWithFormat:@"%lu", (unsigned long)loadGeneration]]];
+     NSString *appVersion = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"0";
+     NSString *appBuild = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleVersion"] ?: @"0";
+     [queryItems addObject:[NSURLQueryItem queryItemWithName:@"v" value:[NSString stringWithFormat:@"%@-%@", appVersion, appBuild]]];
     playerComponents.queryItems = queryItems;
     NSURL *playerURL = playerComponents.URL;
     if (!playerURL) {
@@ -1595,6 +1627,55 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     chat.channelLogin = self.channelLogin ?: @"";
     chat.modalPresentationStyle = UIModalPresentationFullScreen;
     [self presentViewController:chat animated:YES completion:nil];
+}
+
+- (void)enableLegacyTwitchEmbedForCurrentSession {
+    if (self.usesNativeHLS || self.usesLegacyTwitchEmbed || !self.isViewLoaded) return;
+    self.usesLegacyTwitchEmbed = YES;
+    [[NSUserDefaults standardUserDefaults] setBool:YES forKey:@"TWINLegacyTwitchEmbedEnabled"];
+
+    UIView *placeholder = self.playbackView;
+    [NSLayoutConstraint deactivateConstraints:self.webViewConstraints ?: @[]];
+    [placeholder removeFromSuperview];
+    self.webView = [TWINLegacyTwitchEmbedFactory newEmbedViewWithFrame:CGRectZero];
+    self.webView.translatesAutoresizingMaskIntoConstraints = NO;
+    self.webView.scrollView.scrollEnabled = NO;
+    self.webView.scrollView.showsHorizontalScrollIndicator = NO;
+    self.webView.scrollView.showsVerticalScrollIndicator = NO;
+    self.webView.scrollView.bounces = NO;
+    self.webView.allowsBackForwardNavigationGestures = NO;
+    self.webView.userInteractionEnabled = YES;
+    self.webView.opaque = NO;
+    self.webView.backgroundColor = [UIColor blackColor];
+    self.webView.scrollView.backgroundColor = [UIColor blackColor];
+    self.webView.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    self.playbackView = self.webView;
+    [self.videoSurface addSubview:self.webView];
+
+    self.webViewConstraints = @[
+        [self.webView.topAnchor constraintEqualToAnchor:self.videoSurface.topAnchor],
+        [self.webView.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
+        [self.webView.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor],
+        [self.webView.bottomAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor]
+    ];
+    [NSLayoutConstraint activateConstraints:self.webViewConstraints];
+    self.embedSession = [[TWINTwitchEmbedSession alloc] initWithWebView:self.webView delegate:self];
+    [self installPlayerScriptBridge];
+
+    self.controlPanel.hidden = NO;
+    [NSLayoutConstraint activateConstraints:self.controlPanelConstraints];
+    [NSLayoutConstraint deactivateConstraints:@[self.statusTopConstraint]];
+    self.statusTopConstraint = [self.statusLabel.topAnchor constraintEqualToAnchor:self.controlPanel.bottomAnchor constant:10.0];
+    self.statusTopConstraint.active = YES;
+    self.fullscreenButton.hidden = NO;
+    self.miniPlayerButton.hidden = NO;
+    self.settingsButton.hidden = NO;
+    self.playButton.hidden = NO;
+    self.safariButton.hidden = NO;
+    [self.retryButton removeTarget:self action:@selector(enableLegacyTwitchEmbedForCurrentSession) forControlEvents:UIControlEventTouchUpInside];
+    [self.retryButton addTarget:self action:@selector(retryLoading) forControlEvents:UIControlEventTouchUpInside];
+    [self setRetryButtonHidden:YES];
+    [self loadChannelWhenAvailable];
 }
 
 - (void)retryLoading {
