@@ -28,7 +28,7 @@ When enabled by the user, the legacy compatibility mode uses:
 2. Twitch's official direct iframe embed as a fallback if the SDK cannot load.
 3. The required `parent` parameter, HTTPS, minimum embed dimensions, ads and other embed requirements.
 
-The legacy Embed mode is now opt-in and disabled by default. The native-first player shell does not load Twitch Embed or create a WKWebView. It currently shows a clear unavailable-source message for Twitch video because the public Helix API does not provide a supported direct HLS URL for AVPlayer. The setting is exposed in «Специальные возможности» as «Устаревший Twitch Embed» so the previous path can be re-enabled for diagnosis without rebuilding the app.
+The legacy Embed mode is now opt-in and disabled by default. The native-first player shell does not load Twitch Embed or create a WKWebView. It currently shows a clear unavailable-source message for Twitch video because the public Helix API does not provide a supported direct HLS URL for AVPlayer. The visible Twitch action first attempts Twitch's documented iOS app deep link and falls back to the official HTTPS channel/VOD page in the external browser. The setting is exposed in «Специальные возможности» as «Устаревший Twitch Embed» so the previous path can be re-enabled for diagnosis without rebuilding the app.
 
 Twitch documents a minimum embedded player size of 400×300 pixels. When the legacy Embed is enabled, TWIN should guide the user to landscape rather than shrink the embed below that minimum.
 
