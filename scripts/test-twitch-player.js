@@ -247,7 +247,7 @@ function eventNames(harness) {
   harness.loadSDK();
   assert.equal(harness.player.options.video, "v123456789",
     "VOD IDs must be passed to Twitch as video IDs");
-  assert.equal(harness.player.options.channel, null,
+  assert.equal(harness.player.options.channel, undefined,
     "VOD playback must not be initialized as a channel");
   harness.player.emit("READY");
   assert.ok(harness.messages.every(message => message.generation === 29),
