@@ -519,7 +519,7 @@ player_header = (APP / "UI" / "TWINPlayerViewController.h").read_text(encoding="
 demo_source = (APP / "UI" / "TWINEngineDemoViewController.m").read_text(encoding="utf-8")
 test_source = (ROOT / "scripts" / "test-playback-source.m").read_text(encoding="utf-8")
 test_runner = (ROOT / "scripts" / "test-playback-source.py").read_text(encoding="utf-8")
-require("Test typed playback source factories" in (ROOT / ".github" / "workflows" / "ios-build.yml").read_text(encoding="utf-8") and "test-playback-source.py" in test_runner, "macOS build must execute the Objective-C playback source behavioral tests")
+require("Test typed playback source factories" in (ROOT / ".github" / "workflows" / "ios-build.yml").read_text(encoding="utf-8") and "TWINPlaybackSource.m" in test_runner and "subprocess.run([str(binary)]" in test_runner, "macOS build must compile and execute the Objective-C playback source behavioral tests")
 require("TWINPlaybackSourceErrorInvalidChannelLogin" in test_source and "TWINPlaybackSourceErrorInvalidVideoID" in test_source and "TWINPlaybackSourceErrorInvalidHLSURL" in test_source and "TWINPlaybackSourceErrorTwitchMediaNotAllowed" in test_source, "playback source behavioral tests must cover invalid channel/VOD/URL and Twitch CDN cases")
 require("TWINPlaybackSourceTypeTwitchChannel" in playback_source_header and "TWINPlaybackSourceTypeTwitchVOD" in playback_source_header and "TWINPlaybackSourceTypeAuthorizedHLS" in playback_source_header, "playback sources must distinguish Twitch channels, Twitch VODs and authorized HLS")
 require("twitchChannelWithLogin:" in playback_source and "twitchVideoWithID:" in playback_source and "authorizedHLSWithURL:" in playback_source, "playback source factory must construct every supported source type")
