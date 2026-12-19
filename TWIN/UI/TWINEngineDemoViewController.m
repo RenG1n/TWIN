@@ -1,6 +1,7 @@
 #import "TWINEngineDemoViewController.h"
 #import "TWINEngineVideoView.h"
 #import "../Services/TWINEngine.h"
+#import "../Services/TWINPlaybackSource.h"
 #import "TWINTheme.h"
 #import "TWINPlayerViewController.h"
 
@@ -323,10 +324,24 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
     self.durationLabel.text = @"0:00";
 
     NSError *error = nil;
+    TWINPlaybackSource *source = [TWINPlaybackSource authorizedHLSWithURL:URL
+        title:@"TWIN HLS test" error:&error];
+    if (!source) {
+        self.statusLabel.text = error.localizedDescription ?: @"Источник не прошёл проверку.";
+        BOOL blockedTwitchSource = [error.domain isEqualToString:TWINPlaybackSourceErrorDomain] &&
+            error.code == TWINPlaybackSourceErrorTwitchMediaNotAllowed;
+        TWINEngineRecordError(blockedTwitchSource ? @"TWIN-E005" : @"TWIN-E001",
+            blockedTwitchSource ? @"Twitch-видео должно воспроизводиться через официальный Embed-плеер." :
+                                  @"Адрес видеопотока не прошёл проверку источника.");
+        [self updateControlsForState:self.engine.state];
+        return;
+    }
+
     [self.engine setNowPlayingTitle:@"TWIN HLS test"];
-    if (![self.engine loadHLSURL:URL error:&error]) {
+    if (![self.engine loadSource:source error:&error]) {
         self.statusLabel.text = error.localizedDescription ?: @"Не удалось загрузить источник.";
-        BOOL blockedTwitchSource = [error.domain isEqualToString:@"com.rengin.twin.engine"] && error.code == 8;
+        BOOL blockedTwitchSource = [error.domain isEqualToString:@"com.rengin.twin.engine"] &&
+            (error.code == 8 || error.code == 9);
         TWINEngineRecordError(blockedTwitchSource ? @"TWIN-E005" : @"TWIN-E001",
             blockedTwitchSource ? @"Twitch-видео должно воспроизводиться через официальный Embed-плеер." :
                                   @"Движок отклонил адрес видеопотока.");
@@ -344,8 +359,10 @@ static void TWINEngineRecordError(NSString *code, NSString *message) {
     NSString *value = [self.URLField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     NSURL *URL = [NSURL URLWithString:value];
     NSError *error = nil;
+    TWINPlaybackSource *source = [TWINPlaybackSource authorizedHLSWithURL:URL
+        title:@"Разрешённый HLS" error:&error];
     TWINPlayerViewController *player = [[TWINPlayerViewController alloc] init];
-    if (![player configureForAuthorizedHLSURL:URL title:@"Разрешённый HLS" error:&error]) {
+    if (!source || ![player configureForPlaybackSource:source error:&error]) {
         self.statusLabel.text = error.localizedDescription ?: @"Не удалось подготовить общий плеер.";
         return;
     }
