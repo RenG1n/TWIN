@@ -25,12 +25,12 @@ Native Twitch companion client prototype for **iPhone 6 / iOS 12.5.8**.
 
 ## Twitch player hosting (one-time setup)
 
-The embedded player wrapper is hosted at `https://rengin.github.io/TWIN/`. GitHub Pages must be enabled once in the repository settings by an owner with admin access:
+The embedded player wrapper is hosted at `https://reng1n.github.io/TWIN/`. GitHub Pages must be enabled once in the repository settings by an owner with admin access:
 
 1. Open [Repository Pages settings](https://github.com/RenG1n/TWIN/settings/pages).
 2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
 3. Save the setting. The `Deploy TWIN Twitch player page` workflow will publish the `player/` directory on the next push that changes `player/**` or the workflow file.
-4. Confirm that `https://rengin.github.io/TWIN/` opens without the GitHub Pages 404 page.
+4. Confirm that `https://reng1n.github.io/TWIN/` opens without the GitHub Pages 404 page.
 
 The deployment workflow deliberately does not attempt to enable Pages through the Actions token: GitHub can reject that operation with `Resource not accessible by integration`. The app's diagnostics checks the hosted page's HTTP availability, but an HTTP success does not prove that Twitch video playback works on the physical iPhone.
 
@@ -153,7 +153,7 @@ The Settings screen contains **Error history**. The app stores the latest 100 di
 | `TWIN-D007` | The HTTPS request to the Twitch Embed endpoint failed. | Check access to `player.twitch.tv`, DNS, filtering and network restrictions. |
 | `TWIN-D008` | Chat diagnostics could not start or IRC reported a connection/authentication failure. | Check the account login, `chat:read` permission, network and TLS filtering. |
 | `TWIN-D009` | Twitch IRC did not confirm joining the test channel before the timeout. | Check network stability, Twitch IRC reachability and `chat:read`; retry later. |
-| `TWIN-D010` | The TWIN player page on GitHub Pages is unavailable or returned an empty response. | Enable GitHub Pages with Source set to GitHub Actions, then check `https://rengin.github.io/TWIN/`. |
+| `TWIN-D010` | The TWIN player page on GitHub Pages is unavailable or returned an empty response. | Enable GitHub Pages with Source set to GitHub Actions, then check `https://reng1n.github.io/TWIN/`. |
 | `TWIN-C000` | Fallback code for a chat error without a more specific code. | Check the accompanying error message and connection status. |
 | `TWIN-C001` | The Twitch IRC connection failed or was closed unexpectedly. | Check internet/DNS, TLS filtering, Twitch IRC availability and the message recorded with this code. |
 | `TWIN-C002` | The chat connection was started without all required account/channel credentials or chat permission. | Sign in to Twitch, configure a valid channel and confirm the token has `chat:read`. |
