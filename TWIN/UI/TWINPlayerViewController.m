@@ -1,4 +1,5 @@
 #import "TWINPlayerViewController.h"
+#import <math.h>
 
 static void TWINRecordPlayerError(NSString *code, NSString *message) {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
@@ -126,7 +127,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     }
 
     if (self.usesNativeHLS) return;
-    CGSize viewportSize = self.view.bounds.size;
+    CGSize viewportSize = self.videoSurface.bounds.size;
     BOOL belowTwitchMinimum = (viewportSize.width < 400.0 || viewportSize.height < 300.0);
     if (belowTwitchMinimum == self.playerViewportBelowTwitchMinimum) return;
 
@@ -134,8 +135,8 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     if (!self.playerReady || !self.statusLabel) return;
 
     if (belowTwitchMinimum) {
-        self.statusLabel.text = @"Поверните iPhone в альбомную ориентацию для комфортного просмотра Twitch.";
-    } else if ([self.statusLabel.text isEqualToString:@"Поверните iPhone в альбомную ориентацию для комфортного просмотра Twitch."]) {
+        self.statusLabel.text = @"Открой полноэкранный режим, чтобы увеличить видео Twitch.";
+    } else if ([self.statusLabel.text isEqualToString:@"Открой полноэкранный режим, чтобы увеличить видео Twitch."]) {
         self.statusLabel.text = self.isPlaying ? @"Трансляция воспроизводится." : @"Плеер Twitch готов. Нажми Play для запуска эфира.";
     }
 }
@@ -650,7 +651,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             if (!self.playerReady) self.statusLabel.text = @"Библиотека Twitch загружена. Создаём видеоплеер…";
         } else if ([event isEqualToString:@"LAYOUT_SMALL"]) {
             self.playerViewportBelowTwitchMinimum = YES;
-            self.statusLabel.text = @"Поверните iPhone в альбомную ориентацию для комфортного просмотра Twitch.";
+            self.statusLabel.text = @"Открой полноэкранный режим, чтобы увеличить видео Twitch.";
         } else if ([event isEqualToString:@"LAYOUT_OK"]) {
             self.playerViewportBelowTwitchMinimum = NO;
             if (self.playerReady) {
@@ -662,7 +663,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             [self applyFallbackUI:NO];
             self.retryButton.hidden = YES;
             self.statusLabel.text = self.playerViewportBelowTwitchMinimum
-                ? @"Поверните iPhone в альбомную ориентацию для комфортного просмотра Twitch."
+                ? @"Открой полноэкранный режим, чтобы увеличить видео Twitch."
                 : @"Плеер Twitch готов. Нажми Play для запуска эфира.";
             [self.loadingIndicator stopAnimating];
             [self.playButton setTitle:(self.isPlaying ? @"■" : @"▶") forState:UIControlStateNormal];
@@ -676,7 +677,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             if ([event isEqualToString:@"PLAYING"]) {
                 [self.loadingIndicator stopAnimating];
                 self.statusLabel.text = self.playerViewportBelowTwitchMinimum
-                    ? @"Поверните iPhone в альбомную ориентацию для комфортного просмотра Twitch."
+                    ? @"Открой полноэкранный режим, чтобы увеличить видео Twitch."
                     : @"Трансляция воспроизводится.";
             }
         } else if ([event isEqualToString:@"PAUSE"] || [event isEqualToString:@"ENDED"]) {

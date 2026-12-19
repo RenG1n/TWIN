@@ -266,7 +266,7 @@ require("NSUInteger seekGeneration = self.playerLoadGeneration;" in player and "
 require("width:400,height:300" in player_page and "width:400px;height:300px" in player_page, "Twitch embed must keep its documented internal 400x300 viewport")
 require("function fitPlayer()" in player_page and "window.addEventListener('resize',fitPlayer)" in player_page, "hosted Twitch embed size must update on device orientation changes")
 require("var scale=Math.min(1,width/400,height/300);" in player_page and "width:400px;height:300px" in player_page and "box.style.transform='translate(-50%,-50%) scale('+scale+')';" in player_page, "Twitch embed must retain its internal 400x300 CSS dimensions while fitting its visual presentation to a narrow iPhone viewport")
-require("LAYOUT_SMALL" in player_page and "LAYOUT_OK" in player_page and "Поверните iPhone в альбомную ориентацию для комфортного просмотра Twitch." in player, "narrow iPhone viewports must clearly recommend landscape orientation for the Twitch embed minimum")
+require("LAYOUT_SMALL" in player_page and "LAYOUT_OK" in player_page and "Открой полноэкранный режим, чтобы увеличить видео Twitch." in player, "narrow iPhone viewports must clearly recommend landscape orientation for the Twitch embed minimum")
 require("viewDidLayoutSubviews" in player and "self.view.bounds.size" in player and "viewportSize.width < 400.0" in player, "UIKit must detect the physical narrow viewport even when WKWebView reports a wider CSS viewport")
 
 require("configuration.allowsInlineMediaPlayback = YES" in player, "TWIN custom player must support inline rectangular playback")
