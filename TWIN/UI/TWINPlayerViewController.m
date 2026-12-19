@@ -19,6 +19,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 #import "TWINEngineVideoView.h"
 #import "TWINLegacyTwitchEmbedFactory.h"
 #import "TWINLegacyTwitchEmbedBridge.h"
+#import "TWINLegacyTwitchEmbedNavigationPolicy.h"
 #import "../Services/TWINTwitchAPIClient.h"
 #import <WebKit/WebKit.h>
 
@@ -1630,8 +1631,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     (void)configuration;
     (void)navigationAction;
     (void)windowFeatures;
-    // A target=_blank link must not replace TWIN's active video document.
-    // Twitch playback does not require opening an additional WebView.
+    // Never allow target=_blank to replace the active video document.
     return nil;
 }
 
@@ -1641,25 +1641,13 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         decisionHandler(WKNavigationActionPolicyCancel);
         return;
     }
-    NSString *scheme = navigationAction.request.URL.scheme.lowercaseString;
-    NSURL *destinationURL = navigationAction.request.URL;
-    BOOL allowed = [scheme isEqualToString:@"https"];
-    WKFrameInfo *targetFrame = navigationAction.targetFrame;
-    BOOL isMainFrame = targetFrame && targetFrame.isMainFrame;
-    BOOL isInitialHTMLNavigation = self.allowingInitialHTMLNavigation &&
-        isMainFrame && navigationAction.navigationType == WKNavigationTypeOther;
-    if (isInitialHTMLNavigation) self.allowingInitialHTMLNavigation = NO;
-    if (!targetFrame || isMainFrame) {
-        // The player is hosted on HTTPS GitHub Pages so Twitch sees a real
-        // HTTPS ancestor origin in WKWebView. Keep top-level navigation pinned
-        // to that host; Twitch's own player remains a permitted HTTPS subframe.
-        BOOL isLocalWrapper = [scheme isEqualToString:@"https"] &&
-            [destinationURL.host.lowercaseString isEqualToString:@"reng1n.github.io"];
-        BOOL isSyntheticInitialLoad = isInitialHTMLNavigation &&
-            (scheme.length == 0 || [scheme isEqualToString:@"about"]);
-        allowed = isLocalWrapper || isSyntheticInitialLoad;
-    }
-    decisionHandler(allowed ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
+    BOOL consumedInitialHTMLLoad = NO;
+    WKNavigationActionPolicy policy =
+        [TWINLegacyTwitchEmbedNavigationPolicy policyForNavigationAction:navigationAction
+                                             allowingInitialHTMLLoad:self.allowingInitialHTMLNavigation
+                                              consumedInitialHTMLLoad:&consumedInitialHTMLLoad];
+    if (consumedInitialHTMLLoad) self.allowingInitialHTMLNavigation = NO;
+    decisionHandler(policy);
 }
 
 - (void)webView:(WKWebView *)webView didStartProvisionalNavigation:(WKNavigation *)navigation {
