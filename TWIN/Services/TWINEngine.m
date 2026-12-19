@@ -32,7 +32,7 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
 - (void)removeRemoteControls;
 - (void)updateNowPlayingInfo;
 - (void)startNowPlayingTimeObserver;
-- (void)attemptAutomaticRecoveryForItem:(AVPlayerItem *)item;
+- (void)attemptAutomaticRecoveryForItem:(AVPlayerItem *)item error:(NSError *)error;
 - (void)registerRemoteCommand:(MPRemoteCommand *)command handler:(MPRemoteCommandHandlerStatus (^)(MPRemoteCommandEvent *event))handler;
 @end
 
@@ -112,7 +112,7 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
             if (!failure) failure = newItem.error ?: [NSError errorWithDomain:TWINEngineErrorDomain
                 code:3 userInfo:@{NSLocalizedDescriptionKey: @"Поток оборвался во время воспроизведения."}];
             [strongSelf cancelBufferingTimeout];
-            [strongSelf failWithError:failure];
+            [strongSelf attemptAutomaticRecoveryForItem:newItem error:failure];
         }];
     [self.notificationObservers addObject:failed];
 
@@ -188,7 +188,7 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
             } else if (observedItem.status == AVPlayerItemStatusFailed) {
                 NSError *failure = observedItem.error ?: [NSError errorWithDomain:TWINEngineErrorDomain
                     code:2 userInfo:@{NSLocalizedDescriptionKey: @"Не удалось подготовить видеопоток."}];
-                [self failWithError:failure];
+                [self attemptAutomaticRecoveryForItem:observedItem error:failure];
             }
         });
         return;
@@ -242,46 +242,51 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
             strongSelf.bufferingGeneration != generation ||
             strongSelf.state != TWINEngineStateBuffering) return;
         strongSelf.bufferingTimeoutScheduled = NO;
-        [strongSelf attemptAutomaticRecoveryForItem:item];
+        NSError *timeoutError = [NSError errorWithDomain:TWINEngineErrorDomain code:7
+            userInfo:@{NSLocalizedDescriptionKey:
+                @"Поток не восстановился после 30 секунд буферизации. Выполняем переподключение…"}];
+        [strongSelf attemptAutomaticRecoveryForItem:item error:timeoutError];
     });
 }
 
-- (void)attemptAutomaticRecoveryForItem:(AVPlayerItem *)item {
-    if (!item || self.item != item || self.state != TWINEngineStateBuffering) return;
+- (void)attemptAutomaticRecoveryForItem:(AVPlayerItem *)item error:(NSError *)error {
+    if (!item || self.item != item ||
+        self.state == TWINEngineStatePaused ||
+        self.state == TWINEngineStateEnded ||
+        self.state == TWINEngineStateFailed ||
+        self.state == TWINEngineStateIdle) return;
 
+    NSError *terminalError = error ?: [NSError errorWithDomain:TWINEngineErrorDomain code:3
+        userInfo:@{NSLocalizedDescriptionKey: @"AVPlayer сообщил об ошибке воспроизведения."}];
     if (self.automaticRecoveryAttempts >= TWINEngineMaximumAutomaticRecoveryAttempts) {
-        NSError *timeoutError = [NSError errorWithDomain:TWINEngineErrorDomain code:7
-            userInfo:@{NSLocalizedDescriptionKey:
-                @"Поток не восстановился после двух автоматических переподключений. Проверь сеть и повтори подключение вручную."}];
-        [self failWithError:timeoutError];
+        [self failWithError:terminalError];
         return;
     }
 
     NSURL *URL = [self.sourceURL copy];
     if (!URL) {
-        NSError *sourceError = [NSError errorWithDomain:TWINEngineErrorDomain code:6
-            userInfo:@{NSLocalizedDescriptionKey: @"Нет сохранённого источника для автоматического переподключения."}];
-        [self failWithError:sourceError];
+        [self failWithError:terminalError];
         return;
     }
 
+    // Do not autoplay a source that failed before the user pressed Play.
+    BOOL shouldResume = (self.state == TWINEngineStatePlaying ||
+                         self.state == TWINEngineStateBuffering);
     NSUInteger nextAttempt = self.automaticRecoveryAttempts + 1;
     self.automaticRecoveryAttempts = nextAttempt;
-    self.resumeAfterAutomaticRecovery = YES;
+    self.resumeAfterAutomaticRecovery = shouldResume;
 
     NSError *reloadError = nil;
     if (![self loadHLSURL:URL error:&reloadError]) {
         self.automaticRecoveryAttempts = nextAttempt;
         self.resumeAfterAutomaticRecovery = NO;
-        NSError *failure = reloadError ?: [NSError errorWithDomain:TWINEngineErrorDomain code:7
-            userInfo:@{NSLocalizedDescriptionKey: @"Не удалось автоматически переподключить HLS-поток."}];
-        [self failWithError:failure];
+        [self failWithError:reloadError ?: terminalError];
         return;
     }
 
     // loadHLSURL: preserves these flags for the same source while replacing the old item.
     self.automaticRecoveryAttempts = nextAttempt;
-    self.resumeAfterAutomaticRecovery = YES;
+    self.resumeAfterAutomaticRecovery = shouldResume;
 }
 
 - (BOOL)retryCurrentStream:(NSError **)error {

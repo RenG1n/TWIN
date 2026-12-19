@@ -430,9 +430,10 @@ require("self.miniPlayerNativeVideoView.player = nil;" in root and "[self.miniPl
 
 require("TWINEngineBufferingTimeout = 30.0" in engine_source and "scheduleBufferingTimeoutForItem:" in engine_source and "cancelBufferingTimeout" in engine_source, "native engine must time out a prolonged stall and cancel stale buffering timers after recovery")
 require("TWINEngineMaximumAutomaticRecoveryAttempts = 2" in engine_source, "native HLS automatic recovery must have a strict two-attempt limit")
-require("attemptAutomaticRecoveryForItem:" in engine_source and "[strongSelf attemptAutomaticRecoveryForItem:item]" in engine_source, "a 30-second stall must trigger the bounded automatic recovery path")
+require("attemptAutomaticRecoveryForItem:" in engine_source and "[strongSelf attemptAutomaticRecoveryForItem:item error:timeoutError]" in engine_source, "a 30-second stall must trigger the bounded automatic recovery path")
+require("[strongSelf attemptAutomaticRecoveryForItem:newItem error:failure]" in engine_source and "[self attemptAutomaticRecoveryForItem:observedItem error:failure]" in engine_source, "AVPlayer playback and preparation failures must use the same bounded recovery path")
 require("isSameSource" in engine_source and "recoveryAttempts" in engine_source and "shouldResumeAfterRecovery" in engine_source, "same-source recovery must preserve its retry budget and previous playback intent across item replacement")
-require("if (shouldResume) [self play];" in engine_source and "self.automaticRecoveryAttempts = 0;" in engine_source, "the engine must resume after recovery only when requested and reset the budget after successful playback")
+require("if (shouldResume) [self play];" in engine_source and "BOOL shouldResume = (self.state == TWINEngineStatePlaying" in engine_source and "self.automaticRecoveryAttempts = 0;" in engine_source, "the engine must resume only when playback was previously requested and reset the budget after successful playback")
 require("self.resumeAfterAutomaticRecovery = NO;" in engine_source.split("- (void)pause", 1)[1].split("- (void)stop", 1)[0], "a user pause must cancel pending automatic resume");
 
 require("UIActivityIndicatorView" in engine_demo and "self.loadingIndicator startAnimating" in engine_demo and "self.loadingIndicator stopAnimating" in engine_demo, "engine test screen must show and stop its video loading indicator with engine state")
