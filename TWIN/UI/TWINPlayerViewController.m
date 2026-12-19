@@ -42,7 +42,6 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 @property (nonatomic, strong) UIButton *chatButton;
 @property (nonatomic, strong) UIButton *vodButton;
 @property (nonatomic, strong) UIButton *playButton;
-@property (nonatomic, strong) UIButton *stopButton;
 @property (nonatomic, strong) UIButton *settingsButton;
 @property (nonatomic, strong) UISlider *timelineSlider;
 @property (nonatomic, strong) UILabel *timeLabel;
@@ -51,12 +50,15 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 @property (nonatomic, strong) TWINWeakScriptMessageHandler *scriptMessageHandler;
 @property (nonatomic, assign) BOOL playerReady;
 @property (nonatomic, assign) BOOL fallbackMode;
+@property (nonatomic, assign) BOOL fallbackPlaybackRequested;
 @property (nonatomic, assign) BOOL playbackCommandInProgress;
 @property (nonatomic, assign) NSUInteger playerLoadGeneration;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *webViewConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *controlPanelConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *controlPanelInternalConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *playButtonConstraints;
+@property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenButtonConstraints;
+@property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenButtonFullscreenConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenPlayButtonConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenConstraints;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenControlConstraints;
@@ -197,15 +199,6 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     [self.settingsButton addTarget:self action:@selector(showQualitySettings) forControlEvents:UIControlEventTouchUpInside];
     [self.controlPanel addSubview:self.settingsButton];
 
-    self.stopButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    self.stopButton.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.stopButton setTitle:@"■" forState:UIControlStateNormal];
-    [self.stopButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    self.stopButton.titleLabel.font = [UIFont systemFontOfSize:18.0 weight:UIFontWeightBold];
-    self.stopButton.accessibilityLabel = @"Остановить";
-    [self.stopButton addTarget:self action:@selector(stopPlayback) forControlEvents:UIControlEventTouchUpInside];
-    self.stopButton.hidden = YES;
-
     self.timeLabel = [[UILabel alloc] initWithFrame:CGRectZero];
     self.timeLabel.translatesAutoresizingMaskIntoConstraints = NO;
     self.timeLabel.text = @"LIVE";
@@ -234,14 +227,16 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     [self.fullscreenButton setTitle:@"⛶" forState:UIControlStateNormal];
     [self.fullscreenButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     self.fullscreenButton.titleLabel.font = [UIFont systemFontOfSize:24.0 weight:UIFontWeightMedium];
+    self.fullscreenButton.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.58];
+    self.fullscreenButton.layer.cornerRadius = 20.0;
+    self.fullscreenButton.layer.masksToBounds = YES;
     self.fullscreenButton.accessibilityLabel = @"Развернуть интерфейс TWIN";
-    self.fullscreenButton.accessibilityHint = @"Разворачивает интерфейс TWIN. Для системного медиаплеера iOS используйте значок полного экрана внутри видео Twitch.";
+    self.fullscreenButton.accessibilityHint = @"Разворачивает видео на весь экран. На iOS 12 для поворота устройства используй системный автоповорот.";
     [self.fullscreenButton addTarget:self action:@selector(toggleFullscreen) forControlEvents:UIControlEventTouchUpInside];
+    [self.videoSurface addSubview:self.fullscreenButton];
 
-    [self.controlPanel addSubview:self.stopButton];
     [self.controlPanel addSubview:self.timeLabel];
     [self.controlPanel addSubview:self.timelineSlider];
-    [self.controlPanel addSubview:self.fullscreenButton];
 
     self.chatButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.chatButton.translatesAutoresizingMaskIntoConstraints = NO;
@@ -365,14 +360,10 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         [self.timelineSlider.leadingAnchor constraintEqualToAnchor:self.timeLabel.trailingAnchor constant:5.0],
         [self.timelineSlider.trailingAnchor constraintEqualToAnchor:self.settingsButton.leadingAnchor constant:-5.0],
         [self.timelineSlider.centerYAnchor constraintEqualToAnchor:self.controlPanel.centerYAnchor],
-        [self.settingsButton.trailingAnchor constraintEqualToAnchor:self.fullscreenButton.leadingAnchor constant:-3.0],
+        [self.settingsButton.trailingAnchor constraintEqualToAnchor:self.controlPanel.trailingAnchor constant:-5.0],
         [self.settingsButton.centerYAnchor constraintEqualToAnchor:self.controlPanel.centerYAnchor],
         [self.settingsButton.widthAnchor constraintEqualToConstant:30.0],
-        [self.settingsButton.heightAnchor constraintEqualToConstant:34.0],
-        [self.fullscreenButton.trailingAnchor constraintEqualToAnchor:self.controlPanel.trailingAnchor constant:-3.0],
-        [self.fullscreenButton.centerYAnchor constraintEqualToAnchor:self.controlPanel.centerYAnchor],
-        [self.fullscreenButton.widthAnchor constraintEqualToConstant:30.0],
-        [self.fullscreenButton.heightAnchor constraintEqualToConstant:34.0]
+        [self.settingsButton.heightAnchor constraintEqualToConstant:34.0]
     ];
     self.playButtonConstraints = @[
         [self.playButton.centerXAnchor constraintEqualToAnchor:self.videoSurface.centerXAnchor],
@@ -380,10 +371,17 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         [self.playButton.widthAnchor constraintEqualToConstant:64.0],
         [self.playButton.heightAnchor constraintEqualToConstant:64.0]
     ];
+    self.fullscreenButtonConstraints = @[
+        [self.fullscreenButton.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor constant:-8.0],
+        [self.fullscreenButton.bottomAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor constant:-8.0],
+        [self.fullscreenButton.widthAnchor constraintEqualToConstant:40.0],
+        [self.fullscreenButton.heightAnchor constraintEqualToConstant:40.0]
+    ];
     [NSLayoutConstraint activateConstraints:self.webViewConstraints];
     [NSLayoutConstraint activateConstraints:self.controlPanelConstraints];
     [NSLayoutConstraint activateConstraints:self.controlPanelInternalConstraints];
     [NSLayoutConstraint activateConstraints:self.playButtonConstraints];
+    [NSLayoutConstraint activateConstraints:self.fullscreenButtonConstraints];
 }
 
 - (void)toggleFullscreen {
@@ -397,6 +395,8 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         [self.controlPanel removeFromSuperview];
         [self.playButton removeFromSuperview];
         [NSLayoutConstraint deactivateConstraints:self.playButtonConstraints];
+        [NSLayoutConstraint deactivateConstraints:self.fullscreenButtonConstraints];
+        [self.fullscreenButton removeFromSuperview];
 
         self.fullscreenSurface = [[UIView alloc] initWithFrame:CGRectZero];
         self.fullscreenSurface.translatesAutoresizingMaskIntoConstraints = NO;
@@ -405,6 +405,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         [self.fullscreenSurface addSubview:self.webView];
         [self.fullscreenSurface addSubview:self.controlPanel];
         [self.fullscreenSurface addSubview:self.playButton];
+        [self.fullscreenSurface addSubview:self.fullscreenButton];
 
         CGSize fullscreenPlayerSize = [self fullscreenPlayerSizeForContainerSize:self.view.bounds.size];
         self.fullscreenWebViewWidthConstraint = [self.webView.widthAnchor constraintEqualToConstant:fullscreenPlayerSize.width];
@@ -432,9 +433,16 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             [self.playButton.widthAnchor constraintEqualToConstant:64.0],
             [self.playButton.heightAnchor constraintEqualToConstant:64.0]
         ];
+        self.fullscreenButtonFullscreenConstraints = @[
+            [self.fullscreenButton.trailingAnchor constraintEqualToAnchor:self.webView.trailingAnchor constant:-8.0],
+            [self.fullscreenButton.bottomAnchor constraintEqualToAnchor:self.webView.bottomAnchor constant:-8.0],
+            [self.fullscreenButton.widthAnchor constraintEqualToConstant:40.0],
+            [self.fullscreenButton.heightAnchor constraintEqualToConstant:40.0]
+        ];
         [NSLayoutConstraint activateConstraints:self.fullscreenConstraints];
         [NSLayoutConstraint activateConstraints:self.fullscreenControlConstraints];
         [NSLayoutConstraint activateConstraints:self.fullscreenPlayButtonConstraints];
+        [NSLayoutConstraint activateConstraints:self.fullscreenButtonFullscreenConstraints];
         self.fullscreenSurface.layer.zPosition = 1000.0;
         self.view.backgroundColor = [UIColor blackColor];
         self.statusLabel.hidden = YES;
@@ -448,6 +456,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         [NSLayoutConstraint deactivateConstraints:self.fullscreenConstraints];
         [NSLayoutConstraint deactivateConstraints:self.fullscreenControlConstraints];
         [NSLayoutConstraint deactivateConstraints:self.fullscreenPlayButtonConstraints];
+        [NSLayoutConstraint deactivateConstraints:self.fullscreenButtonFullscreenConstraints];
         [self.webView removeFromSuperview];
         [self.controlPanel removeFromSuperview];
         [self.fullscreenSurface removeFromSuperview];
@@ -455,9 +464,11 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 
         [self.videoSurface addSubview:self.webView];
         [self.videoSurface addSubview:self.playButton];
+        [self.videoSurface addSubview:self.fullscreenButton];
         [self.view addSubview:self.controlPanel];
         [NSLayoutConstraint activateConstraints:self.webViewConstraints];
         [NSLayoutConstraint activateConstraints:self.controlPanelConstraints];
+        [NSLayoutConstraint activateConstraints:self.fullscreenButtonConstraints];
         self.view.backgroundColor = TWINColorBackground();
         self.statusLabel.hidden = NO;
         self.miniPlayerButton.hidden = NO;
@@ -478,6 +489,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         : @"Разворачивает интерфейс TWIN. Для системного медиаплеера iOS используйте значок полного экрана внутри видео Twitch.";
     [self setNeedsStatusBarAppearanceUpdate];
     [self.view setNeedsLayout];
+    [UIViewController attemptRotationToDeviceOrientation];
 }
 
 - (CGSize)fullscreenPlayerSizeForContainerSize:(CGSize)containerSize {
@@ -579,14 +591,14 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
                 ? @"Поверните iPhone в альбомную ориентацию для комфортного просмотра Twitch."
                 : @"Плеер Twitch готов. Нажми Play для запуска эфира.";
             [self.loadingIndicator stopAnimating];
-            [self.playButton setTitle:(self.isPlaying ? @"Ⅱ" : @"▶") forState:UIControlStateNormal];
-            self.playButton.accessibilityLabel = self.isPlaying ? @"Пауза" : @"Воспроизвести";
+            [self.playButton setTitle:(self.isPlaying ? @"■" : @"▶") forState:UIControlStateNormal];
+            self.playButton.accessibilityLabel = self.isPlaying ? @"Остановить трансляцию" : @"Воспроизвести";
             self.playButton.enabled = YES;
         } else if ([event isEqualToString:@"PLAY"] || [event isEqualToString:@"PLAYING"]) {
             self.isPlaying = YES;
             self.playButton.enabled = YES;
-            [self.playButton setTitle:@"Ⅱ" forState:UIControlStateNormal];
-            self.playButton.accessibilityLabel = @"Пауза";
+            [self.playButton setTitle:@"■" forState:UIControlStateNormal];
+            self.playButton.accessibilityLabel = @"Остановить трансляцию";
             if ([event isEqualToString:@"PLAYING"]) {
                 [self.loadingIndicator stopAnimating];
                 self.statusLabel.text = self.playerViewportBelowTwitchMinimum
@@ -623,12 +635,11 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         } else if ([event isEqualToString:@"PLAYER_FALLBACK_READY"]) {
             self.playerReady = NO;
             self.fallbackMode = YES;
+            self.fallbackPlaybackRequested = NO;
             self.isPlaying = NO;
             [self.loadingIndicator stopAnimating];
             self.retryButton.hidden = YES;
             self.playButton.enabled = YES;
-            self.stopButton.enabled = NO;
-            self.stopButton.hidden = YES;
             self.settingsButton.enabled = NO;
             self.timelineSlider.enabled = NO;
             [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
@@ -672,7 +683,6 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             self.isPlaying = NO;
             self.playbackCommandInProgress = NO;
             self.playButton.enabled = YES;
-            self.stopButton.enabled = YES;
             [self.loadingIndicator stopAnimating];
             self.statusLabel.text = @"Не удалось восстановить видеоплеер Twitch. Нажми «Повторить загрузку».";
             self.retryButton.hidden = NO;
@@ -688,8 +698,8 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         NSArray *qualities = [state[@"qualities"] isKindOfClass:[NSArray class]] ? state[@"qualities"] : @[];
         self.availableQualities = qualities;
         NSString *quality = [state[@"quality"] isKindOfClass:[NSString class]] ? state[@"quality"] : @"";
-        [self.playButton setTitle:(self.isPlaying ? @"Ⅱ" : @"▶") forState:UIControlStateNormal];
-        self.playButton.accessibilityLabel = self.isPlaying ? @"Пауза" : @"Воспроизвести";
+        [self.playButton setTitle:(self.isPlaying ? @"■" : @"▶") forState:UIControlStateNormal];
+        self.playButton.accessibilityLabel = self.isPlaying ? @"Остановить трансляцию" : @"Воспроизвести";
         self.timelineSlider.hidden = !self.isVOD;
         self.timelineSlider.enabled = self.isVOD && self.playbackDuration > 0.0;
         if (!self.isSeeking) {
@@ -717,10 +727,12 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     if (!self.webView || self.playbackCommandInProgress) return;
 
     if (self.fallbackMode) {
-        BOOL requestedPlaying = !self.isPlaying;
-        NSString *script = [NSString stringWithFormat:
-            @"if(typeof window.twinFallbackSetPlayback!=='function'){throw new Error('Fallback control is unavailable');}window.twinFallbackSetPlayback(%@);true;",
-            requestedPlaying ? @"true" : @"false"];
+        if (self.fallbackPlaybackRequested) {
+            [self stopPlayback];
+            return;
+        }
+
+        NSString *script = @"if(typeof window.twinFallbackSetPlayback!=='function'){throw new Error('Fallback control is unavailable');}window.twinFallbackSetPlayback(true);true;";
         self.playbackCommandInProgress = YES;
         self.playButton.enabled = NO;
         NSUInteger commandGeneration = self.playerLoadGeneration;
@@ -733,15 +745,16 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
                 self.playbackCommandInProgress = NO;
                 self.playButton.enabled = YES;
                 if (error || result == nil) {
-                    self.statusLabel.text = [NSString stringWithFormat:@"Не удалось отправить команду Twitch: %@", error.localizedDescription ?: @"резервный плеер не ответил"];
+                    self.statusLabel.text = [NSString stringWithFormat:@"Не удалось отправить запрос запуска Twitch: %@", error.localizedDescription ?: @"резервный плеер не ответил"];
                     return;
                 }
-                self.isPlaying = requestedPlaying;
-                [self.playButton setTitle:(requestedPlaying ? @"■" : @"▶") forState:UIControlStateNormal];
-                self.playButton.accessibilityLabel = requestedPlaying ? @"Остановить трансляцию" : @"Запустить трансляцию";
-                self.statusLabel.text = requestedPlaying
-                    ? @"Запрос запуска отправлен. Если Twitch не начал воспроизведение автоматически, нажми Play внутри видео."
-                    : @"Отправлен запрос остановки. Состояние видео сброшено через перезагрузку Twitch iframe.";
+                // The fallback iframe has no cross-origin playback API. This is
+                // only a launch request; Twitch may still require its own in-frame
+                // Play tap on iOS. The Stop state reloads the iframe to end playback.
+                self.fallbackPlaybackRequested = YES;
+                [self.playButton setTitle:@"■" forState:UIControlStateNormal];
+                self.playButton.accessibilityLabel = @"Остановить трансляцию";
+                self.statusLabel.text = @"Запрос запуска отправлен. Если видео не стартовало, нажми Play внутри самого плеера Twitch.";
             });
         }];
         return;
@@ -751,9 +764,12 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         self.statusLabel.text = @"Плеер Twitch ещё загружается. Подожди немного.";
         return;
     }
+    if (self.isPlaying) {
+        [self stopPlayback];
+        return;
+    }
 
-    NSString *method = self.isPlaying ? @"pause" : @"play";
-    NSString *script = [NSString stringWithFormat:@"if(!window.twinPlayerReady||!window.twinPlayer){throw new Error('Twitch player is not ready');}window.twinPlayer.%@();true;", method];
+    NSString *script = @"if(!window.twinPlayerReady||!window.twinPlayer){throw new Error('Twitch player is not ready');}window.twinPlayer.play();true;";
     self.playbackCommandInProgress = YES;
     self.playButton.enabled = NO;
     NSUInteger commandGeneration = self.playerLoadGeneration;
@@ -766,7 +782,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             self.playbackCommandInProgress = NO;
             self.playButton.enabled = YES;
             if (error) {
-                self.statusLabel.text = [NSString stringWithFormat:@"Twitch не принял команду %@: %@", method, error.localizedDescription ?: @"ошибка"];
+                self.statusLabel.text = [NSString stringWithFormat:@"Twitch не принял команду Play: %@", error.localizedDescription ?: @"ошибка"];
                 [self refreshPlaybackState];
                 return;
             }
@@ -778,12 +794,41 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (void)stopPlayback {
-    if (!self.webView || !self.playerReady || self.playbackCommandInProgress) return;
+    if (!self.webView || self.playbackCommandInProgress) return;
+
+    if (self.fallbackMode) {
+        NSString *script = @"if(typeof window.twinFallbackSetPlayback!=='function'){throw new Error('Fallback control is unavailable');}window.twinFallbackSetPlayback(false);true;";
+        self.playbackCommandInProgress = YES;
+        self.playButton.enabled = NO;
+        NSUInteger commandGeneration = self.playerLoadGeneration;
+        __weak WKWebView *weakWebView = self.webView;
+        __weak typeof(self) weakSelf = self;
+        [self.webView evaluateJavaScript:script completionHandler:^(id result, NSError *error) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                __strong typeof(weakSelf) self = weakSelf;
+                if (![self isCurrentPlayerGeneration:commandGeneration webView:weakWebView]) return;
+                self.playbackCommandInProgress = NO;
+                self.playButton.enabled = YES;
+                if (error || result == nil) {
+                    self.statusLabel.text = [NSString stringWithFormat:@"Не удалось остановить Twitch: %@", error.localizedDescription ?: @"резервный плеер не ответил"];
+                    return;
+                }
+                self.fallbackPlaybackRequested = NO;
+                self.isPlaying = NO;
+                [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
+                self.playButton.accessibilityLabel = @"Воспроизвести";
+                self.statusLabel.text = @"Воспроизведение остановлено перезагрузкой Twitch iframe.";
+            });
+        }];
+        return;
+    }
+
+    if (!self.playerReady) return;
     NSString *script = self.isVOD
         ? @"if(!window.twinPlayer){throw new Error('Twitch player is not ready');}window.twinPlayer.pause();window.twinPlayer.seek(0);true;"
         : @"if(!window.twinPlayer){throw new Error('Twitch player is not ready');}window.twinPlayer.pause();true;";
     self.playbackCommandInProgress = YES;
-    self.stopButton.enabled = NO;
+    self.playButton.enabled = NO;
     NSUInteger commandGeneration = self.playerLoadGeneration;
     __weak WKWebView *weakWebView = self.webView;
     __weak typeof(self) weakSelf = self;
@@ -792,7 +837,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             __strong typeof(weakSelf) self = weakSelf;
             if (![self isCurrentPlayerGeneration:commandGeneration webView:weakWebView]) return;
             self.playbackCommandInProgress = NO;
-            self.stopButton.enabled = YES;
+            self.playButton.enabled = YES;
             if (error) {
                 self.statusLabel.text = [NSString stringWithFormat:@"Не удалось остановить видео: %@", error.localizedDescription ?: @"ошибка"];
                 return;
@@ -948,9 +993,10 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     }
     self.retryButton.hidden = YES;
     self.playerReady = NO;
+    self.fallbackMode = NO;
+    self.fallbackPlaybackRequested = NO;
     self.playbackCommandInProgress = NO;
     self.playButton.enabled = YES;
-    self.stopButton.enabled = YES;
     self.isPlaying = NO;
     self.isVOD = self.videoID.length > 0;
     self.availableQualities = @[];
@@ -1076,6 +1122,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.playerReady = NO;
     self.playbackCommandInProgress = NO;
     self.isPlaying = NO;
+    self.fallbackPlaybackRequested = NO;
     self.retryButton.hidden = YES;
     [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
     self.playButton.accessibilityLabel = @"Воспроизвести";
@@ -1220,7 +1267,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (UIInterfaceOrientationMask)supportedInterfaceOrientations {
-    return UIInterfaceOrientationMaskAllButUpsideDown;
+    return self.isFullscreen ? UIInterfaceOrientationMaskLandscape : UIInterfaceOrientationMaskAllButUpsideDown;
 }
 
 - (BOOL)prefersStatusBarHidden {
@@ -1236,6 +1283,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         if (self.isFullscreen) {
             [NSLayoutConstraint deactivateConstraints:self.fullscreenConstraints];
             [NSLayoutConstraint deactivateConstraints:self.fullscreenControlConstraints];
+            [NSLayoutConstraint deactivateConstraints:self.fullscreenButtonFullscreenConstraints];
         }
         [self removePlayerScriptBridge];
         self.webView.navigationDelegate = nil;
