@@ -446,7 +446,7 @@ require("changePlaybackPositionCommand" in engine_remote and "positionEvent.posi
 require("addPeriodicTimeObserverForInterval" in engine_remote and "removeTimeObserver" in engine_remote, "Now Playing elapsed time observer must be created and removed with the player lifecycle")
 require("removeTarget:" in engine_remote and "wasEnabled" in engine_remote and "previousNowPlayingInfo" in engine_remote, "remote commands and previous Now Playing state must be restored when TWIN stops")
 require("setNowPlayingTitle:" in engine_remote_header and "setNowPlayingTitle:self.channelName" in player, "shared HLS player must set a user-facing Now Playing title")
-require("UIBackgroundModes" in info and '"audio"' in info, "TWIN must declare background audio for native HLS playback")
+require("audio" in info.get("UIBackgroundModes", []), "TWIN must declare background audio for native HLS playback")
 release_workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
 version = info.get("CFBundleShortVersionString", "")
 require(version == "0.2.1", "marketing version must be TWIN 0.2.1")
