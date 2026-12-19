@@ -63,27 +63,17 @@ jobs:
           print("PASS: verified TWIN 0.2.1 (build 7) IPA.")
           PY
 
-      - name: Publish or update TWIN v0.2.1 Beta 5
+      - name: Publish TWIN v0.2.1 Beta 6
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: v0.2.1-beta5
           TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          NOTES="TWIN v0.2.1 Beta 5 (version 0.2.1, build 7) for iPhone 6 / iOS 12.5.8.
+          NOTES="TWIN v0.2.1 Beta 6 (version 0.2.1, build 7) for iPhone 6 / iOS 12.5.8.
 
-          Includes Twitch player startup diagnostics, local error history, and staged account, stream, hosted player endpoint, and read-only chat checks. Includes a direct Twitch iframe fallback when the JavaScript Embed SDK cannot load.
+          Updates the player UI with a single centered Play/Stop button and a fullscreen control over the lower-right corner of the video. When the Twitch Embed SDK is available, TWIN's Play and Stop controls call the official player API. If the SDK cannot load and TWIN falls back to the cross-origin Twitch iframe, TWIN exposes the iframe's own playback controls instead of showing a non-functional custom Play button. The fullscreen view requests landscape orientation; on iOS 12 the user may need to enable rotation lock-off and turn the device physically.
 
-          Important: a successful endpoint check does not guarantee that video playback works on physical iOS 12 hardware. The IPA is unsigned; installation on a non-jailbroken iPhone requires valid Apple signing and provisioning."
+          Includes Twitch player startup diagnostics, local error history, and staged account, stream, hosted player endpoint, and read-only chat checks. Playback still needs confirmation on a physical iPhone 6 running iOS 12.5.8. The IPA is unsigned; installation on a non-jailbroken iPhone requires valid Apple signing and provisioning."
 
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            TAG_SHA="$(git rev-list -n 1 "$RELEASE_TAG")"
-            if [ "$TAG_SHA" != "$TARGET_SHA" ]; then
-              echo "The existing release asset is pinned to $TAG_SHA; this build is $TARGET_SHA. Updating release metadata only and preserving the previously verified IPA."
-              gh release edit "$RELEASE_TAG" --title "TWIN v0.2.1 Beta 5" --notes "$NOTES" --prerelease
-              exit 0
-            fi
-            gh release upload "$RELEASE_TAG" "$TWIN_IPA_PATH" --clobber
-            gh release edit "$RELEASE_TAG" --title "TWIN v0.2.1 Beta 5" --notes "$NOTES" --prerelease
-          else
-            gh release create "$RELEASE_TAG" "$TWIN_IPA_PATH" --target "$TARGET_SHA" --title "TWIN v0.2.1 Beta 5" --prerelease --notes "$NOTES"
-          fi
+          RELEASE_TAG="v0.2.1-beta6"
+          gh release create "$RELEASE_TAG" "$TWIN_IPA_PATH" --target "$TARGET_SHA" --title "TWIN v0.2.1 Beta 6" --prerelease --notes "$NOTES"
