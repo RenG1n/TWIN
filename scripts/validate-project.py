@@ -402,7 +402,7 @@ require("actions/upload-artifact@v7.0.2" in (ROOT / ".github" / "workflows" / "i
 release_workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
 version = info.get("CFBundleShortVersionString", "")
 require(version == "0.2.1", "marketing version must be TWIN 0.2.1")
-require(info.get("CFBundleVersion", "") == "7", "build number must be 7 for TWIN v0.2.1 Beta 6")
+require(info.get("CFBundleVersion", "") == "8", "build number must be 8 for TWIN v0.2.1 Beta 7")
 require("workflow_run:" in release_workflow and "TWIN iOS Build" in release_workflow, "release must be triggered by completion of the iOS build workflow")
 require("github.event.workflow_run.conclusion == 'success'" in release_workflow, "release must only run after a successful iOS build")
 require("branches:\n      - main" in release_workflow, "release workflow must only accept main-branch builds")
@@ -420,6 +420,8 @@ require("TWIN v0.2.1 Beta 6" in release_workflow and "TWIN v0.2.1 Beta 5" not in
 print(f"PASS: validated Info.plist, iOS 12 target, {len(objc_files)} Objective-C files, {len(selectors)} selector references, OAuth/chat invariants, and native fullscreen Twitch player configuration.")
 
 require("self.playButton.centerXAnchor constraintEqualToAnchor:self.videoSurface.centerXAnchor" in player and "self.playButton.centerYAnchor constraintEqualToAnchor:self.videoSurface.centerYAnchor" in player and "self.fullscreenButton.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor" in player and "self.fullscreenButton.bottomAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor" in player, "Play/Stop must be centered and fullscreen must sit at the video bottom-right")
+require("#import <SafariServices/SafariServices.h>" in player and "openOfficialTwitchInSafari" in player and "SFSafariViewController" in player and "components.host = @\"www.twitch.tv\"" in player, "player must provide a Safari fallback using only the official HTTPS Twitch channel or VOD URL")
+require("self.safariButton.hidden = YES;" in player and "self.safariButton.hidden = NO;" in player, "Safari fallback button must be hidden in fullscreen and restored on exit")
 require("followedChannelPreviewViews" in screen and "followedStreamsByLogin" in screen and "loadFeedImageFromURL:url intoImageView:preview" in screen, "Following cards must show live Twitch preview thumbnails")
 require("followedChannelLiveLabels" in screen and "● В ЭФИРЕ" in screen, "Following cards must expose a dedicated live badge")
 require("script.onerror=function()" in player_page and "script.onload=function()" in player_page and "SCRIPT_ATTEMPT_TIMEOUT=20000" in player_page and "MAX_SCRIPT_ATTEMPTS=3" in player_page, "hosted Twitch embed script loading must report network failures and use a bounded timeout")
