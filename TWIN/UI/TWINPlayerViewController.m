@@ -1594,6 +1594,9 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.activeNavigation = nil;
     self.playerLoadGeneration++;
     self.playerReady = NO;
+    self.playbackCommandGeneration += 1;
+    self.playbackCommandInProgress = NO;
+    self.playButton.enabled = YES;
     self.timelineSeekGeneration += 1;
     self.isSeeking = NO;
     TWINRecordPlayerError(@"TWIN-P003", error.localizedDescription ?: @"Не удалось загрузить страницу плеера.");
@@ -1607,6 +1610,9 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.activeNavigation = nil;
     self.playerLoadGeneration++;
     self.playerReady = NO;
+    self.playbackCommandGeneration += 1;
+    self.playbackCommandInProgress = NO;
+    self.playButton.enabled = YES;
     self.timelineSeekGeneration += 1;
     self.isSeeking = NO;
     TWINRecordPlayerError(@"TWIN-P004", error.localizedDescription ?: @"Ошибка навигации плеера.");
