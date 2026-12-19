@@ -26,6 +26,7 @@ typedef NS_ENUM(NSInteger, TWINEngineState) {
 @property (nonatomic, strong, readonly, nullable) AVPlayer *player;
 @property (nonatomic, copy, readonly, nullable) NSURL *sourceURL;
 @property (nonatomic, assign, readonly) TWINEngineState state;
+@property (nonatomic, assign, readonly, getter=isPlaybackRequested) BOOL playbackRequested;
 @property (nonatomic, assign, readonly) NSTimeInterval duration;
 @property (nonatomic, assign, readonly) NSTimeInterval currentTime;
 @property (nonatomic, assign, readonly, getter=isLive) BOOL live;
