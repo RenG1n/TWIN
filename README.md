@@ -1,10 +1,12 @@
 # TWIN
 
 ## Current build
-- Latest published release: **TWIN v0.2.1 Beta 5** — version **0.2.1**, build **7**; tag `v0.2.1-beta5`.
-- The next release, **TWIN v0.2.1 Beta 6**, adds a centered Play/Stop button for the official Twitch Embed SDK, a fullscreen control over the video, and honest fallback behavior that exposes Twitch's own controls when the SDK is unavailable. Build and release verification are running through GitHub Actions.
+- Latest published release: **TWIN v0.2.1 Beta 6** — version **0.2.1**, build **7**; tag `v0.2.1-beta6`.
+- Beta 6 adds a centered Play/Stop button for the official Twitch Embed SDK, a fullscreen control over the video, and fallback behavior that exposes Twitch's own controls when the SDK is unavailable.
 - Verified app metadata: bundle ID `com.rengin.twin`, iPhone-only, ARM64, minimum iOS **12.0**.
-- The published Beta 5 IPA remains an archived, verified build; the new Beta 6 binary will be published under a separate tag and will not overwrite it.
+- Beta 6 IPA: **1,151,882 bytes**; SHA-256 `b49159ffecf70513041652bb5d464a1df0468620718a617acbdfca07b9e4b095`.
+- iOS build **#483** and GitHub Release publication run **#107** both succeeded; the published IPA was verified as version 0.2.1, build 7.
+- Beta 5 remains available as an archived, unchanged release.
 - The package is unsigned. Twitch video playback, chat and fullscreen still require hands-on verification on an iPhone 6 running iOS 12.5.8.
 - The beta build includes QR-based Twitch Device Code login and the official Twitch embedded video player. The Home feed supports live preview thumbnails, viewer counts, channel avatars and local favorites. The custom player includes play/pause, stop, a VOD-only seek timeline, Twitch-provided quality selection, a TWIN immersive layout and a mini-player. The Twitch iframe is explicitly granted fullscreen permission (including the legacy WebKit attribute) so its own fullscreen control can request iOS WebKit’s native media presentation where supported. VoiceOver labels cover the player, chat, mini-player and tab controls; the VOD timeline exposes the current position and duration, while live playback announces that seeking is unavailable. Non-interactive embedded mini-player controls are hidden from VoiceOver to avoid dead-end elements. Chat connection attempts now have a 20-second timeout, so a stalled Twitch handshake does not leave the chat in a permanent connecting state; stale timeout callbacks cannot close a newer or already joined session. Helix API requests now use a dedicated ephemeral session with a 20-second inactivity timeout, a 45-second total resource limit, no persistent URL cache and at most four concurrent connections per host. IRC chat setup now fails closed if either TLS stream refuses the peer-name and certificate-chain validation settings; the connection is closed before Twitch credentials are sent. OAuth authorization-code exchange, user lookup, token validation/refresh and QR device-code polling use a separate ephemeral session with the same bounded timeouts, disabled URL caching/cookies and at most two concurrent connections per host. Actual playback, fullscreen and chat still require validation on an iPhone 6 running iOS 12.5.8. OAuth validation rejects non-object JSON before field access and stores only validated string scopes. Authorization-code login, QR Device Code Flow and token refresh share a guarded Keychain token-pair writer that restores the prior pair or clears inconsistent entries if a write fails. QR and PKCE login attempts share a generation guard: a new attempt cancels the previous session, stale authorization/poll/profile responses cannot update the active account, and sign-out invalidates pending login callbacks.
 
@@ -15,8 +17,8 @@ Native Twitch companion client prototype for **iPhone 6 / iOS 12.5.8**.
 ## Project links
 
 - [GitHub repository](https://github.com/RenG1n/TWIN)
-- [TWIN v0.2.1 Beta 5 — archived published IPA](https://github.com/RenG1n/TWIN/releases/tag/v0.2.1-beta5) — earlier verified build; retained unchanged.
-- [TWIN v0.2.1 Beta 6 — upcoming player controls update](https://github.com/RenG1n/TWIN/releases/tag/v0.2.1-beta6) — release is created after the exact successful build completes.
+- [TWIN v0.2.1 Beta 6 — latest published IPA](https://github.com/RenG1n/TWIN/releases/tag/v0.2.1-beta6) — build #483 from commit `e84774adda6cb366fda45505b000bc71b0208945`.
+- [TWIN v0.2.1 Beta 5 — archived published IPA](https://github.com/RenG1n/TWIN/releases/tag/v0.2.1-beta5) — retained unchanged.
 - [TWIN v0.2.1 Beta 2 — archived release](https://github.com/RenG1n/TWIN/releases/tag/v0.2.1-beta2).
 - [Verified iOS build #463](https://github.com/RenG1n/TWIN/actions/runs/50463114769) — successful source validation, Xcode Release build, alternate-icon verification, unsigned IPA packaging and artifact upload.
 - [GitHub Release publication run #87](https://github.com/RenG1n/TWIN/actions/runs/50463235198) — verified and published the exact IPA from build #463.
@@ -77,7 +79,7 @@ Pushes to `main` run the iOS build workflow. The workflow uploads:
 - `TWIN-unsigned.ipa` — an unsigned package for testing on a suitably provisioned/jailbroken device. The CI verifies the ZIP structure, embedded app Info.plist, executable, Assets.car, version, and both app-icon registrations before upload.
 - `TWIN.app` — the built application bundle.
 
-A successful push to `main` runs the iOS build workflow. When the build succeeds, the separate GitHub Release workflow downloads the artifact from that exact run, verifies the IPA structure and app version, and publishes a new, separately tagged beta release. Beta 5 (`v0.2.1-beta5`) is retained unchanged; subsequent builds must use a new beta tag instead of replacing its IPA. CI artifacts expire after 14 days; published release assets remain attached to the GitHub Release.
+A successful push to `main` runs the iOS build workflow. When the build succeeds, the separate GitHub Release workflow downloads the artifact from that exact run and verifies the IPA structure and app version. Beta 6 (`v0.2.1-beta6`) is pinned to the exact source commit used for build #483; later builds from different commits do not replace its verified IPA. Beta 5 (`v0.2.1-beta5`) is retained unchanged. CI artifacts expire after 14 days; published release assets remain attached to the GitHub Release.
 
 An unsigned IPA is **not** installable on an ordinary non-jailbroken iPhone. A signed installation requires a valid Apple signing certificate and provisioning profile.
 
