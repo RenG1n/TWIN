@@ -303,6 +303,12 @@ require("self.playerLoadGeneration = generation;" in player and "self.videoID = 
 require("self.playerReady = YES" in player and "self.playerReady = NO" in player, "player readiness state must be tracked separately from page navigation")
 require("playbackCommandInProgress" in player, "player controls must prevent overlapping playback commands")
 require("schedulePlaybackCommandTimeout" in player and "12.0 * NSEC_PER_SEC" in player and "playbackCommandGeneration != commandGeneration" in player, "stalled Twitch Play/Stop JavaScript commands must release the disabled control with a generation-safe timeout")
+player_view_will_disappear = player.split("- (void)viewWillDisappear:", 1)[1].split("- (void)installPlayerScriptBridge", 1)[0]
+require("self.playbackCommandGeneration += 1;" in player_view_will_disappear and "self.playbackCommandInProgress = NO;" in player_view_will_disappear and "self.playButton.enabled = YES;" in player_view_will_disappear, "leaving the player screen must invalidate pending WebKit commands and release the Play/Stop control lock")
+webkit_termination = player.split("- (void)webViewWebContentProcessDidTerminate:", 1)[1].split("- (void)adoptWebView:", 1)[0]
+require("self.playbackCommandGeneration += 1;" in webkit_termination and "self.playbackCommandInProgress = NO;" in webkit_termination and "self.playButton.enabled = YES;" in webkit_termination, "WebKit process termination must invalidate pending commands and re-enable playback controls")
+retry_loading = player.split("- (void)retryLoading", 1)[1].split("- (BOOL)isCurrentNavigation", 1)[0]
+require("self.playbackCommandGeneration += 1;" in retry_loading and "self.playButton.enabled = YES;" in retry_loading, "player retry must invalidate stale playback commands and re-enable the native control")
 require("- (BOOL)isCurrentPlayerGeneration:(NSUInteger)generation webView:(WKWebView *)webView" in player, "player JavaScript callbacks must have a shared generation and WebView identity guard")
 require("isCurrentPlayerGeneration:stateGeneration webView:weakWebView" in player, "playback-state polling must ignore results from an older Twitch document")
 require("Не удалось восстановить видеоплеер Twitch. Нажми «Повторить загрузку»." in player and "WebKit content process may have exited while the player was" in player, "player polling must expose a retry path if WebKit terminated while the mini-player was active")
