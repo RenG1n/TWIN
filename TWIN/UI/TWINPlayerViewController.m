@@ -25,6 +25,13 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 @end
 
 @implementation TWINWeakScriptMessageHandler
+- (void)invalidatePendingPlaybackCommand {
+    if (!self.playbackCommandInProgress) return;
+    self.playbackCommandGeneration += 1;
+    self.playbackCommandInProgress = NO;
+    self.playButton.enabled = YES;
+}
+
 - (void)userContentController:(WKUserContentController *)userContentController didReceiveScriptMessage:(WKScriptMessage *)message {
     [self.delegate userContentController:userContentController didReceiveScriptMessage:message];
 }
@@ -705,6 +712,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             self.playButton.accessibilityLabel = self.isPlaying ? @"Остановить трансляцию" : @"Воспроизвести";
             self.playButton.enabled = YES;
         } else if ([event isEqualToString:@"PLAY"] || [event isEqualToString:@"PLAYING"]) {
+            [self invalidatePendingPlaybackCommand];
             self.isPlaying = YES;
             self.playButton.enabled = YES;
             [self.playButton setTitle:@"■" forState:UIControlStateNormal];
@@ -716,12 +724,14 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
                     : @"Трансляция воспроизводится.";
             }
         } else if ([event isEqualToString:@"PAUSE"] || [event isEqualToString:@"ENDED"]) {
+            [self invalidatePendingPlaybackCommand];
             self.isPlaying = NO;
             self.playButton.enabled = YES;
             [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
             self.playButton.accessibilityLabel = @"Воспроизвести";
             if ([event isEqualToString:@"ENDED"]) self.statusLabel.text = @"Запись завершена.";
         } else if ([event isEqualToString:@"OFFLINE"]) {
+            [self invalidatePendingPlaybackCommand];
             self.isPlaying = NO;
             [self.loadingIndicator stopAnimating];
             [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
@@ -730,6 +740,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         } else if ([event isEqualToString:@"ONLINE"]) {
             self.statusLabel.text = @"Канал вышел в эфир. Нажми Play.";
         } else if ([event isEqualToString:@"PLAYBACK_BLOCKED"]) {
+            [self invalidatePendingPlaybackCommand];
             TWINRecordPlayerError(@"TWIN-P006", @"Twitch заблокировал программный запуск видео. Требуется ручное нажатие Play.");
             self.isPlaying = NO;
             [self.loadingIndicator stopAnimating];
@@ -738,12 +749,14 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             self.playButton.accessibilityLabel = @"Воспроизвести";
             self.statusLabel.text = @"Twitch заблокировал программный запуск. Попробуй нажать Play в самом плеере Twitch.";
         } else if ([event isEqualToString:@"PLAYER_FALLBACK_LOADING"]) {
+            [self invalidatePendingPlaybackCommand];
             self.playerReady = NO;
             self.playButton.hidden = YES;
             [self.loadingIndicator startAnimating];
             self.statusLabel.text = @"Не удалось загрузить API Twitch. Открываем резервный плеер…";
             [self setRetryButtonHidden:YES];
         } else if ([event isEqualToString:@"PLAYER_FALLBACK_READY"]) {
+            [self invalidatePendingPlaybackCommand];
             self.playerReady = NO;
             self.fallbackMode = YES;
             self.isPlaying = NO;
@@ -753,6 +766,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             [self.retryButton setTitle:@"Повторить подключение" forState:UIControlStateNormal];
             self.statusLabel.text = @"Iframe Twitch ответил на загрузку, но запуск видео не подтверждён. Нажми Play внутри самого видео. В резервном режиме кнопки TWIN Play/Stop и качество недоступны; «Повторить подключение» заново загрузит плеер.";
         } else if ([event isEqualToString:@"PLAYER_FALLBACK_TIMEOUT"] || [event isEqualToString:@"PLAYER_FALLBACK_ERROR"]) {
+            [self invalidatePendingPlaybackCommand];
             NSString *detail = [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : @"резервный видеоплеер недоступен";
             TWINRecordPlayerError(@"TWIN-P007", detail);
             self.fallbackMode = YES;
@@ -762,6 +776,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             [self.retryButton setTitle:@"Повторить подключение" forState:UIControlStateNormal];
             [self setRetryButtonHidden:NO];
         } else if ([event isEqualToString:@"PAGE_ERROR"] || [event isEqualToString:@"PLAYER_ERROR"]) {
+            [self invalidatePendingPlaybackCommand];
             NSString *detail = [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : @"неизвестная ошибка";
             TWINRecordPlayerError([event isEqualToString:@"PAGE_ERROR"] ? @"TWIN-P001" : @"TWIN-P002", detail);
             self.playerReady = NO;
