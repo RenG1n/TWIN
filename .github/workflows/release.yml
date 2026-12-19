@@ -14,8 +14,10 @@ permissions:
   contents: write
 
 jobs:
+  # Publishing is intentionally disabled while the native TWIN Engine migration is in progress.
+  # Build artifacts may be produced by CI, but no IPA is uploaded to GitHub Releases.
   release:
-    if: github.event.workflow_run.conclusion == 'success'
+    if: false
     name: Verify and publish the exact successful TWIN IPA
     runs-on: ubuntu-latest
     steps:
