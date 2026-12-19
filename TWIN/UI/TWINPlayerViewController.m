@@ -50,6 +50,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 @property (nonatomic, strong) NSTimer *playbackTimer;
 @property (nonatomic, strong) TWINWeakScriptMessageHandler *scriptMessageHandler;
 @property (nonatomic, assign) BOOL playerReady;
+@property (nonatomic, assign) BOOL fallbackMode;
 @property (nonatomic, assign) BOOL playbackCommandInProgress;
 @property (nonatomic, assign) NSUInteger playerLoadGeneration;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *webViewConstraints;
@@ -604,14 +605,18 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
             self.retryButton.hidden = YES;
         } else if ([event isEqualToString:@"PLAYER_FALLBACK_READY"]) {
             self.playerReady = NO;
+            self.fallbackMode = YES;
             self.isPlaying = NO;
             [self.loadingIndicator stopAnimating];
             self.retryButton.hidden = YES;
-            self.playButton.enabled = NO;
+            self.playButton.enabled = YES;
             self.stopButton.enabled = NO;
+            self.stopButton.hidden = YES;
             self.settingsButton.enabled = NO;
             self.timelineSlider.enabled = NO;
-            self.statusLabel.text = @"Резервный плеер Twitch загружен. Нажми Play внутри видео. Настройки качества и перемотка TWIN недоступны в этом режиме.";
+            [self.playButton setTitle:@"▶" forState:UIControlStateNormal];
+            self.playButton.accessibilityLabel = @"Запустить трансляцию";
+            self.statusLabel.text = @"Резервный плеер загружен. Кнопка Play отправит запрос запуска Twitch; если автозапуск заблокирован, нажми Play внутри видео.";
         } else if ([event isEqualToString:@"PLAYER_FALLBACK_TIMEOUT"] || [event isEqualToString:@"PLAYER_FALLBACK_ERROR"]) {
             NSString *detail = [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : @"резервный видеоплеер недоступен";
             TWINRecordPlayerError(@"TWIN-P007", detail);
@@ -693,6 +698,38 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 
 - (void)togglePlayback {
     if (!self.webView || self.playbackCommandInProgress) return;
+
+    if (self.fallbackMode) {
+        BOOL requestedPlaying = !self.isPlaying;
+        NSString *script = [NSString stringWithFormat:
+            @"if(typeof window.twinFallbackSetPlayback!=='function'){throw new Error('Fallback control is unavailable');}window.twinFallbackSetPlayback(%@);true;",
+            requestedPlaying ? @"true" : @"false"];
+        self.playbackCommandInProgress = YES;
+        self.playButton.enabled = NO;
+        NSUInteger commandGeneration = self.playerLoadGeneration;
+        __weak WKWebView *weakWebView = self.webView;
+        __weak typeof(self) weakSelf = self;
+        [self.webView evaluateJavaScript:script completionHandler:^(id result, NSError *error) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                __strong typeof(weakSelf) self = weakSelf;
+                if (![self isCurrentPlayerGeneration:commandGeneration webView:weakWebView]) return;
+                self.playbackCommandInProgress = NO;
+                self.playButton.enabled = YES;
+                if (error || ![result respondsToSelector:@selector(boolValue)] || ![result boolValue]) {
+                    self.statusLabel.text = [NSString stringWithFormat:@"Не удалось отправить команду Twitch: %@", error.localizedDescription ?: @"резервный плеер не ответил"];
+                    return;
+                }
+                self.isPlaying = requestedPlaying;
+                [self.playButton setTitle:(requestedPlaying ? @"■" : @"▶") forState:UIControlStateNormal];
+                self.playButton.accessibilityLabel = requestedPlaying ? @"Остановить трансляцию" : @"Запустить трансляцию";
+                self.statusLabel.text = requestedPlaying
+                    ? @"Запрос запуска отправлен. Если Twitch не начал воспроизведение автоматически, нажми Play внутри видео."
+                    : @"Отправлен запрос остановки. Состояние видео сброшено через перезагрузку Twitch iframe.";
+            });
+        }];
+        return;
+    }
+
     if (!self.playerReady) {
         self.statusLabel.text = @"Плеер Twitch ещё загружается. Подожди немного.";
         return;
