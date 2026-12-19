@@ -172,14 +172,14 @@ function createHarness(search = "?channel=test_channel&generation=17") {
     iframeNodes,
     advance,
     get player() { return playerInstance || window.twinPlayer; },
-    loadSDK() {
+    loadSDK(expectPlayer = true) {
       assert.equal(scriptNodes.length, 1, "initial SDK script should be appended");
       Twitch = { Player: FakePlayer };
       window.Twitch = Twitch;
       context.Twitch = Twitch;
       scriptNodes[0].onload();
       playerInstance = window.twinPlayer;
-      assert.ok(playerInstance, "SDK load should create the Twitch player");
+      if (expectPlayer) assert.ok(playerInstance, "SDK load should create the Twitch player");
     },
     failSDKAttempt(index) {
       assert.ok(scriptNodes[index], "expected SDK retry script to exist");
@@ -256,7 +256,7 @@ function eventNames(harness) {
 
 {
   const harness = createHarness("?generation=31");
-  harness.loadSDK();
+  harness.loadSDK(false);
   assert.ok(eventNames(harness).includes("PLAYER_ERROR"),
     "missing channel and VOD identifiers must fail clearly");
   assert.equal(harness.iframeNodes.length, 0,
