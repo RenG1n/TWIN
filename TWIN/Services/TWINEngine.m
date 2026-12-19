@@ -146,6 +146,8 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
             NSDictionary *info = note.userInfo ?: @{};
             AVAudioSessionInterruptionType type = [info[AVAudioSessionInterruptionTypeKey] unsignedIntegerValue];
             if (type == AVAudioSessionInterruptionTypeBegan) {
+                // iOS deactivates the session during an interruption; force play to reactivate it.
+                strongSelf.audioSessionActivated = NO;
                 BOOL shouldResume = (strongSelf.state == TWINEngineStatePlaying ||
                                      strongSelf.state == TWINEngineStateBuffering);
                 [strongSelf pause];
