@@ -239,6 +239,9 @@ function eventNames(harness) {
   assert.equal(harness.iframeNodes.length, 2,
     "the SDK iframe should be replaced by exactly one direct fallback iframe");
   const fallback = harness.iframeNodes[harness.iframeNodes.length - 1];
+  harness.resize(667, 375);
+  assert.equal(eventNames(harness).filter(name => name === "LAYOUT_OK").length, 1,
+    "switching from SDK to iframe fallback must not register duplicate resize listeners");
   fallback.onload();
   assert.ok(eventNames(harness).includes("PLAYER_FALLBACK_READY"));
   const readyMessage = harness.messages.find(message => message.event === "PLAYER_FALLBACK_READY");
