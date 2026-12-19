@@ -631,3 +631,4 @@ require('else if (self.usesLegacyTwitchEmbed)' in player and 'nativePlaceholder'
 require('self.usesLegacyTwitchEmbed = [[NSUserDefaults standardUserDefaults] boolForKey:@"TWINLegacyTwitchEmbedEnabled"];' in player, "player must read the persisted legacy Embed preference before building its UI")
 require('TWIN-P008' in player and 'Для Twitch пока нет доступного публичного прямого источника видео' in player, "native-first mode must explain that Twitch playback requires an approved media source rather than pretending it is playing")
 require('if (!self.usesNativeHLS && !self.usesLegacyTwitchEmbed) return;' in player, "native-first mode must not send playback commands to an absent WebKit player")
+require('self.settingsButton.hidden = YES;' in player and 'self.timelineSlider.hidden = YES;' in player and 'self.timeLabel.hidden = YES;' in player, "native-first Twitch placeholder must hide playback controls that have no underlying media source")
