@@ -441,11 +441,11 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
     __weak typeof(self) weakSelf = self;
     [targetPlayer seekToTime:target toleranceBefore:kCMTimeZero
         toleranceAfter:kCMTimeZero completionHandler:^(BOOL finished) {
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            BOOL isCurrentItem = strongSelf &&
+                strongSelf.player == targetPlayer && strongSelf.item == targetItem;
             if (completion) {
                 dispatch_async(dispatch_get_main_queue(), ^{
-                    __strong typeof(weakSelf) callbackSelf = weakSelf;
-                    BOOL isCurrentItem = callbackSelf &&
-                        callbackSelf.player == targetPlayer && callbackSelf.item == targetItem;
                     completion(finished && isCurrentItem);
                 });
             }
