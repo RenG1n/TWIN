@@ -72,6 +72,8 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *fullscreenControlConstraints;
 @property (nonatomic, strong) NSLayoutConstraint *fullscreenWebViewWidthConstraint;
 @property (nonatomic, strong) NSLayoutConstraint *fullscreenWebViewHeightConstraint;
+@property (nonatomic, strong) NSLayoutConstraint *videoSurfaceWidthConstraint;
+@property (nonatomic, strong) NSLayoutConstraint *videoSurfaceAspectConstraint;
 @property (nonatomic, assign) BOOL playerViewportBelowTwitchMinimum;
 @property (nonatomic, assign, getter=isFullscreen) BOOL fullscreen;
 @property (nonatomic, assign) BOOL retryButtonWasHidden;
@@ -99,8 +101,32 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
 
+    if (self.isFullscreen) return;
+
+    // Fit the normal player to both axes. On iPhone 6 in landscape, width alone
+    // would create a video taller than the space left for its controls and status.
+    CGSize viewSize = self.view.bounds.size;
+    if (self.videoSurfaceWidthConstraint && viewSize.width > 0.0 && viewSize.height > 0.0) {
+        CGFloat availableWidth = MAX(1.0, viewSize.width - 20.0);
+        CGFloat videoTop = MAX(0.0, CGRectGetMinY(self.videoSurface.frame));
+        CGFloat statusHeight = 18.0;
+        if (self.statusLabel) {
+            CGSize statusSize = [self.statusLabel sizeThatFits:CGSizeMake(availableWidth, CGFLOAT_MAX)];
+            statusHeight = MIN(42.0, MAX(18.0, statusSize.height));
+        }
+        CGFloat reservedBottomHeight = 8.0 + 58.0 + 10.0 + statusHeight + 8.0 + 36.0 + 8.0 +
+            self.view.safeAreaInsets.bottom;
+        CGFloat availableVideoHeight = MAX(1.0, viewSize.height - videoTop - reservedBottomHeight);
+        CGFloat aspectRatio = self.usesNativeHLS ? (16.0 / 9.0) : (4.0 / 3.0);
+        CGFloat fittedWidth = MIN(availableWidth, availableVideoHeight * aspectRatio);
+        CGFloat targetConstant = fittedWidth - viewSize.width;
+        if (fabs(self.videoSurfaceWidthConstraint.constant - targetConstant) > 0.5) {
+            self.videoSurfaceWidthConstraint.constant = targetConstant;
+        }
+    }
+
     if (self.usesNativeHLS) return;
-    CGSize viewportSize = self.fullscreenSurface ? self.fullscreenSurface.bounds.size : self.view.bounds.size;
+    CGSize viewportSize = self.view.bounds.size;
     BOOL belowTwitchMinimum = (viewportSize.width < 400.0 || viewportSize.height < 300.0);
     if (belowTwitchMinimum == self.playerViewportBelowTwitchMinimum) return;
 
@@ -369,12 +395,12 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     // Twitch's desktop embed minimum, so never force a 400pt surface off-screen.
     // Twitch's official embed requires a 400x300 viewport. Keep that real size
     // even on the 375pt-wide iPhone 6; landscape/fullscreen can show it in full.
-    NSLayoutConstraint *videoWidthConstraint = [self.videoSurface.widthAnchor constraintEqualToAnchor:self.view.widthAnchor constant:-20.0];
-    videoWidthConstraint.priority = UILayoutPriorityRequired;
-    videoWidthConstraint.active = YES;
-    NSLayoutConstraint *videoAspectConstraint = [self.videoSurface.heightAnchor constraintEqualToAnchor:self.videoSurface.widthAnchor multiplier:(self.usesNativeHLS ? (9.0 / 16.0) : (3.0 / 4.0))];
-    videoAspectConstraint.priority = UILayoutPriorityDefaultHigh;
-    videoAspectConstraint.active = YES;
+    self.videoSurfaceWidthConstraint = [self.videoSurface.widthAnchor constraintEqualToAnchor:self.view.widthAnchor constant:-20.0];
+    self.videoSurfaceWidthConstraint.priority = UILayoutPriorityRequired;
+    self.videoSurfaceWidthConstraint.active = YES;
+    self.videoSurfaceAspectConstraint = [self.videoSurface.heightAnchor constraintEqualToAnchor:self.videoSurface.widthAnchor multiplier:(self.usesNativeHLS ? (9.0 / 16.0) : (3.0 / 4.0))];
+    self.videoSurfaceAspectConstraint.priority = UILayoutPriorityDefaultHigh;
+    self.videoSurfaceAspectConstraint.active = YES;
 
     self.webViewConstraints = @[
         [self.playbackView.topAnchor constraintEqualToAnchor:self.videoSurface.topAnchor],

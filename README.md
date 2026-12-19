@@ -58,6 +58,8 @@ The deployment workflow deliberately does not attempt to enable Pages through th
 
 ### iPhone 6 player layout and Twitch startup diagnostics
 
+- The normal player now recalculates its visible video width from both the available screen width and the vertical space left for the control strip, status and action row. This avoids a tall landscape video pushing the controls below the iPhone 6 screen. Twitch stays 4:3; native HLS stays 16:9. The dedicated fullscreen layout remains independent.
+
 - The hosted player computes a fit scale from the actual WKWebView viewport instead of forcing scale 1, preventing the 400×300 player box from being clipped at the left and right edges on a 375pt portrait display. The embed's internal CSS box remains 400×300; the wrapper scales its visual presentation only. The TWIN fullscreen layout uses Twitch's 4:3 geometry, while native HLS remains 16:9.
 
 
