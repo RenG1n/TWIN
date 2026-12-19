@@ -35,3 +35,20 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+      - name: Verify deployed wrapper version
+        env:
+          EXPECTED_WRAPPER_VERSION: '2026.12.19.1'
+        run: |
+          set -eu
+          URL='https://reng1n.github.io/TWIN/'
+          for attempt in 1 2 3 4 5 6; do
+            BODY="$(curl --fail --silent --show-error --location --max-time 20 "$URL?v=$EXPECTED_WRAPPER_VERSION" || true)"
+            if printf '%s' "$BODY" | grep -F "WRAPPER_VERSION='$EXPECTED_WRAPPER_VERSION'" >/dev/null; then
+              echo "GitHub Pages is serving wrapper $EXPECTED_WRAPPER_VERSION"
+              exit 0
+            fi
+            echo "Waiting for Pages deployment ($attempt/6)..."
+            sleep 10
+          done
+          echo "Deployed page did not expose expected wrapper version $EXPECTED_WRAPPER_VERSION" >&2
+          exit 1
