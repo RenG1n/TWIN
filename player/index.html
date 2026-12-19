@@ -37,7 +37,7 @@
         }catch(e){}
       }
       function fitPlayer(){
-        var scale=Math.min(1,window.innerWidth/400,window.innerHeight/300);
+        var scale=1;
         var box=document.getElementById('twin-player');
         box.style.transform='translate(-50%,-50%) scale('+scale+')';
         notify((window.innerWidth<400||window.innerHeight<300)?'LAYOUT_SMALL':'LAYOUT_OK');
