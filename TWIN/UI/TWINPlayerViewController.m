@@ -810,10 +810,10 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (void)schedulePlayerReadyTimeoutForGeneration:(NSUInteger)generation {
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(30.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(70.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (self.playerLoadGeneration != generation || self.playerReady || !self.isViewLoaded || !self.view.window) return;
         [self.loadingIndicator stopAnimating];
-        self.statusLabel.text = @"Twitch не ответил за 30 секунд. Проверь соединение и нажми «Повторить загрузку».";
+        self.statusLabel.text = @"Twitch не ответил за 70 секунд. Проверь соединение и нажми «Повторить загрузку».";
         self.retryButton.hidden = NO;
     });
 }
@@ -881,7 +881,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     self.statusLabel.text = self.isVOD ? @"Загружаем запись Twitch…" : @"Загружаем эфир Twitch…";
     [self.loadingIndicator startAnimating];
     self.allowingInitialHTMLNavigation = YES;
-    self.activeNavigation = [self.webView loadRequest:[NSURLRequest requestWithURL:playerURL cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:30.0]];
+    self.activeNavigation = [self.webView loadRequest:[NSURLRequest requestWithURL:playerURL cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:75.0]];
 
     [self schedulePlayerReadyTimeoutForGeneration:loadGeneration];
 }
