@@ -316,6 +316,8 @@ require("#twin-player iframe{position:absolute;top:0;left:0;right:0;bottom:0" in
 require("https://reng1n.github.io/TWIN/" in player, "native player must use the HTTPS-hosted embed document")
 require("controls:false" not in player, "do not pass undocumented Twitch embed options")
 require("new Twitch.Player" in player_page and "parent:[window.location.hostname]" in player_page and "window.webkit.messageHandlers.twinPlayer.postMessage" in player_page, "hosted Twitch player must use its real HTTPS hostname as parent and bridge events back to native TWIN")
+require("function loadDirectIframeFallback(reason)" in player_page and "'https://player.twitch.tv/?'+query.join('&')" in player_page, "Twitch player must provide the documented direct iframe fallback when the JavaScript SDK fails")
+require("PLAYER_FALLBACK_READY" in player and "PLAYER_FALLBACK_TIMEOUT" in player and "резервный плеер Twitch загружен" in player, "native UI must handle direct iframe fallback readiness and timeout")
 require('[livePill.topAnchor constraintEqualToAnchor:preview.topAnchor' in screen, "live badge must appear in the top-right overlay position")
 
 require("controlPanelInternalConstraints" in player and "fullscreenControlConstraints" in player, "fullscreen layout must preserve all custom player controls")
@@ -397,16 +399,16 @@ require("actions/upload-artifact@v7.0.2" in (ROOT / ".github" / "workflows" / "i
 release_workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
 version = info.get("CFBundleShortVersionString", "")
 require(version == "0.2.1", "marketing version must be TWIN 0.2.1")
-require(info.get("CFBundleVersion", "") == "6", "build number must be 6 for TWIN v0.2.1 Beta 4")
+require(info.get("CFBundleVersion", "") == "7", "build number must be 7 for TWIN v0.2.1 Beta 5")
 require("workflow_run:" in release_workflow and "TWIN iOS Build" in release_workflow, "release must be triggered by completion of the iOS build workflow")
 require("github.event.workflow_run.conclusion == 'success'" in release_workflow, "release must only run after a successful iOS build")
 require("branches:\n      - main" in release_workflow, "release workflow must only accept main-branch builds")
-require("RELEASE_TAG: v0.2.1-beta4" in release_workflow and "gh release create" in release_workflow, "Beta 4 release tag and publication command are missing")
+require("RELEASE_TAG: v0.2.1-beta5" in release_workflow and "gh release create" in release_workflow, "Beta 5 release tag and publication command are missing")
 require("TARGET_SHA: ${{ github.event.workflow_run.head_sha }}" in release_workflow, "release must target the exact source commit that was built")
 require("BUILD_RUN_ID: ${{ github.event.workflow_run.id }}" in release_workflow, "release must download the artifact from the triggering iOS build")
 require("runs-on: ubuntu-latest" in release_workflow, "release publication should not wait for another macOS runner")
 require("verify-ipa.py" in release_workflow and "CFBundleShortVersionString" in release_workflow and "CFBundleVersion" in release_workflow, "release must verify IPA structure and exact app version")
-require('"0.2.1"' in release_workflow and '"6"' in release_workflow, "release must pin expected app version 0.2.1 build 6")
+require('"0.2.1"' in release_workflow and '"7"' in release_workflow, "release must pin expected app version 0.2.1 build 7")
 require("gh run download" in release_workflow and "TWIN_IPA_PATH" in release_workflow, "release must download and verify the macOS IPA artifact")
 
 
