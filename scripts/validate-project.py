@@ -406,14 +406,14 @@ require(info.get("CFBundleVersion", "") == "8", "build number must be 8 for TWIN
 require("workflow_run:" in release_workflow and "TWIN iOS Build" in release_workflow, "release must be triggered by completion of the iOS build workflow")
 require("github.event.workflow_run.conclusion == 'success'" in release_workflow, "release must only run after a successful iOS build")
 require("branches:\n      - main" in release_workflow, "release workflow must only accept main-branch builds")
-require("RELEASE_TAG: v0.2.1-beta6" in release_workflow and '--title "TWIN v0.2.1 Beta 6"' in release_workflow and "gh release create" in release_workflow, "Beta 6 must publish to its own new release tag")
+require("RELEASE_TAG: v0.2.1-beta7" in release_workflow and '--title "TWIN v0.2.1 Beta 7"' in release_workflow and "gh release create" in release_workflow, "Beta 7 must publish to its own new release tag")
 require("TARGET_SHA: ${{ github.event.workflow_run.head_sha }}" in release_workflow, "release must target the exact source commit that was built")
 require("BUILD_RUN_ID: ${{ github.event.workflow_run.id }}" in release_workflow, "release must download the artifact from the triggering iOS build")
 require("runs-on: ubuntu-latest" in release_workflow, "release publication should not wait for another macOS runner")
 require("verify-ipa.py" in release_workflow and "CFBundleShortVersionString" in release_workflow and "CFBundleVersion" in release_workflow, "release must verify IPA structure and exact app version")
 require('"0.2.1"' in release_workflow and '"8"' in release_workflow, "release must pin expected app version 0.2.1 build 8")
 require("gh run download" in release_workflow and "TWIN_IPA_PATH" in release_workflow, "release must download and verify the macOS IPA artifact")
-require("v0.2.1-beta5" not in release_workflow and 'gh release view "$RELEASE_TAG"' in release_workflow and 'TAG_SHA="$(git rev-list -n 1 "$RELEASE_TAG")"' in release_workflow and 'if [ "$TAG_SHA" != "$TARGET_SHA" ]; then' in release_workflow and "Preserving the verified Beta 6 IPA." in release_workflow, "Beta 6 workflow must preserve its verified asset when a different commit triggers a later build")
+require("v0.2.1-beta5" not in release_workflow and 'gh release view "$RELEASE_TAG"' in release_workflow and 'TAG_SHA="$(git rev-list -n 1 "$RELEASE_TAG")"' in release_workflow and 'if [ "$TAG_SHA" != "$TARGET_SHA" ]; then' in release_workflow and "Preserving the verified Beta 7 IPA." in release_workflow, "Beta 7 workflow must preserve its verified asset when a different commit triggers a later build")
 require("TWIN v0.2.1 Beta 7" in release_workflow and "TWIN v0.2.1 Beta 6" not in release_workflow, "release workflow must publish the next beta without reusing the old title")
 
 
