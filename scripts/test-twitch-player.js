@@ -11,7 +11,7 @@ const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)];
 assert.ok(scripts.length, "player/index.html must contain its runtime script");
 const source = scripts[scripts.length - 1][1];
 
-function createHarness() {
+function createHarness(search = "?channel=test_channel&generation=17") {
   let nextTimer = 1;
   let now = 0;
   const timers = new Map();
@@ -140,7 +140,7 @@ function createHarness() {
     innerWidth: 375,
     innerHeight: 260,
     location: {
-      search: "?channel=test_channel&generation=17",
+      search,
       hostname: "reng1n.github.io"
     },
     Twitch: null,
@@ -241,4 +241,64 @@ function eventNames(harness) {
   assert.equal(eventNames(harness).filter(name => name === "PLAYER_FALLBACK_READY").length, 1);
 }
 
-console.log("PASS: Twitch player SDK ready, READY timeout fallback, SDK retry limit, generation tagging, and honest iframe load reporting.");
+
+{
+  const harness = createHarness("?video=123456789&generation=29");
+  harness.loadSDK();
+  assert.equal(harness.player.options.video, "v123456789",
+    "VOD IDs must be passed to Twitch as video IDs");
+  assert.equal(harness.player.options.channel, null,
+    "VOD playback must not be initialized as a channel");
+  harness.player.emit("READY");
+  assert.ok(harness.messages.every(message => message.generation === 29),
+    "VOD bridge messages must retain their own generation");
+}
+
+{
+  const harness = createHarness("?generation=31");
+  harness.loadSDK();
+  assert.ok(eventNames(harness).includes("PLAYER_ERROR"),
+    "missing channel and VOD identifiers must fail clearly");
+  assert.equal(harness.iframeNodes.length, 0,
+    "invalid player input must not create an iframe");
+}
+
+{
+  const harness = createHarness();
+  harness.loadSDK();
+  harness.advance(30000);
+  const fallback = harness.iframeNodes[harness.iframeNodes.length - 1];
+  fallback.onerror();
+  assert.ok(eventNames(harness).includes("PLAYER_FALLBACK_ERROR"),
+    "fallback iframe network errors must be reported");
+  harness.advance(30000);
+  assert.equal(eventNames(harness).filter(name => name === "PLAYER_FALLBACK_TIMEOUT").length, 0,
+    "iframe error must cancel its fallback timeout");
+}
+
+{
+  const harness = createHarness();
+  harness.loadSDK();
+  harness.advance(30000);
+  const fallback = harness.iframeNodes[harness.iframeNodes.length - 1];
+  fallback.onload();
+  harness.advance(30000);
+  assert.equal(eventNames(harness).filter(name => name === "PLAYER_FALLBACK_TIMEOUT").length, 0,
+    "iframe load must cancel the fallback timeout");
+}
+
+{
+  const harness = createHarness();
+  harness.advance(20000);
+  assert.equal(harness.scriptNodes.length, 2,
+    "SDK script timeout must schedule a second attempt");
+  harness.failSDKAttempt(1);
+  harness.advance(2000);
+  assert.equal(harness.scriptNodes.length, 3,
+    "a later SDK error must preserve the bounded retry sequence");
+  harness.failSDKAttempt(2);
+  assert.ok(eventNames(harness).includes("PLAYER_FALLBACK_LOADING"),
+    "SDK timeout followed by failures must reach fallback");
+}
+
+console.log("PASS: Twitch channel and VOD startup, READY handling, missing input, SDK retry/timeout, iframe error/timeout reporting, generation tagging, and honest fallback load reporting.");
