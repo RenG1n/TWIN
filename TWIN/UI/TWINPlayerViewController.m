@@ -862,8 +862,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 - (void)togglePlayback {
     if (self.usesNativeHLS) {
         if (!self.nativeEngine || self.playbackCommandInProgress) return;
-        if (self.nativeEngine.state == TWINEngineStatePlaying ||
-            self.nativeEngine.state == TWINEngineStateBuffering) {
+        if (self.nativeEngine.playbackRequested) {
             [self stopPlayback];
         } else {
             [self.nativeEngine play];
