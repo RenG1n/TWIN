@@ -22,6 +22,7 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
 @property (nonatomic, assign) NSUInteger bufferingGeneration;
 @property (nonatomic, assign) BOOL bufferingTimeoutScheduled;
 @property (nonatomic, assign) NSUInteger automaticRecoveryAttempts;
+@property (nonatomic, assign) NSUInteger recoveryStabilityGeneration;
 @property (nonatomic, assign) NSUInteger stateNotificationGeneration;
 @property (nonatomic, assign) NSUInteger playbackIntentGeneration;
 @property (nonatomic, assign) BOOL resumeAfterAutomaticRecovery;
@@ -35,6 +36,8 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
 - (void)updateNowPlayingInfo;
 - (void)startNowPlayingTimeObserver;
 - (void)attemptAutomaticRecoveryForItem:(AVPlayerItem *)item error:(NSError *)error;
+- (void)scheduleRecoveryBudgetResetForItem:(AVPlayerItem *)item;
+- (void)cancelRecoveryBudgetReset;
 - (BOOL)isCurrentStateNotificationGeneration:(NSUInteger)generation expectedState:(TWINEngineState)expectedState;
 - (void)registerRemoteCommand:(MPRemoteCommand *)command handler:(MPRemoteCommandHandlerStatus (^)(MPRemoteCommandEvent *event))handler;
 @end
@@ -206,16 +209,18 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
             switch (observedPlayer.timeControlStatus) {
                 case AVPlayerTimeControlStatusPlaying:
                     [self cancelBufferingTimeout];
-                    self.automaticRecoveryAttempts = 0;
+                    [self scheduleRecoveryBudgetResetForItem:self.item];
                     self.resumeAfterAutomaticRecovery = NO;
                     [self setStateAndNotify:TWINEngineStatePlaying];
                     break;
                 case AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate:
+                    [self cancelRecoveryBudgetReset];
                     [self setStateAndNotify:TWINEngineStateBuffering];
                     [self scheduleBufferingTimeoutForItem:self.item];
                     break;
                 case AVPlayerTimeControlStatusPaused:
                     [self cancelBufferingTimeout];
+                    [self cancelRecoveryBudgetReset];
                     if (self.state != TWINEngineStatePreparing &&
                         self.state != TWINEngineStateReady) {
                         [self setStateAndNotify:TWINEngineStatePaused];
@@ -232,6 +237,25 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
 - (void)cancelBufferingTimeout {
     self.bufferingGeneration += 1;
     self.bufferingTimeoutScheduled = NO;
+}
+
+- (void)cancelRecoveryBudgetReset {
+    self.recoveryStabilityGeneration += 1;
+}
+
+- (void)scheduleRecoveryBudgetResetForItem:(AVPlayerItem *)item {
+    if (!item) return;
+    NSUInteger generation = ++self.recoveryStabilityGeneration;
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(60.0 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || strongSelf.item != item ||
+            strongSelf.recoveryStabilityGeneration != generation ||
+            strongSelf.state != TWINEngineStatePlaying) return;
+        // A recovery budget is reset only after a full minute of uninterrupted playback.
+        strongSelf.automaticRecoveryAttempts = 0;
+    });
 }
 
 - (void)scheduleBufferingTimeoutForItem:(AVPlayerItem *)item {
@@ -360,6 +384,7 @@ static const NSUInteger TWINEngineMaximumAutomaticRecoveryAttempts = 2;
 - (void)stop {
     self.playbackIntentGeneration += 1;
     [self cancelBufferingTimeout];
+    [self cancelRecoveryBudgetReset];
     AVPlayer *oldPlayer = self.player;
     AVPlayerItem *oldItem = self.item;
     if (oldPlayer) [oldPlayer pause];
