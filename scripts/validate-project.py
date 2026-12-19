@@ -619,6 +619,14 @@ require("if (self.usesNativeHLS)" in player_pop_cleanup and "[self.nativeEngine 
 webkit_termination = player.split("- (void)twitchEmbedSessionWebContentProcessDidTerminate:", 1)[1].split("- (void)adoptWebView:", 1)[0]
 require("self.playerLoadGeneration++;" in webkit_termination and "self.playbackCommandGeneration += 1;" in webkit_termination and "self.playbackCommandInProgress = NO;" in webkit_termination, "WebKit process termination must invalidate both player loads and pending playback commands before retry")
 
+
+forbidden_twitch_hosts = ("gql" + "." + "twitch.tv", "usher" + "." + "ttvnw.net")
+for source_path in APP.rglob("*"):
+    if source_path.is_file() and source_path.suffix in {".m", ".h", ".mm", ".swift"}:
+        source_text = source_path.read_text(encoding="utf-8", errors="ignore")
+        for forbidden_host in forbidden_twitch_hosts:
+            require(forbidden_host not in source_text, f"private Twitch playback host must not appear in app source: {source_path.relative_to(ROOT)}")
+
 print(f"PASS: validated Info.plist, iOS 12 target, {len(objc_files)} Objective-C files, {len(selectors)} selector references, OAuth/chat invariants, and native fullscreen Twitch player configuration.")
 
 require("@property (nonatomic, assign) NSUInteger playbackStateRequestGeneration;" in player and "NSUInteger stateRequestGeneration = ++self.playbackStateRequestGeneration;" in player and "self.playbackStateRequestGeneration != stateRequestGeneration" in player, "out-of-order asynchronous Twitch state polls must not overwrite newer playback UI state")
