@@ -63,13 +63,13 @@ jobs:
           print("PASS: verified TWIN 0.2.1 (build 5) IPA.")
           PY
 
-      - name: Publish or update TWIN v0.2.1 Beta 3
+      - name: Publish or update TWIN v0.2.1 Beta 4
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: v0.2.1-beta3
+          RELEASE_TAG: v0.2.1-beta4
           TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          NOTES="TWIN v0.2.1 Beta 3 (version 0.2.1, build 5) for iPhone 6 / iOS 12.5.8.
+          NOTES="TWIN v0.2.1 Beta 4 (version 0.2.1, build 5) for iPhone 6 / iOS 12.5.8.
 
           Includes Twitch player startup diagnostics, local error history, and staged account, stream, hosted player endpoint, and read-only chat checks.
 
@@ -82,7 +82,7 @@ jobs:
               exit 0
             fi
             gh release upload "$RELEASE_TAG" "$TWIN_IPA_PATH" --clobber
-            gh release edit "$RELEASE_TAG" --title "TWIN v0.2.1 Beta 3" --notes "$NOTES" --prerelease
+            gh release edit "$RELEASE_TAG" --title "TWIN v0.2.1 Beta 4" --notes "$NOTES" --prerelease
           else
             gh release create "$RELEASE_TAG" "$TWIN_IPA_PATH" --target "$TARGET_SHA" --title "TWIN v0.2.1 Beta 3" --prerelease --notes "$NOTES"
           fi
