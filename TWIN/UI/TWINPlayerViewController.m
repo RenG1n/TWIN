@@ -732,7 +732,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
                 if (![self isCurrentPlayerGeneration:commandGeneration webView:weakWebView]) return;
                 self.playbackCommandInProgress = NO;
                 self.playButton.enabled = YES;
-                if (error || ![result respondsToSelector:@selector(boolValue)] || ![result boolValue]) {
+                if (error || result == nil) {
                     self.statusLabel.text = [NSString stringWithFormat:@"Не удалось отправить команду Twitch: %@", error.localizedDescription ?: @"резервный плеер не ответил"];
                     return;
                 }
