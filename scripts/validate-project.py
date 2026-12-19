@@ -514,6 +514,8 @@ require("TWIN v0.2.1 Beta 7" in release_workflow and "TWIN v0.2.1 Beta 6" not in
 
 print(f"PASS: validated Info.plist, iOS 12 target, {len(objc_files)} Objective-C files, {len(selectors)} selector references, OAuth/chat invariants, and native fullscreen Twitch player configuration.")
 
+require("@property (nonatomic, assign) NSUInteger playbackStateRequestGeneration;" in player and "NSUInteger stateRequestGeneration = ++self.playbackStateRequestGeneration;" in player and "self.playbackStateRequestGeneration != stateRequestGeneration" in player, "out-of-order asynchronous Twitch state polls must not overwrite newer playback UI state")
+
 require("self.playButton.centerXAnchor constraintEqualToAnchor:self.videoSurface.centerXAnchor" in player and "self.playButton.centerYAnchor constraintEqualToAnchor:self.videoSurface.centerYAnchor" in player and "self.fullscreenButton.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor" in player and "self.fullscreenButton.bottomAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor" in player, "Play/Stop must be centered and fullscreen must sit at the video bottom-right")
 require("#import <SafariServices/SafariServices.h>" in player and "openOfficialTwitchInSafari" in player and "SFSafariViewController" in player and "components.host = @\"www.twitch.tv\"" in player, "player must provide a Safari fallback using only the official HTTPS Twitch channel or VOD URL")
 require("self.safariButton.hidden = YES;" in player and "self.safariButton.hidden = self.usesNativeHLS;" in player, "Safari fallback button must stay hidden in fullscreen and restore only for Twitch playback")
