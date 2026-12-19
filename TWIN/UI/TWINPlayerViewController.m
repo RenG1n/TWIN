@@ -538,7 +538,13 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!self.isViewLoaded || !self.view.window || eventGeneration.unsignedIntegerValue != self.playerLoadGeneration) return;
-        if ([event isEqualToString:@"SCRIPT_LOADED"]) {
+        if ([event isEqualToString:@"SCRIPT_LOADING"]) {
+            [self.loadingIndicator startAnimating];
+            self.statusLabel.text = [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : @"Загружаем библиотеку Twitch…";
+        } else if ([event isEqualToString:@"SCRIPT_RETRY"]) {
+            [self.loadingIndicator startAnimating];
+            self.statusLabel.text = [payload[@"message"] isKindOfClass:[NSString class]] ? payload[@"message"] : @"Повторяем загрузку Twitch Embed…";
+        } else if ([event isEqualToString:@"SCRIPT_LOADED"]) {
             if (!self.playerReady) self.statusLabel.text = @"Библиотека Twitch загружена. Создаём видеоплеер…";
         } else if ([event isEqualToString:@"LAYOUT_SMALL"]) {
             self.playerViewportBelowTwitchMinimum = YES;
