@@ -1630,13 +1630,51 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
 }
 
 - (void)enableLegacyTwitchEmbedForCurrentSession {
-    if (self.usesNativeHLS) return;
+    if (self.usesNativeHLS || self.usesLegacyTwitchEmbed || !self.isViewLoaded) return;
     self.usesLegacyTwitchEmbed = YES;
     [[NSUserDefaults standardUserDefaults] setBool:YES forKey:@"TWINLegacyTwitchEmbedEnabled"];
+
+    UIView *placeholder = self.playbackView;
+    [placeholder removeFromSuperview];
+    self.webView = [TWINLegacyTwitchEmbedFactory newEmbedViewWithFrame:CGRectZero];
+    self.webView.translatesAutoresizingMaskIntoConstraints = NO;
+    self.webView.scrollView.scrollEnabled = NO;
+    self.webView.scrollView.showsHorizontalScrollIndicator = NO;
+    self.webView.scrollView.showsVerticalScrollIndicator = NO;
+    self.webView.scrollView.bounces = NO;
+    self.webView.allowsBackForwardNavigationGestures = NO;
+    self.webView.userInteractionEnabled = YES;
+    self.webView.opaque = NO;
+    self.webView.backgroundColor = [UIColor blackColor];
+    self.webView.scrollView.backgroundColor = [UIColor blackColor];
+    self.webView.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    self.playbackView = self.webView;
+    [self.videoSurface addSubview:self.webView];
+
+    [NSLayoutConstraint deactivateConstraints:self.webViewConstraints ?: @[]];
+    self.webViewConstraints = @[
+        [self.webView.topAnchor constraintEqualToAnchor:self.videoSurface.topAnchor],
+        [self.webView.leadingAnchor constraintEqualToAnchor:self.videoSurface.leadingAnchor],
+        [self.webView.trailingAnchor constraintEqualToAnchor:self.videoSurface.trailingAnchor],
+        [self.webView.bottomAnchor constraintEqualToAnchor:self.videoSurface.bottomAnchor]
+    ];
+    [NSLayoutConstraint activateConstraints:self.webViewConstraints];
+    self.embedSession = [[TWINTwitchEmbedSession alloc] initWithWebView:self.webView delegate:self];
+    [self installPlayerScriptBridge];
+
+    self.controlPanel.hidden = NO;
+    [NSLayoutConstraint activateConstraints:self.controlPanelConstraints];
+    [NSLayoutConstraint deactivateConstraints:@[self.statusTopConstraint]];
+    self.statusTopConstraint = [self.statusLabel.topAnchor constraintEqualToAnchor:self.controlPanel.bottomAnchor constant:10.0];
+    self.statusTopConstraint.active = YES;
+    self.fullscreenButton.hidden = NO;
+    self.miniPlayerButton.hidden = NO;
+    self.settingsButton.hidden = NO;
+    self.playButton.hidden = NO;
+    self.safariButton.hidden = NO;
     [self.retryButton removeTarget:self action:@selector(enableLegacyTwitchEmbedForCurrentSession) forControlEvents:UIControlEventTouchUpInside];
     [self.retryButton addTarget:self action:@selector(retryLoading) forControlEvents:UIControlEventTouchUpInside];
-    [self.retryButton setTitle:@"Повторить подключение" forState:UIControlStateNormal];
-    self.statusLabel.text = @"Включаем официальный встроенный плеер Twitch…";
+    [self setRetryButtonHidden:YES];
     [self loadChannelWhenAvailable];
 }
 
