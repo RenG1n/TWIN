@@ -979,7 +979,7 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
     [self addHeader:@"Настройки" subtitle:@"Подключение Twitch, внешний вид и параметры приложения."];
     [self addSettingRow:@"Чат трансляций" detail:@"Выключен по умолчанию; разрешения Twitch для чата запрашиваются только при включённой настройке." key:@"TWINChatEnabled" defaultValue:NO];
     [self.contentStack addArrangedSubview:[self cardWithTitle:@"Воспроизведение и ресурсы"
-        detail:@"Основной интерфейс TWIN работает нативно на UIKit, а отдельный AVFoundation Engine воспроизводит разрешённые HLS-источники. Для Twitch публичный API не предоставляет прямой медиапоток, поэтому старый Embed отключён по умолчанию и доступен отдельно в разделе «Специальные возможности»."]];
+        detail:@"Интерфейс TWIN работает нативно на UIKit. Для видео Twitch используется официальный Embed (эфиры и VOD); AVFoundation Engine предназначен только для отдельно разрешённых HLS-источников. Если Embed несовместим с устройством, его можно отключить в «Специальных возможностях»."]];
     [self.contentStack addArrangedSubview:[self buildAppIconPicker]];
     [self.contentStack addArrangedSubview:[self buildTwitchClientIDCard]];
     [self.contentStack addArrangedSubview:[self buildErrorHistoryCard]];
@@ -1079,7 +1079,7 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
         [self.diagnosticStartButton.heightAnchor constraintEqualToConstant:44.0]
     ]];
     [self.contentStack addArrangedSubview:card];
-    [self addSettingRow:@"Устаревший Twitch Embed" detail:@"Выключен по умолчанию. Включает прежний WebKit-плеер для диагностики совместимости; после изменения открой канал заново." key:@"TWINLegacyTwitchEmbedEnabled" defaultValue:NO];
+    [self addSettingRow:@"Устаревший Twitch Embed" detail:@"Включён по умолчанию: официальный Twitch-плеер для эфиров и VOD. Отключи только для диагностики; после изменения открой канал заново." key:@"TWINLegacyTwitchEmbedEnabled" defaultValue:YES];
     [self.contentStack addArrangedSubview:[self cardWithTitle:@"Что проверяется" detail:@"1. Подключение к Twitch и действительность токена.\n2. Доступ к Twitch API и поиск случайного эфира.\n3. Доступность официального Twitch Embed (только при включённом устаревшем режиме).\n4. TLS/IRC-подключение к чату выбранного канала."]];
 
     UIView *engineCard = [[UIView alloc] initWithFrame:CGRectZero];
