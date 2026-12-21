@@ -632,7 +632,7 @@ require("self.fallbackMode || !self.isViewLoaded" in player, "the generic 100-se
 
 require('self.hidesBottomBarWhenPushed = YES;' in player and 'constraintEqualToAnchor:self.view.centerXAnchor' in player, "full player must reclaim the tab-bar viewport and keep retry controls centered")
 
-require('TWINLegacyTwitchEmbedEnabled' in screen and 'key:@"TWINLegacyTwitchEmbedEnabled" defaultValue:NO' in screen, "legacy Twitch Embed must be disabled by default and exposed in Special Accessibility settings")
+require('TWINLegacyTwitchEmbedEnabled' in screen and 'key:@"TWINLegacyTwitchEmbedEnabled" defaultValue:YES' in screen and 'Официальный Twitch Embed' in screen, "official Twitch Embed must be enabled by default and exposed in Special Accessibility settings")
 require('NSArray<NSString *> *keys = @[@"TWINChatEnabled", @"TWINLegacyTwitchEmbedEnabled"];' in screen, "accessibility setting switch must persist the legacy Embed toggle")
 require('if (self.usesNativeHLS || !self.usesLegacyTwitchEmbed) return;' in player, "native-first player layout must not apply WebKit Embed sizing rules when legacy mode is off")
 require('else if (self.usesLegacyTwitchEmbed)' in player and 'nativePlaceholder' in player, "the default Twitch player must use a native UIKit placeholder instead of instantiating WKWebView")
