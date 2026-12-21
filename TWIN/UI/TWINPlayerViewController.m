@@ -152,8 +152,10 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     [super viewDidLoad];
     self.view.backgroundColor = TWINColorBackground();
     if (!self.usesNativeHLS) {
+        NSUserDefaults *playerDefaults = [NSUserDefaults standardUserDefaults];
+        id embedPreference = [playerDefaults objectForKey:@"TWINLegacyTwitchEmbedEnabled"];
         self.usesLegacyTwitchEmbed = (self.webView != nil) ||
-            [[NSUserDefaults standardUserDefaults] boolForKey:@"TWINLegacyTwitchEmbedEnabled"];
+            (embedPreference ? [embedPreference boolValue] : YES);
     }
     BOOL restoringExistingWebView = (self.webView != nil);
     [self buildPlayerInterface];
