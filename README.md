@@ -39,7 +39,15 @@ The embedded player wrapper is hosted at `https://reng1n.github.io/TWIN/`. GitHu
 
 The deployment workflow deliberately does not attempt to enable Pages through the Actions token: GitHub can reject that operation with `Resource not accessible by integration`. The app's diagnostics checks the hosted page's HTTP availability, but an HTTP success does not prove that Twitch video playback works on the physical iPhone.
 
-## Player architecture and Twitch compliance\n\nSee [docs/PLAYER-ARCHITECTURE.md](docs/PLAYER-ARCHITECTURE.md). Twitch's Developer Services Agreement requires use of its official embed for Twitch video content and prohibits another player without prior written permission. AVPlayer is therefore reserved for local, user-owned, or separately licensed media unless Twitch grants written approval for Twitch content.\n\n## Target
+## Player architecture and Twitch compliance
+
+See [docs/PLAYER-ARCHITECTURE.md](docs/PLAYER-ARCHITECTURE.md). Twitch's Developer Services Agreement requires use of its official embed for Twitch video content and prohibits another player without prior written permission. AVPlayer is therefore reserved for local, user-owned, or separately licensed media unless Twitch grants written approval for Twitch content.
+
+## License
+
+The TWIN source code is licensed under the MIT License. See [LICENSE](LICENSE). This license does not grant rights to Twitch trademarks, Twitch services, or third-party content; those remain subject to their respective terms.
+
+## Target
 - Objective-C + UIKit (no Swift runtime requirement).
 - Deployment target: iOS 12.0.
 - Device architecture: ARM64.
