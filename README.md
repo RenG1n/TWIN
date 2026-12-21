@@ -92,7 +92,7 @@ The native AVFoundation engine is a separate playback backend. An immutable `TWI
 
 Live HLS playlists may have no finite duration. TWIN therefore shows a LIVE indicator and disables the VOD timeline when the asset duration is indefinite. The engine can seek only within finite duration or ranges reported as seekable by AVPlayer.
 
-The Twitch integration continues to use the official Twitch Embed player. The native engine does not fetch or derive private Twitch playback URLs. A Twitch-native AVPlayer backend cannot be enabled without explicit written authorization from Twitch.
+On a fresh install, the official Twitch Embed is enabled even before the user preference has been saved; the Special Features switch is an explicit opt-out. The player applies the same default when opening both live channels and VODs.\n\nThe Twitch integration continues to use the official Twitch Embed player. The native engine does not fetch or derive private Twitch playback URLs. A Twitch-native AVPlayer backend cannot be enabled without explicit written authorization from Twitch.
 
 ## Native TWIN Engine test (HLS)
 
