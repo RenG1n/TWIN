@@ -1080,7 +1080,7 @@ static UIImage *TWINDownsampleImage(NSData *data, size_t maximumPixelSize) {
     ]];
     [self.contentStack addArrangedSubview:card];
     [self addSettingRow:@"Официальный Twitch Embed" detail:@"Включён по умолчанию для эфиров и VOD. Отключи только если проверяешь совместимость; после изменения открой канал заново." key:@"TWINLegacyTwitchEmbedEnabled" defaultValue:YES];
-    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Что проверяется" detail:@"1. Подключение к Twitch и действительность токена.\n2. Доступ к Twitch API и поиск случайного эфира.\n3. Доступность официального Twitch Embed (только при включённом устаревшем режиме).\n4. TLS/IRC-подключение к чату выбранного канала."]];
+    [self.contentStack addArrangedSubview:[self cardWithTitle:@"Что проверяется" detail:@"1. Подключение к Twitch и действительность токена.\n2. Доступ к Twitch API и поиск случайного эфира.\n3. Доступность официального Twitch Embed (если он включён в настройках).\n4. TLS/IRC-подключение к чату выбранного канала."]];
 
     UIView *engineCard = [[UIView alloc] initWithFrame:CGRectZero];
     engineCard.translatesAutoresizingMaskIntoConstraints = NO;
