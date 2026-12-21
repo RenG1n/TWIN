@@ -2,9 +2,10 @@
 
 ## Current build
 - Latest published release: **TWIN v0.2.1 Beta 10** — version **0.2.1**, build **11**; tag `v0.2.1-beta10`.
+- Latest CI candidate: **TWIN v0.2.1 Beta 11** — version **0.2.1**, build **12**; successful PR #33 build [run #759](https://github.com/RenG1n/TWIN/actions/runs/50807948604). Its unsigned IPA is **1,203,773 bytes**; it is not published as a release until the change reaches `main`.
 - In the official Twitch Embed mode, TWIN's centered Play/Stop and quality controls are available when the official Twitch Embed SDK reports READY. If the SDK cannot load, the app uses Twitch's direct iframe fallback, hides native controls that cannot control that cross-origin iframe, and shows a retry action. The iframe's onload event confirms only that its document loaded; it does not confirm video playback. The official Embed is enabled by default; AVFoundation remains limited to separately authorized HLS sources.
 - Verified app metadata: bundle ID `com.rengin.twin`, iPhone-only, ARM64, minimum iOS **12.0**.
-- Beta 10 IPA: **1,203,744 bytes**. The package is unsigned; install it only through a compatible signing or jailbreak-based workflow.
+- Published Beta 10 IPA: **1,203,744 bytes**. The package is unsigned; install it only through a compatible signing or jailbreak-based workflow. The newer Build 12 candidate is listed above.
 - iOS build **#716** and GitHub Release publication run **#256** both succeeded; the release workflow verified the IPA from the successful main-branch build.
 - Earlier Beta releases remain available as archived releases; they are not the current build.
 - Twitch video playback, chat and fullscreen still require hands-on verification on an iPhone 6 running iOS 12.5.8; GitHub Actions cannot replace this device test.
