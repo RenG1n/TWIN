@@ -201,7 +201,7 @@ require("strongSelf.canSendChatMessages && strongSelf.chatIsConnected" in chat_v
 require("connectionFailures" in chat_view and "Подключение к чату Twitch" in chat_view, "IRC reconnecting and connection-loss statuses must disable send until the channel rejoins")
 require("UIDataDetectorTypeLink" in chat_view, "chat links are not enabled")
 require("TWINChatEnabled" in screen and "defaultValue:NO" in screen, "chat must remain opt-in")
-require("публичный API не предоставляет прямой медиапоток" in screen and "официальный Embed используется по умолчанию" in screen and "TWINLegacyTwitchEmbedEnabled" in screen, "settings must clearly describe native-first playback, the Twitch direct-media limitation and the opt-in legacy Embed setting")
+require("Для видео Twitch используется официальный Embed" in screen and "TWINLegacyTwitchEmbedEnabled" in screen and "AVFoundation Engine" in screen, "settings must describe official Twitch Embed playback and keep AVFoundation limited to separately authorized HLS sources")
 require("chat:read" in screen and "chat:edit" in screen and "showDeviceCodeLogin" in screen, "enabling chat for an existing Twitch session must request the missing chat scopes again")
 require("irc.chat.twitch.tv" in chat_manager and "kCFStreamSSLPeerName" in chat_manager, "chat must use TLS to Twitch IRC")
 tls_setup = chat_manager.split("NSDictionary *sslSettings", 1)[1].split("CFStreamEventType events", 1)[0]
