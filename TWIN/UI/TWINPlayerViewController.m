@@ -1,6 +1,11 @@
 #import "TWINPlayerViewController.h"
 #import <math.h>
 
+static BOOL TWINOfficialTwitchEmbedIsEnabled(void) {
+    id preference = [[NSUserDefaults standardUserDefaults] objectForKey:@"TWINLegacyTwitchEmbedEnabled"];
+    return preference ? [preference boolValue] : YES;
+}
+
 static void TWINRecordPlayerError(NSString *code, NSString *message) {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     NSMutableArray *history = [[defaults arrayForKey:@"TWINErrorHistory"] mutableCopy] ?: [NSMutableArray array];
@@ -152,8 +157,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     [super viewDidLoad];
     self.view.backgroundColor = TWINColorBackground();
     if (!self.usesNativeHLS) {
-        self.usesLegacyTwitchEmbed = (self.webView != nil) ||
-            [[NSUserDefaults standardUserDefaults] boolForKey:@"TWINLegacyTwitchEmbedEnabled"];
+        self.usesLegacyTwitchEmbed = (self.webView != nil) || TWINOfficialTwitchEmbedIsEnabled();
     }
     BOOL restoringExistingWebView = (self.webView != nil);
     [self buildPlayerInterface];
@@ -1183,14 +1187,14 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     switch (source.type) {
         case TWINPlaybackSourceTypeTwitchChannel:
             self.usesNativeHLS = NO;
-            self.usesLegacyTwitchEmbed = [[NSUserDefaults standardUserDefaults] boolForKey:@"TWINLegacyTwitchEmbedEnabled"];
+            self.usesLegacyTwitchEmbed = TWINOfficialTwitchEmbedIsEnabled();
             self.channelLogin = source.channelLogin ?: @"";
             self.videoID = nil;
             self.authorizedHLSURL = nil;
             return YES;
         case TWINPlaybackSourceTypeTwitchVOD:
             self.usesNativeHLS = NO;
-            self.usesLegacyTwitchEmbed = [[NSUserDefaults standardUserDefaults] boolForKey:@"TWINLegacyTwitchEmbedEnabled"];
+            self.usesLegacyTwitchEmbed = TWINOfficialTwitchEmbedIsEnabled();
             self.channelLogin = source.channelLogin ?: @"";
             self.videoID = source.videoID;
             self.authorizedHLSURL = nil;
@@ -1358,8 +1362,8 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
         self.timeLabel.hidden = YES;
         [self setRetryButtonHidden:YES];
         [self.loadingIndicator stopAnimating];
-        self.statusLabel.text = @"Нативный режим включён. Для просмотра Twitch включи «Устаревший Twitch Embed» в специальных возможностях."; 
-        self.statusLabel.accessibilityLabel = @"Нативный режим TWIN включён. Для Twitch пока нет доступного публичного прямого источника видео. Устаревший Twitch Embed можно включить в специальных возможностях для проверки совместимости.";
+        self.statusLabel.text = @"Нативный режим включён. Для просмотра Twitch включи «Официальный Twitch Embed» в специальных возможностях."; 
+        self.statusLabel.accessibilityLabel = @"Нативный режим TWIN включён. Для Twitch пока нет доступного публичного прямого источника видео. Официальный Twitch Embed можно включить в специальных возможностях.";
         TWINRecordPlayerError(@"TWIN-P008", @"Native Twitch playback source is not available through the supported public API.");
         return;
     }

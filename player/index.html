@@ -7,7 +7,7 @@
   <title>TWIN Player</title>
   <style>
     html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}
-    #twin-player{position:absolute;left:50%;top:50%;width:400px;height:300px;transform:translate(-50%,-50%);transform-origin:center center;background:#000}
+    #twin-player{position:absolute;left:50%;top:50%;width:400px;height:300px;margin-left:-200px;margin-top:-150px;background:#000}
     #twin-player iframe{position:absolute;top:0;left:0;right:0;bottom:0;width:100%;height:100%;border:0}
   </style>
 </head>
@@ -38,14 +38,12 @@
         }catch(e){}
       }
       function fitPlayer(){
-        // Keep Twitch's embed box at its documented 400x300 CSS layout size.
-        // Scale only its visual presentation to fit the narrower WKWebView on portrait iPhone.
+        // Keep the official Twitch iframe at its documented 400x300 CSS size.
+        // Do not transform/scale an ancestor of the video iframe: legacy iOS 12
+        // WebKit can fail to composite protected media inside transformed layers.
         var width=Math.max(1,window.innerWidth||document.documentElement.clientWidth||400);
         var height=Math.max(1,window.innerHeight||document.documentElement.clientHeight||300);
-        var scale=Math.min(1,width/400,height/300);
-        var box=document.getElementById('twin-player');
-        box.style.transform='translate(-50%,-50%) scale('+scale+')';
-        notify((window.innerWidth<400||window.innerHeight<300)?'LAYOUT_SMALL':'LAYOUT_OK');
+        notify((width<400||height<300)?'LAYOUT_SMALL':'LAYOUT_OK');
       }
       // One listener covers both the SDK and direct-iframe paths. The SDK timeout
       // can switch paths at runtime, so registering inside each path duplicates it.

@@ -330,15 +330,15 @@ function eventNames(harness) {
 {
   const portrait = createHarness("?channel=test_channel&generation=2", 375, 260);
   portrait.loadSDK();
-  assert.match(portrait.playerTransform, /scale\(0\.8666/,
-    "portrait layout must scale the 400x300 player to fit the 260pt viewport height");
-}
-
-{
-  const landscape = createHarness("?channel=test_channel&generation=3", 667, 375);
-  landscape.loadSDK();
-  assert.match(landscape.playerTransform, /scale\(1\)/,
-    "landscape layout with at least 400x300 points must not shrink the player");
+  assert.equal(portrait.playerTransform, undefined,
+    "portrait layout must not apply a CSS transform to the Twitch video iframe");
+  assert.ok(eventNames(portrait).includes("LAYOUT_SMALL"),
+    "portrait layout must report that landscape/fullscreen is needed for the 400x300 embed");
+  portrait.resize(667, 375);
+  assert.ok(eventNames(portrait).includes("LAYOUT_OK"),
+    "landscape layout must report a viewport that can show the full 400x300 embed");
+  assert.equal(portrait.playerTransform, undefined,
+    "orientation changes must not transform the Twitch video iframe");
 }
 
 {
