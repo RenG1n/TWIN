@@ -139,7 +139,7 @@ require(license_path.is_file(), "repository must include its declared open-sourc
 license_text = license_path.read_text(encoding="utf-8")
 require("MIT License" in license_text and "Copyright (c) 2026 RenG1n" in license_text, "LICENSE must contain the declared MIT grant and copyright notice")
 require("## License" in readme and "[LICENSE](LICENSE)" in readme, "README must identify and link the project license")
-require(r"\\n\\n## Target" not in readme, "README player architecture section must use real Markdown line breaks")
+require(r"\n\n## Target" not in readme, "README player architecture section must use real Markdown line breaks")
 require('componentsWithString:@"https://reng1n.github.io/TWIN/"' in player, "native Twitch player must load the hosted GitHub Pages wrapper over HTTPS")
 require("parent:[window.location.hostname]" in player_page and "https://player.twitch.tv/js/embed/v1.js" in player_page, "hosted wrapper must initialize the official Twitch Embed with its real parent hostname")
 require("case TWINScreenTypeAccessibility: [self buildDiagnosticsScreen]; break;" in screen, "Special Features tab must route to the diagnostics screen")
