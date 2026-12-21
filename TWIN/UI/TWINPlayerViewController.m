@@ -1,6 +1,11 @@
 #import "TWINPlayerViewController.h"
 #import <math.h>
 
+static BOOL TWINOfficialTwitchEmbedIsEnabled(void) {
+    id preference = [[NSUserDefaults standardUserDefaults] objectForKey:@"TWINLegacyTwitchEmbedEnabled"];
+    return preference ? [preference boolValue] : YES;
+}
+
 static void TWINRecordPlayerError(NSString *code, NSString *message) {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     NSMutableArray *history = [[defaults arrayForKey:@"TWINErrorHistory"] mutableCopy] ?: [NSMutableArray array];
@@ -152,10 +157,7 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     [super viewDidLoad];
     self.view.backgroundColor = TWINColorBackground();
     if (!self.usesNativeHLS) {
-        NSUserDefaults *playerDefaults = [NSUserDefaults standardUserDefaults];
-        id embedPreference = [playerDefaults objectForKey:@"TWINLegacyTwitchEmbedEnabled"];
-        self.usesLegacyTwitchEmbed = (self.webView != nil) ||
-            (embedPreference ? [embedPreference boolValue] : YES);
+        self.usesLegacyTwitchEmbed = (self.webView != nil) || TWINOfficialTwitchEmbedIsEnabled();
     }
     BOOL restoringExistingWebView = (self.webView != nil);
     [self buildPlayerInterface];
@@ -1185,14 +1187,14 @@ static void TWINRecordPlayerError(NSString *code, NSString *message) {
     switch (source.type) {
         case TWINPlaybackSourceTypeTwitchChannel:
             self.usesNativeHLS = NO;
-            self.usesLegacyTwitchEmbed = [[NSUserDefaults standardUserDefaults] boolForKey:@"TWINLegacyTwitchEmbedEnabled"];
+            self.usesLegacyTwitchEmbed = TWINOfficialTwitchEmbedIsEnabled();
             self.channelLogin = source.channelLogin ?: @"";
             self.videoID = nil;
             self.authorizedHLSURL = nil;
             return YES;
         case TWINPlaybackSourceTypeTwitchVOD:
             self.usesNativeHLS = NO;
-            self.usesLegacyTwitchEmbed = [[NSUserDefaults standardUserDefaults] boolForKey:@"TWINLegacyTwitchEmbedEnabled"];
+            self.usesLegacyTwitchEmbed = TWINOfficialTwitchEmbedIsEnabled();
             self.channelLogin = source.channelLogin ?: @"";
             self.videoID = source.videoID;
             self.authorizedHLSURL = nil;
